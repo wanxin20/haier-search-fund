@@ -1,0 +1,27 @@
+"""Workflow ORM model."""
+
+import uuid
+
+from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy.dialects.postgresql import UUID, JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .base import Base, UUIDMixin, TimestampMixin
+
+
+class Workflow(UUIDMixin, TimestampMixin, Base):
+    __tablename__ = "workflows"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    trigger_type: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
+    trigger_config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    steps: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    last_run_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    run_count: Mapped[int] = mapped_column(default=0)

@@ -1,11 +1,95 @@
-# Build and Release Folders
-bin/
-bin-debug/
-bin-release/
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.Python
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+MANIFEST
 
-# Other files and folders
-.settings/
+# ---- Virtual environments ----
+.venv/
+venv/
+env/
+ENV/
+.env
+.env.local
+.env.*.local
+!.env.example
 
-# Project files, i.e. `.project`, `.actionScriptProperties` and `.flexProperties`
-# should NOT be excluded as they contain compiler settings and other important
-# information for Eclipse / Flash Builder.
+# ---- Distribution / packaging ----
+.installed.cfg
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.whl
+
+# ---- Testing ----
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# ---- MyPy / type checkers ----
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+.pyre/
+
+# ---- Alembic ----
+server/alembic/versions/*.pyc
+
+# ---- IDE ----
+.idea/
+.vscode/
+*.swp
+*.swo
+*.orig
+.DS_Store
+Thumbs.db
+
+# ---- Node / Frontend ----
+node_modules/
+web/.vite/
+apps/admin/.vite/
+
+# ---- Docker volumes / data ----
+postgres_data/
+pg_data/
+file_data/
+minio_data/
+nginx_logs/
+
+# ---- Uploaded / stored files ----
+data/files/
+
+# ---- Logs ----
+*.log
+logs/
+
+# ---- Secrets / SSL ----
+*.pem
+*.key
+*.cert
+*.crt
+*.p12
+secrets/
+nginx/ssl/*.pem
+nginx/ssl/*.key
+nginx/ssl/*.crt
