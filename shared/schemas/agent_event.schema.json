@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haier-agent.com/schemas/agent_event.schema.json",
+  "title": "SSE Agent 事件契约",
+  "description": "客户端 Agent SSE 推流事件格式定义。甲在 engine/events.py 产出，web/ 前端消费。乙的管理后台如需展示对话状态也须遵守此格式。任何修改须双方确认。",
+
+  "oneOf": [
+    { "$ref": "#/$defs/ThinkingEvent" },
+    { "$ref": "#/$defs/TextEvent" },
+    { "$ref": "#/$defs/ToolCallEvent" },
+    { "$ref": "#/$defs/ToolResultEvent" },
+    { "$ref": "#/$defs/ArtifactEvent" },
+    { "$ref": "#/$defs/ErrorEvent" },
+    { "$ref": "#/$defs/DoneEvent" }
+  ],
+
+  "$defs": {
+    "ThinkingEvent": {
+      "type": "object",
+      "description": "LLM 思考过程（extended thinking 内容），用于展示推理链",
+      "required": ["type", "content"],
+      "properties": {
+        "type": { "const": "thinking" },
+        "content": {
+          "type": "string",
+          "description": "思考内容文本片段（增量）"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "TextEvent": {
+      "type": "object",
+      "description": "LLM 文本输出（增量），前端拼接显示",
+      "required": ["type", "content"],
+      "properties": {
+        "type": { "const": "text" },
+        "content": {
+          "type": "string",
+          "description": "文本片段（增量，非完整内容）"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "ToolCallEvent": {
+      "type": "object",
+      "description": "LLM 发起工具调用。call_id 用于在 parallel tool use 时将 tool_result 与 tool_call 配对",
+      "required": ["type", "call_id", "tool", "input"],
+      "properties": {
+        "type": { "const": "tool_call" },
+        "call_id": {
+          "type": "string",
+          "description": "工具调用 ID，由 SDK 分配，tool_result 通过此 ID 关联对应的 tool_call"
+        },
+        "tool": {
+          "type": "string",
+          "description": "工具名称，如 search_knowledge / generate_chart / skill_weather_query"
+        },
+        "input": {
+          "type": "object",
+          "description": "工具调用参数（JSON 对象）"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "ToolResultEvent": {
+      "type": "object",
+      "description": "工具执行结果返回。call_id 与对应的 ToolCallEvent 配对",
+      "required": ["type", "call_id", "tool", "output"],
+      "properties": {
+        "type": { "const": "tool_result" },
+        "call_id": {
+          "type": "string",
+          "description": "关联的工具调用 ID，与 ToolCallEvent.call_id 一致"
+        },
+        "tool": {
+          "type": "string",
+          "description": "工具名称"
+        },
+        "output": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "工具执行结果（截断到 500 字符）"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "ArtifactEvent": {
+      "type": "object",
+      "description": "结构化产物事件，前端根据 artifact_type 路由到对应渲染组件",
+      "required": ["type", "artifact_type", "data"],
+      "properties": {
+        "type": { "const": "artifact" },
+        "artifact_type": {
+          "$ref": "#/$defs/ArtifactType"
+        },
+        "data": {
+          "type": "object",
+          "description": "产物数据，结构取决于 artifact_type"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "ErrorEvent": {
+      "type": "object",
+      "description": "推理过程错误",
+      "required": ["type", "message", "code"],
+      "properties": {
+        "type": { "const": "error" },
+        "message": {
+          "type": "string",
+          "description": "人类可读的错误消息"
+        },
+        "code": {
+          "type": "string",
+          "description": "错误码，见 error_codes.json",
+          "examples": ["AGENT_ERROR", "SKILL_ERROR", "SESSION_NOT_FOUND", "INTERRUPTED", "UNKNOWN"]
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "DoneEvent": {
+      "type": "object",
+      "description": "推理完成信号。收到此事件后前端应结束 SSE 读取、更新 UI 状态",
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "done" }
+      },
+      "additionalProperties": false
+    },
+
+    "ArtifactType": {
+      "type": "string",
+      "enum": ["echarts", "mermaid", "table", "file"],
+      "description": "产物类型枚举。echarts: ECharts 图表配置; mermaid: Mermaid 流程图; table: 表格数据; file: 文件引用"
+    }
+  },
+
+  "x-sse-format": {
+    "description": "SSE 传输格式说明",
+    "content_type": "text/event-stream",
+    "encoding": "UTF-8",
+    "frame_format": "data: {json}\n\n",
+    "example_stream": [
+      "data: {\"type\":\"thinking\",\"content\":\"让我分析一下这个问题...\"}\n\n",
+      "data: {\"type\":\"text\",\"content\":\"根据分析，\"}\n\n",
+      "data: {\"type\":\"text\",\"content\":\"该公司2024年营收为12亿元。\"}\n\n",
+      "data: {\"type\":\"tool_call\",\"call_id\":\"toolu_01A\",\"tool\":\"generate_chart\",\"input\":{\"chart_type\":\"bar\",\"title\":\"营收对比\",\"labels\":[\"2022\",\"2023\",\"2024\"],\"datasets\":[{\"name\":\"营收(亿)\",\"data\":[8,10,12]}]}}\n\n",
+      "data: {\"type\":\"tool_result\",\"call_id\":\"toolu_01A\",\"tool\":\"generate_chart\",\"output\":\"{\\\"_artifact\\\":\\\"echarts\\\",\\\"option\\\":{...}}\"}\n\n",
+      "data: {\"type\":\"artifact\",\"artifact_type\":\"echarts\",\"data\":{\"option\":{\"title\":{\"text\":\"营收对比\"},\"xAxis\":{\"data\":[\"2022\",\"2023\",\"2024\"]},\"yAxis\":{},\"series\":[{\"name\":\"营收(亿)\",\"type\":\"bar\",\"data\":[8,10,12]}]}}}\n\n",
+      "data: {\"type\":\"done\"}\n\n"
+    ]
+  },
+
+  "x-artifact-data-schemas": {
+    "echarts": {
+      "description": "ECharts 图表配置",
+      "schema": {
+        "type": "object",
+        "required": ["option"],
+        "properties": {
+          "option": {
+            "type": "object",
+            "description": "完整的 ECharts option 配置对象，直接传给 echarts.setOption()"
+          }
+        }
+      }
+    },
+    "mermaid": {
+      "description": "Mermaid 流程图",
+      "schema": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Mermaid DSL 源码"
+          }
+        }
+      }
+    },
+    "table": {
+      "description": "表格数据",
+      "schema": {
+        "type": "object",
+        "required": ["headers", "rows"],
+        "properties": {
+          "headers": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {}
+            }
+          }
+        }
+      }
+    },
+    "file": {
+      "description": "文件引用",
+      "schema": {
+        "type": "object",
+        "required": ["file_path"],
+        "properties": {
+          "file_path": { "type": "string" },
+          "file_name": { "type": "string" },
+          "mime_type": { "type": "string" }
+        }
+      }
+    }
+  }
+}

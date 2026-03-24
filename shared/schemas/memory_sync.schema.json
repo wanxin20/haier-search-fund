@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haier-agent.com/schemas/memory_sync.schema.json",
+  "title": "记忆同步协议",
+  "description": "客户端（甲）→ 服务端（乙）记忆推送的完整协议定义。包含请求/响应格式与幂等策略。任何修改须双方确认。",
+
+  "$defs": {
+    "MemoryFact": {
+      "type": "object",
+      "description": "单条记忆事实",
+      "required": ["entity", "fact"],
+      "properties": {
+        "entity": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "实体名称，如公司名、人名、项目名。用于后续按实体聚合查询"
+        },
+        "fact": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "关于该实体的事实描述"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.8,
+          "description": "LLM 提取的置信度（0-1），乙可用于排序展示"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "MemorySyncRequest": {
+      "type": "object",
+      "description": "POST /api/memory/sync 请求体",
+      "required": ["project_id", "facts"],
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "项目 ID"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "本次对话的一句话摘要（可选）"
+        },
+        "facts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/MemoryFact" },
+          "minItems": 1,
+          "maxItems": 50,
+          "description": "提取的事实列表，单次最多 50 条"
+        },
+        "conversation_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "关联的对话 ID（可选，用于溯源）"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "MemorySyncResponse": {
+      "type": "object",
+      "description": "POST /api/memory/sync 成功响应",
+      "required": ["synced", "duplicated"],
+      "properties": {
+        "synced": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "实际写入条数（新增 + 更新）"
+        },
+        "duplicated": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "去重跳过条数"
+        },
+        "memory_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "写入成功的记忆 ID 列表"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "MemoryItem": {
+      "type": "object",
+      "description": "GET /api/memory/{project_id} 返回的单条记忆",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "project_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "entity": {
+          "type": "string"
+        },
+        "fact": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["auto", "manual"],
+          "description": "auto: LLM 自动提取; manual: 用户手动编辑。manual 优先级高于 auto，不会被 auto 覆盖"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 UTC"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 UTC"
+        }
+      }
+    },
+
+    "MemoryUpdateRequest": {
+      "type": "object",
+      "description": "PUT /api/memory/{id} 请求体（用户手动修正记忆）",
+      "properties": {
+        "entity": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "fact": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+
+  "title_separator": "---",
+
+  "x-protocol": {
+    "description": "记忆同步协议详细说明",
+
+    "request_headers": {
+      "Authorization": "Bearer <jwt> — 用户身份认证",
+      "X-Idempotency-Key": "<uuid> — 幂等键，防止网络重试导致重复写入。甲在每次推送时生成新 UUID"
+    },
+
+    "deduplication_rules": {
+      "description": "乙侧去重实现规则",
+      "rules": [
+        "以 (project_id, user_id, entity, fact) 四元组判重",
+        "相同四元组 → UPSERT（更新 updated_at，不重复插入）",
+        "source=manual 的记忆不会被 source=auto 的推送覆盖",
+        "X-Idempotency-Key 相同的请求在 24h 内直接返回缓存结果，不重复执行"
+      ]
+    },
+
+    "idempotency": {
+      "description": "幂等策略",
+      "key_format": "UUID v4，由客户端生成",
+      "cache_ttl": "24 小时",
+      "storage": "服务端 Redis 或 PostgreSQL（根据部署阶段）",
+      "behavior": "相同 Key 的重复请求返回首次执行的结果（含 synced/duplicated 计数），HTTP 200"
+    },
+
+    "timing": {
+      "trigger": "每次对话结束后（Agent 返回 done 事件）",
+      "delay": "延迟 5 秒批量上传（甲侧实现）",
+      "offline": "写入本地 SQLite sync_queue，联网后自动重试",
+      "retry": "指数退避 + 随机抖动，最多 10 次。delay = base_delay * (2^retry_count) + random(0, base_delay)"
+    },
+
+    "conflict_resolution": {
+      "description": "冲突处理策略",
+      "rules": [
+        "相同实体允许多条 fact 共存（追加而非覆盖）",
+        "source=manual 优先级 > source=auto",
+        "用户手动修改后 source 自动设为 manual",
+        "删除操作为硬删除"
+      ]
+    }
+  }
+}

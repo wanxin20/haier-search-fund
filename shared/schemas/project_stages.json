@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haier-agent.com/schemas/project_stages.json",
+  "title": "项目生命周期阶段与优先级枚举",
+  "description": "搜索基金项目的全生命周期阶段定义与优先级枚举。甲在前端展示和 Agent 提示词中使用，乙在数据库和 API 中校验。任何修改须双方确认。",
+
+  "x-stages": {
+    "description": "阶段定义（有序）",
+    "ordered_stages": [
+      {
+        "code": "research",
+        "label": "立项调研",
+        "description": "项目初始阶段，收集行业信息、识别潜在标的",
+        "order": 1,
+        "color": "#1890FF",
+        "icon": "search"
+      },
+      {
+        "code": "screening",
+        "label": "初筛通过",
+        "description": "通过初步筛选标准，进入候选池",
+        "order": 2,
+        "color": "#52C41A",
+        "icon": "filter"
+      },
+      {
+        "code": "due_diligence",
+        "label": "深度尽调",
+        "description": "深入调研目标公司，包括财务、法律、业务尽调",
+        "order": 3,
+        "color": "#FA8C16",
+        "icon": "audit"
+      },
+      {
+        "code": "investment_review",
+        "label": "投决会审",
+        "description": "提交投资决策委员会审议",
+        "order": 4,
+        "color": "#722ED1",
+        "icon": "team"
+      },
+      {
+        "code": "signing",
+        "label": "签约交割",
+        "description": "签订投资协议、完成资金交割",
+        "order": 5,
+        "color": "#EB2F96",
+        "icon": "file-done"
+      },
+      {
+        "code": "post_investment",
+        "label": "投后管理",
+        "description": "投资完成后的持续管理、增值服务与退出规划",
+        "order": 6,
+        "color": "#13C2C2",
+        "icon": "dashboard"
+      }
+    ]
+  },
+
+  "x-stage-enum": {
+    "description": "数据库 / API 中使用的枚举值",
+    "type": "string",
+    "enum": [
+      "research",
+      "screening",
+      "due_diligence",
+      "investment_review",
+      "signing",
+      "post_investment"
+    ]
+  },
+
+  "x-allowed-transitions": {
+    "description": "允许的阶段变更路径。乙在 PUT /api/projects/{id}/stage 中校验，甲在前端 UI 中限制可选项",
+    "transitions": {
+      "research": ["screening"],
+      "screening": ["due_diligence", "research"],
+      "due_diligence": ["investment_review", "screening"],
+      "investment_review": ["signing", "due_diligence"],
+      "signing": ["post_investment", "investment_review"],
+      "post_investment": []
+    },
+    "rules": [
+      "正常流程：按 order 顺序前进",
+      "允许回退一步：如尽调发现问题可退回初筛",
+      "post_investment 为终态，不可变更",
+      "不允许跳跃变更（如 research 直接到 signing）",
+      "违反规则返回 INVALID_STAGE_TRANSITION 错误"
+    ]
+  },
+
+  "x-priority-enum": {
+    "description": "项目优先级枚举",
+    "type": "string",
+    "enum": ["low", "medium", "high", "urgent"],
+    "labels": {
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "urgent": "紧急"
+    },
+    "colors": {
+      "low": "#8C8C8C",
+      "medium": "#1890FF",
+      "high": "#FA8C16",
+      "urgent": "#F5222D"
+    }
+  }
+}

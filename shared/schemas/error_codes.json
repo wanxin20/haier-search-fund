@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haier-agent.com/schemas/error_codes.json",
+  "title": "统一错误码定义",
+  "description": "甲乙双方共用的错误码全表。服务端 API 和客户端 SSE 均使用此错误码体系。任何修改须双方确认。",
+
+  "x-response-format": {
+    "description": "统一错误响应格式（服务端 API）",
+    "schema": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "错误码（下方枚举之一）"
+        },
+        "message": {
+          "type": "string",
+          "description": "人类可读的错误消息（中文）"
+        },
+        "detail": {
+          "type": "object",
+          "description": "附加上下文信息（可选）"
+        }
+      }
+    },
+    "example": {
+      "code": "RESOURCE_NOT_FOUND",
+      "message": "项目不存在",
+      "detail": { "resource": "project", "id": "550e8400-e29b-41d4-a716-446655440000" }
+    }
+  },
+
+  "x-http-status-mapping": {
+    "description": "HTTP 状态码与错误码的映射约定",
+    "200": "成功",
+    "201": "创建成功",
+    "400": "参数错误 — VALIDATION_ERROR / INVALID_PARAMETER",
+    "401": "未认证 — AUTH_REQUIRED / TOKEN_EXPIRED / TOKEN_INVALID",
+    "403": "无权限 — PERMISSION_DENIED / ACCOUNT_DISABLED",
+    "404": "资源不存在 — RESOURCE_NOT_FOUND",
+    "409": "资源冲突 — RESOURCE_CONFLICT / DUPLICATE_ENTRY",
+    "422": "业务规则校验失败 — BUSINESS_RULE_VIOLATION",
+    "429": "请求频率超限 — RATE_LIMIT_EXCEEDED",
+    "500": "服务端异常 — INTERNAL_ERROR"
+  },
+
+  "x-error-codes": {
+    "_description": "所有错误码定义，按模块分组",
+
+    "authentication": {
+      "AUTH_REQUIRED": {
+        "http_status": 401,
+        "message": "需要登录认证",
+        "description": "请求缺少 Authorization 头或未携带有效 Token"
+      },
+      "TOKEN_EXPIRED": {
+        "http_status": 401,
+        "message": "Token 已过期",
+        "description": "Access Token 过期，需用 Refresh Token 刷新"
+      },
+      "TOKEN_INVALID": {
+        "http_status": 401,
+        "message": "Token 无效",
+        "description": "Token 格式错误、签名验证失败或已被注销"
+      },
+      "REFRESH_TOKEN_EXPIRED": {
+        "http_status": 401,
+        "message": "刷新令牌已过期",
+        "description": "Refresh Token 过期，需重新登录"
+      },
+      "LOGIN_FAILED": {
+        "http_status": 401,
+        "message": "用户名或密码错误",
+        "description": "登录凭证不匹配"
+      },
+      "ACCOUNT_DISABLED": {
+        "http_status": 403,
+        "message": "账户已被禁用",
+        "description": "管理员已禁用此账户"
+      }
+    },
+
+    "authorization": {
+      "PERMISSION_DENIED": {
+        "http_status": 403,
+        "message": "没有操作权限",
+        "description": "当前用户角色无权执行此操作"
+      },
+      "ROLE_INSUFFICIENT": {
+        "http_status": 403,
+        "message": "角色权限不足",
+        "description": "需要更高级别角色（如 admin）才能执行"
+      },
+      "NOT_RESOURCE_OWNER": {
+        "http_status": 403,
+        "message": "非资源所有者",
+        "description": "只有资源创建者或管理员可以执行此操作"
+      }
+    },
+
+    "validation": {
+      "VALIDATION_ERROR": {
+        "http_status": 400,
+        "message": "参数校验失败",
+        "description": "请求参数不符合 Schema 定义。detail 中包含具体字段错误"
+      },
+      "INVALID_PARAMETER": {
+        "http_status": 400,
+        "message": "无效参数",
+        "description": "特定参数值不合法"
+      },
+      "MISSING_REQUIRED_FIELD": {
+        "http_status": 400,
+        "message": "缺少必填字段",
+        "description": "请求体缺少必填字段"
+      },
+      "INVALID_FILE_TYPE": {
+        "http_status": 400,
+        "message": "不支持的文件类型",
+        "description": "上传的文件 MIME 类型不在白名单中"
+      },
+      "FILE_TOO_LARGE": {
+        "http_status": 400,
+        "message": "文件过大",
+        "description": "文件大小超出限制（默认 100MB）"
+      }
+    },
+
+    "resource": {
+      "RESOURCE_NOT_FOUND": {
+        "http_status": 404,
+        "message": "资源不存在",
+        "description": "请求的资源未找到。detail.resource 指明资源类型，detail.id 指明资源 ID"
+      },
+      "RESOURCE_CONFLICT": {
+        "http_status": 409,
+        "message": "资源冲突",
+        "description": "资源状态冲突，如重复创建、版本冲突等"
+      },
+      "DUPLICATE_ENTRY": {
+        "http_status": 409,
+        "message": "数据重复",
+        "description": "唯一约束冲突，如用户名、邮箱已存在"
+      }
+    },
+
+    "business": {
+      "BUSINESS_RULE_VIOLATION": {
+        "http_status": 422,
+        "message": "业务规则校验失败",
+        "description": "操作违反业务规则"
+      },
+      "INVALID_STAGE_TRANSITION": {
+        "http_status": 422,
+        "message": "无效的阶段变更",
+        "description": "项目阶段不允许此变更路径"
+      },
+      "SKILL_NOT_APPROVED": {
+        "http_status": 422,
+        "message": "技能未通过审核",
+        "description": "技能需先通过审核才能发布"
+      },
+      "SKILL_SCAN_FAILED": {
+        "http_status": 422,
+        "message": "技能安全扫描未通过",
+        "description": "技能代码包含高危调用，detail.violations 列出违规项"
+      },
+      "MEMORY_MANUAL_PROTECTED": {
+        "http_status": 422,
+        "message": "手动记忆不可被自动覆盖",
+        "description": "source=manual 的记忆条目不接受 source=auto 的覆盖"
+      }
+    },
+
+    "sync": {
+      "SYNC_CONFLICT": {
+        "http_status": 409,
+        "message": "同步冲突",
+        "description": "本地与云端数据版本冲突，需手动解决"
+      },
+      "IDEMPOTENCY_CACHE_HIT": {
+        "http_status": 200,
+        "message": "幂等缓存命中，返回首次执行结果",
+        "description": "相同 X-Idempotency-Key 的请求在 24h 内返回首次结果。注意：这不是错误，是正常的幂等行为，放在此处仅为 code 枚举完整性"
+      }
+    },
+
+    "agent": {
+      "AGENT_ERROR": {
+        "http_status": null,
+        "message": "Agent 推理错误",
+        "description": "通用 Agent 错误（SSE 事件中使用，不涉及 HTTP 状态码）",
+        "context": "sse_only"
+      },
+      "SKILL_ERROR": {
+        "http_status": null,
+        "message": "技能执行失败",
+        "description": "技能在沙箱中执行失败",
+        "context": "sse_only"
+      },
+      "SESSION_NOT_FOUND": {
+        "http_status": null,
+        "message": "会话不存在",
+        "description": "指定的对话会话未找到",
+        "context": "sse_only"
+      },
+      "INTERRUPTED": {
+        "http_status": null,
+        "message": "用户中断推理",
+        "description": "用户主动中断了 Agent 推理过程",
+        "context": "sse_only"
+      },
+      "UNKNOWN": {
+        "http_status": null,
+        "message": "未知错误",
+        "description": "未分类的运行时错误",
+        "context": "sse_only"
+      }
+    },
+
+    "system": {
+      "INTERNAL_ERROR": {
+        "http_status": 500,
+        "message": "服务端内部错误",
+        "description": "未预期的服务端异常，detail 中不暴露内部堆栈（仅记日志）"
+      },
+      "RATE_LIMIT_EXCEEDED": {
+        "http_status": 429,
+        "message": "请求频率超限",
+        "description": "API 调用频率超过限制，请稍后重试"
+      },
+      "SERVICE_UNAVAILABLE": {
+        "http_status": 503,
+        "message": "服务暂不可用",
+        "description": "服务端维护中或依赖服务不可用"
+      }
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://haier-agent.com/schemas/conventions.json",
+  "title": "协作通用约定",
+  "description": "甲乙双方共用的跨领域约定：用户角色与权限、文件类型白名单、时间格式。任何修改须双方确认。",
+
+  "x-user-roles": {
+    "description": "用户角色枚举与权限映射。乙在 middleware/rbac.py 中实现，甲在前端权限控制中引用",
+    "roles": [
+      {
+        "code": "super_admin",
+        "label": "超级管理员",
+        "description": "系统最高权限，可管理全局配置",
+        "inherits": ["admin"]
+      },
+      {
+        "code": "admin",
+        "label": "管理员",
+        "description": "用户管理、技能审核、系统监控",
+        "inherits": ["developer", "user"]
+      },
+      {
+        "code": "developer",
+        "label": "开发者",
+        "description": "可上传和管理技能",
+        "inherits": ["user"]
+      },
+      {
+        "code": "user",
+        "label": "普通用户",
+        "description": "使用 Agent 对话、管理项目和文件",
+        "inherits": []
+      }
+    ],
+    "permissions": {
+      "super_admin": ["*"],
+      "admin": [
+        "user:read", "user:write", "user:manage",
+        "skill:review", "skill:publish", "skill:archive",
+        "admin:dashboard", "admin:audit", "admin:config",
+        "workspace:read", "workspace:write",
+        "project:read", "project:write",
+        "file:read", "file:write",
+        "memory:read", "memory:write",
+        "workflow:read", "workflow:write",
+        "skill:read", "skill:write", "skill:install"
+      ],
+      "developer": [
+        "workspace:read", "workspace:write",
+        "project:read", "project:write",
+        "file:read", "file:write",
+        "memory:read", "memory:write",
+        "workflow:read", "workflow:write",
+        "skill:read", "skill:write", "skill:install", "skill:submit"
+      ],
+      "user": [
+        "workspace:read", "workspace:write",
+        "project:read", "project:write",
+        "file:read", "file:write",
+        "memory:read", "memory:write",
+        "workflow:read", "workflow:write",
+        "skill:read", "skill:install"
+      ]
+    }
+  },
+
+  "x-file-type-whitelist": {
+    "description": "文件上传类型白名单（甲本地 + 乙服务端统一执行）",
+    "allowed_mime_types": [
+      "application/pdf",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "application/vnd.ms-excel",
+      "application/msword",
+      "text/plain",
+      "text/csv",
+      "text/markdown",
+      "image/png",
+      "image/jpeg",
+      "image/gif",
+      "image/webp"
+    ],
+    "allowed_extensions": [
+      ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt",
+      ".txt", ".csv", ".md",
+      ".png", ".jpg", ".jpeg", ".gif", ".webp"
+    ],
+    "max_size_mb": 100
+  },
+
+  "x-datetime-convention": {
+    "description": "时间格式统一约定",
+    "format": "ISO 8601 UTC",
+    "example": "2024-01-15T08:30:00Z",
+    "database": "TIMESTAMPTZ (PostgreSQL) / TIMESTAMP with timezone awareness",
+    "api_response": "所有时间字段统一返回 UTC ISO 8601 字符串",
+    "client_display": "甲侧根据用户时区转换显示",
+    "notes": [
+      "服务端存储和返回一律使用 UTC",
+      "客户端在 UI 层转换为用户本地时区",
+      "请求参数中的时间也应为 UTC"
+    ]
+  }
+}
