@@ -3,12 +3,14 @@
 import ast
 from dataclasses import dataclass, field
 
+from apps.server.models.enums import ScanSeverity, RiskLevel
+
 
 @dataclass
 class ScanIssue:
     line: int
     col: int
-    severity: str  # "warning", "error", "critical"
+    severity: ScanSeverity
     message: str
 
 
@@ -39,7 +41,7 @@ class _Visitor(ast.NodeVisitor):
         if isinstance(node.func, ast.Name) and node.func.id in DANGEROUS_CALLS:
             self.issues.append(ScanIssue(
                 line=node.lineno, col=node.col_offset,
-                severity="critical",
+                severity=ScanSeverity.CRITICAL,
                 message=f"Dangerous built-in call: {node.func.id}()",
             ))
         # Check os.system, subprocess.run etc.
@@ -47,7 +49,7 @@ class _Visitor(ast.NodeVisitor):
             if node.func.value.id in DANGEROUS_MODULES:
                 self.issues.append(ScanIssue(
                     line=node.lineno, col=node.col_offset,
-                    severity="critical",
+                    severity=ScanSeverity.CRITICAL,
                     message=f"Dangerous module usage: {node.func.value.id}.{node.func.attr}",
                 ))
         self.generic_visit(node)
@@ -58,7 +60,7 @@ class _Visitor(ast.NodeVisitor):
             if mod in DANGEROUS_MODULES:
                 self.issues.append(ScanIssue(
                     line=node.lineno, col=node.col_offset,
-                    severity="error",
+                    severity=ScanSeverity.ERROR,
                     message=f"Import of dangerous module: {alias.name}",
                 ))
         self.generic_visit(node)
@@ -69,7 +71,7 @@ class _Visitor(ast.NodeVisitor):
             if mod in DANGEROUS_MODULES:
                 self.issues.append(ScanIssue(
                     line=node.lineno, col=node.col_offset,
-                    severity="error",
+                    severity=ScanSeverity.ERROR,
                     message=f"Import from dangerous module: {node.module}",
                 ))
         self.generic_visit(node)
@@ -78,7 +80,7 @@ class _Visitor(ast.NodeVisitor):
         if node.attr in DANGEROUS_ATTRS:
             self.issues.append(ScanIssue(
                 line=node.lineno, col=node.col_offset,
-                severity="critical",
+                severity=ScanSeverity.CRITICAL,
                 message=f"Access to dangerous attribute: {node.attr}",
             ))
         self.generic_visit(node)
@@ -102,27 +104,27 @@ class SkillScanner:
         except SyntaxError as e:
             return {
                 "ok": False,
-                "risk_level": "error",
+                "risk_level": RiskLevel.ERROR,
                 "issues": [{"line": e.lineno or 0, "col": e.offset or 0,
-                            "severity": "error", "message": f"Syntax error: {e.msg}"}],
+                            "severity": ScanSeverity.ERROR, "message": f"Syntax error: {e.msg}"}],
             }
 
         visitor = _Visitor()
         visitor.visit(tree)
 
         if not visitor.issues:
-            return {"ok": True, "risk_level": "none", "issues": []}
+            return {"ok": True, "risk_level": RiskLevel.NONE, "issues": []}
 
         severities = {i.severity for i in visitor.issues}
-        if "critical" in severities:
-            risk = "critical"
-        elif "error" in severities:
-            risk = "error"
+        if ScanSeverity.CRITICAL in severities:
+            risk = RiskLevel.CRITICAL
+        elif ScanSeverity.ERROR in severities:
+            risk = RiskLevel.ERROR
         else:
-            risk = "warning"
+            risk = RiskLevel.WARNING
 
         return {
-            "ok": risk not in ("critical", "error"),
+            "ok": risk not in (RiskLevel.CRITICAL, RiskLevel.ERROR),
             "risk_level": risk,
             "issues": [
                 {"line": i.line, "col": i.col, "severity": i.severity, "message": i.message}

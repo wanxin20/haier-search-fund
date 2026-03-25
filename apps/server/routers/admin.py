@@ -12,6 +12,7 @@ from apps.server.middleware.rbac import require_role
 from apps.server.models.audit import Announcement, AuditLog
 from apps.server.models.config import SystemConfig
 from apps.server.models.user import User
+from apps.server.models.enums import UserRole, AnnouncementCategory
 from apps.server.services.analytics_service import AnalyticsService
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -29,7 +30,7 @@ async def health():
 
 @router.get("/dashboard")
 async def dashboard(
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     return await AnalyticsService.dashboard(db)
@@ -41,7 +42,7 @@ async def dashboard(
 async def audit_logs(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=500),
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     items, total = await AnalyticsService.audit_logs(db, offset, limit)
@@ -72,7 +73,7 @@ class ConfigUpdate(BaseModel):
 
 @router.get("/config")
 async def list_config(
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(SystemConfig).order_by(SystemConfig.key))
@@ -93,7 +94,7 @@ async def list_config(
 async def update_config(
     config_id: UUID,
     body: ConfigUpdate,
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(SystemConfig).where(SystemConfig.id == config_id))
@@ -114,7 +115,7 @@ async def update_config(
 class AnnouncementCreate(BaseModel):
     title: str
     content: str
-    category: str = "info"
+    category: AnnouncementCategory = AnnouncementCategory.INFO
 
 
 @router.get("/announcements")
@@ -139,7 +140,7 @@ async def list_announcements(db: AsyncSession = Depends(get_db)):
 @router.post("/announcements")
 async def create_announcement(
     body: AnnouncementCreate,
-    admin: User = Depends(require_role("admin")),
+    admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     ann = Announcement(
@@ -157,7 +158,7 @@ async def create_announcement(
 
 @router.get("/clients")
 async def list_clients(
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
 ):
     """Placeholder: returns connected client information (requires WebSocket tracking)."""
     return {"clients": [], "total": 0}

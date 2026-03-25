@@ -4,7 +4,9 @@ from pydantic_settings import BaseSettings
 
 
 class ServerSettings(BaseSettings):
-    database_url: str = "postgresql+asyncpg://haier:haier@localhost:5432/haier"
+    database_url: str = (
+        "postgresql+asyncpg://haier_user:sARMq8Y2H8NAzxPk@139.217.226.70:5432/haier_db"
+    )
     jwt_secret: str = "change-me-in-production"
     jwt_algorithm: str = "HS256"
     jwt_access_expire_minutes: int = 30

@@ -93,3 +93,4 @@ secrets/
 nginx/ssl/*.pem
 nginx/ssl/*.key
 nginx/ssl/*.crt
+temp_img/

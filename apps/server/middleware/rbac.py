@@ -6,11 +6,12 @@ from typing import Callable
 from fastapi import Depends, HTTPException, status
 
 from apps.server.models.user import User
+from apps.server.models.enums import UserRole
 from apps.server.middleware.auth import get_current_user
 
 # Role hierarchy: admin > reviewer > user > viewer
 ROLE_PERMISSIONS: dict[str, set[str]] = {
-    "admin": {
+    UserRole.ADMIN: {
         "users:read", "users:write", "users:delete",
         "projects:read", "projects:write", "projects:delete",
         "workspaces:read", "workspaces:write", "workspaces:delete",
@@ -22,7 +23,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "config:read", "config:write",
         "audit:read",
     },
-    "reviewer": {
+    UserRole.REVIEWER: {
         "projects:read", "projects:write",
         "workspaces:read", "workspaces:write",
         "files:read", "files:write",
@@ -30,7 +31,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "memory:read", "memory:write",
         "workflows:read", "workflows:write",
     },
-    "user": {
+    UserRole.USER: {
         "projects:read", "projects:write",
         "workspaces:read", "workspaces:write",
         "files:read", "files:write",
@@ -38,7 +39,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "memory:read", "memory:write",
         "workflows:read", "workflows:write",
     },
-    "viewer": {
+    UserRole.VIEWER: {
         "projects:read",
         "workspaces:read",
         "files:read",

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.db.session import get_db
 from apps.server.middleware.rbac import require_role
 from apps.server.models.user import User
+from apps.server.models.enums import UserRole, UserStatus
 from apps.server.services.user_service import UserService
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -16,8 +17,8 @@ router = APIRouter(prefix="/api/users", tags=["users"])
 
 class UserUpdate(BaseModel):
     display_name: str | None = None
-    role: str | None = None
-    status: str | None = None
+    role: UserRole | None = None
+    status: UserStatus | None = None
 
 
 @router.get("/")
@@ -25,7 +26,7 @@ async def list_users(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     role: str | None = None,
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     users, total = await UserService.list_users(db, offset=offset, limit=limit, role=role)
@@ -49,7 +50,7 @@ async def list_users(
 @router.get("/{user_id}")
 async def get_user(
     user_id: UUID,
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     u = await UserService.get_user(db, user_id)
@@ -67,7 +68,7 @@ async def get_user(
 async def update_user(
     user_id: UUID,
     body: UserUpdate,
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     u = await UserService.update_user(db, user_id, **body.model_dump(exclude_none=True))
@@ -77,7 +78,7 @@ async def update_user(
 @router.delete("/{user_id}")
 async def delete_user(
     user_id: UUID,
-    _admin: User = Depends(require_role("admin")),
+    _admin: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     await UserService.delete_user(db, user_id)

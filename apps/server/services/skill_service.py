@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import AppError, NotFoundError
 from apps.server.models.skill import Skill, SkillInstallation, SkillReview
+from apps.server.models.enums import SkillStatus, ReviewStatus, RiskLevel
 from apps.server.services.skill_scanner import SkillScanner
 
 
@@ -73,13 +74,13 @@ class SkillService:
     @staticmethod
     async def submit_for_review(db: AsyncSession, skill_id: UUID) -> Skill:
         skill = await SkillService.get_skill(db, skill_id)
-        if skill.status != "draft":
+        if skill.status != SkillStatus.DRAFT:
             raise AppError(status_code=400, detail="Only draft skills can be submitted")
         # Run security scan
         scan_result = SkillScanner.scan(skill.code)
-        if scan_result["risk_level"] == "critical":
+        if scan_result["risk_level"] == RiskLevel.CRITICAL:
             raise AppError(status_code=400, detail=f"Code failed security scan: {scan_result['issues']}")
-        skill.status = "submitted"
+        skill.status = SkillStatus.SUBMITTED
         await db.flush()
         return skill
 
@@ -92,24 +93,24 @@ class SkillService:
         comment: str | None = None,
     ) -> SkillReview:
         skill = await SkillService.get_skill(db, skill_id)
-        if skill.status != "submitted":
+        if skill.status != SkillStatus.SUBMITTED:
             raise AppError(status_code=400, detail="Skill is not in submitted state")
 
         scan_result = SkillScanner.scan(skill.code)
         review = SkillReview(
             skill_id=skill_id,
             reviewer_id=reviewer_id,
-            status="approved" if approved else "rejected",
+            status=ReviewStatus.APPROVED if approved else ReviewStatus.REJECTED,
             comment=comment,
             scan_result=scan_result,
         )
         db.add(review)
 
         if approved:
-            skill.status = "published"
+            skill.status = SkillStatus.PUBLISHED
             skill.is_public = True
         else:
-            skill.status = "draft"
+            skill.status = SkillStatus.DRAFT
 
         await db.flush()
         return review
@@ -117,7 +118,7 @@ class SkillService:
     @staticmethod
     async def archive_skill(db: AsyncSession, skill_id: UUID) -> Skill:
         skill = await SkillService.get_skill(db, skill_id)
-        skill.status = "archived"
+        skill.status = SkillStatus.ARCHIVED
         await db.flush()
         return skill
 
@@ -126,7 +127,7 @@ class SkillService:
         db: AsyncSession, skill_id: UUID, project_id: UUID
     ) -> SkillInstallation:
         skill = await SkillService.get_skill(db, skill_id)
-        if skill.status != "published":
+        if skill.status != SkillStatus.PUBLISHED:
             raise AppError(status_code=400, detail="Can only install published skills")
 
         existing = await db.execute(

@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, UUIDMixin, TimestampMixin
+from .enums import AnnouncementCategory
 
 
 class AuditLog(UUIDMixin, TimestampMixin, Base):
@@ -28,7 +29,7 @@ class Announcement(UUIDMixin, TimestampMixin, Base):
 
     title: Mapped[str] = mapped_column(String(256), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    category: Mapped[str] = mapped_column(String(32), nullable=False, default="info")
+    category: Mapped[str] = mapped_column(String(32), nullable=False, default=AnnouncementCategory.INFO)
     is_active: Mapped[bool] = mapped_column(default=True)
     author_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False

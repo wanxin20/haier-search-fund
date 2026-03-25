@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.models.user import User
+from apps.server.models.enums import TriggerType, WorkflowStatus
 from apps.server.services.workflow_service import WorkflowService
 
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
@@ -18,7 +19,7 @@ class WorkflowCreate(BaseModel):
     project_id: UUID
     name: str
     description: str | None = None
-    trigger_type: str = "manual"
+    trigger_type: TriggerType = TriggerType.MANUAL
     trigger_config: dict | None = None
     steps: dict | None = None
 
@@ -26,10 +27,10 @@ class WorkflowCreate(BaseModel):
 class WorkflowUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
-    trigger_type: str | None = None
+    trigger_type: TriggerType | None = None
     trigger_config: dict | None = None
     steps: dict | None = None
-    status: str | None = None
+    status: WorkflowStatus | None = None
 
 
 def _wf_dict(wf) -> dict:

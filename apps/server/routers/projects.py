@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.models.user import User
+from apps.server.models.enums import ProjectStage
 from apps.server.services.project_service import ProjectService
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -23,7 +24,7 @@ class ProjectCreate(BaseModel):
 class ProjectUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
-    stage: str | None = None
+    stage: ProjectStage | None = None
     settings: dict | None = None
 
 

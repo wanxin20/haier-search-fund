@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, UUIDMixin, TimestampMixin
+from .enums import MemoryCategory
 
 
 class Memory(UUIDMixin, TimestampMixin, Base):
@@ -20,7 +21,7 @@ class Memory(UUIDMixin, TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    category: Mapped[str] = mapped_column(String(64), nullable=False, default="general")
+    category: Mapped[str] = mapped_column(String(64), nullable=False, default=MemoryCategory.GENERAL)
     key: Mapped[str] = mapped_column(String(256), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     metadata_: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)

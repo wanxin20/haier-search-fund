@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.models.user import User
+from apps.server.models.enums import UserRole, UserStatus
 from apps.server.services.auth_service import AuthService
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -38,8 +39,8 @@ class UserResponse(BaseModel):
     username: str
     email: str
     display_name: str | None
-    role: str
-    status: str
+    role: UserRole
+    status: UserStatus
 
     class Config:
         from_attributes = True

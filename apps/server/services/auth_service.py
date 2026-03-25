@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.middleware.auth import create_access_token, create_refresh_token, verify_token
 from apps.server.middleware.errors import AppError, NotFoundError
 from apps.server.models.user import User
+from apps.server.models.enums import UserRole, UserStatus
 
 
 class AuthService:
@@ -27,7 +28,7 @@ class AuthService:
         email: str,
         password: str,
         display_name: str | None = None,
-        role: str = "user",
+        role: str = UserRole.USER,
     ) -> User:
         existing = await db.execute(
             select(User).where((User.username == username) | (User.email == email))
@@ -52,7 +53,7 @@ class AuthService:
         user = result.scalar_one_or_none()
         if not user or not AuthService.verify_password(password, user.password_hash):
             raise AppError(status_code=401, detail="Invalid credentials")
-        if user.status != "active":
+        if user.status != UserStatus.ACTIVE:
             raise AppError(status_code=403, detail="Account is not active")
 
         access_token = create_access_token(str(user.id), user.role)
@@ -71,7 +72,7 @@ class AuthService:
         user_id = payload["sub"]
         result = await db.execute(select(User).where(User.id == UUID(user_id)))
         user = result.scalar_one_or_none()
-        if not user or user.status != "active":
+        if not user or user.status != UserStatus.ACTIVE:
             raise AppError(status_code=401, detail="User not found or inactive")
 
         new_access = create_access_token(str(user.id), user.role)

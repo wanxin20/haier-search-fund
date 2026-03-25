@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.models.user import User
+from apps.server.models.enums import MemoryCategory
 from apps.server.services.memory_service import MemoryService
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
@@ -18,7 +19,7 @@ class MemoryPush(BaseModel):
     project_id: UUID
     key: str
     content: str
-    category: str = "general"
+    category: MemoryCategory = MemoryCategory.GENERAL
     metadata: dict | None = None
 
 

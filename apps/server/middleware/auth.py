@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.config import settings
 from apps.server.db.session import get_db
 from apps.server.models.user import User
+from apps.server.models.enums import UserStatus
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -73,6 +74,6 @@ async def get_current_user(
 
     result = await db.execute(select(User).where(User.id == UUID(user_id)))
     user = result.scalar_one_or_none()
-    if user is None or user.status != "active":
+    if user is None or user.status != UserStatus.ACTIVE:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
     return user

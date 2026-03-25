@@ -12,6 +12,7 @@ from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.errors import AppError
 from apps.server.models.memory import Memory
 from apps.server.models.user import User
+from apps.server.models.enums import MemoryCategory
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/api/sync", tags=["sync"])
 class SyncPushItem(BaseModel):
     key: str
     content: str
-    category: str = "general"
+    category: MemoryCategory = MemoryCategory.GENERAL
     version: int = 1
 
 

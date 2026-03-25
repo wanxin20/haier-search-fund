@@ -10,6 +10,7 @@ from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.rbac import require_role
 from apps.server.models.user import User
+from apps.server.models.enums import UserRole, SkillStatus
 from apps.server.services.skill_service import SkillService
 from apps.server.services.skill_scanner import SkillScanner
 
@@ -60,7 +61,7 @@ def _skill_dict(s) -> dict:
 async def list_skills(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
-    status: str | None = None,
+    status: SkillStatus | None = None,
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -118,7 +119,7 @@ async def submit_skill(
 async def review_skill(
     skill_id: UUID,
     body: ReviewRequest,
-    reviewer: User = Depends(require_role("admin", "reviewer")),
+    reviewer: User = Depends(require_role(UserRole.ADMIN, UserRole.REVIEWER)),
     db: AsyncSession = Depends(get_db),
 ):
     review = await SkillService.review_skill(
@@ -130,7 +131,7 @@ async def review_skill(
 @router.post("/{skill_id}/archive")
 async def archive_skill(
     skill_id: UUID,
-    _user: User = Depends(require_role("admin")),
+    _user: User = Depends(require_role(UserRole.ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     s = await SkillService.archive_skill(db, skill_id)

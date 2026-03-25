@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db
 from apps.server.models.config import SystemConfig
+from apps.server.models.enums import ConfigCategory
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
@@ -17,7 +18,7 @@ async def get_client_config(db: AsyncSession = Depends(get_db)):
     No authentication required -- clients need this config before login.
     """
     result = await db.execute(
-        select(SystemConfig).where(SystemConfig.category == "client")
+        select(SystemConfig).where(SystemConfig.category == ConfigCategory.CLIENT)
     )
     items = result.scalars().all()
     return {

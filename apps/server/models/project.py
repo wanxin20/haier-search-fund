@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, UUIDMixin, TimestampMixin
+from .enums import ProjectStage
 
 
 class Workspace(UUIDMixin, TimestampMixin, Base):
@@ -36,7 +37,7 @@ class Project(UUIDMixin, TimestampMixin, Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    stage: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    stage: Mapped[str] = mapped_column(String(32), nullable=False, default=ProjectStage.DRAFT)
     settings: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     workspace = relationship("Workspace", back_populates="projects")

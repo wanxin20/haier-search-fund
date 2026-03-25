@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, UUIDMixin, TimestampMixin
+from .enums import UserRole, UserStatus
 
 
 class User(UUIDMixin, TimestampMixin, Base):
@@ -16,8 +17,8 @@ class User(UUIDMixin, TimestampMixin, Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
-    role: Mapped[str] = mapped_column(String(32), nullable=False, default="user")
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="active")
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default=UserRole.USER)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default=UserStatus.ACTIVE)
 
     # Relationships
     workspaces = relationship("Workspace", back_populates="owner", lazy="selectin")

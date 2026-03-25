@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import AppError, NotFoundError
 from apps.server.models.project import Conversation, Project, Workspace
+from apps.server.models.enums import ProjectStage
 
 
 # ── Workspaces ────────────────────────────────────────────────
@@ -57,7 +58,7 @@ class WorkspaceService:
 
 # ── Projects ──────────────────────────────────────────────────
 
-VALID_STAGES = {"draft", "active", "review", "completed", "archived"}
+VALID_STAGES = set(ProjectStage)
 
 
 class ProjectService:

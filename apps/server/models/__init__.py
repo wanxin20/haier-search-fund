@@ -1,4 +1,9 @@
 from .base import Base, UUIDMixin, TimestampMixin
+from .enums import (
+    UserRole, UserStatus, ProjectStage, SkillStatus, ReviewStatus,
+    WorkflowStatus, TriggerType, MemoryCategory, AnnouncementCategory,
+    ConfigCategory, ScanSeverity, RiskLevel,
+)
 from .user import User
 from .project import Workspace, Project, Conversation
 from .file import Directory, File
@@ -12,6 +17,18 @@ __all__ = [
     "Base",
     "UUIDMixin",
     "TimestampMixin",
+    "UserRole",
+    "UserStatus",
+    "ProjectStage",
+    "SkillStatus",
+    "ReviewStatus",
+    "WorkflowStatus",
+    "TriggerType",
+    "MemoryCategory",
+    "AnnouncementCategory",
+    "ConfigCategory",
+    "ScanSeverity",
+    "RiskLevel",
     "User",
     "Workspace",
     "Project",
