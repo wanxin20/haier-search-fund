@@ -1,6 +1,5 @@
 """Haier Search Fund -- FastAPI application entry point."""
 
-import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -40,19 +39,9 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan: create tables on startup, dispose engine on shutdown."""
     logger.info("Starting Haier Search Fund server ...")
-    max_retries = 5
-    for attempt in range(1, max_retries + 1):
-        try:
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-            logger.info("Database tables ensured.")
-            break
-        except Exception as e:
-            logger.warning(f"Database connection attempt {attempt}/{max_retries} failed: {e}")
-            if attempt == max_retries:
-                logger.error("Could not connect to database after %d attempts, starting without table sync.", max_retries)
-            else:
-                await asyncio.sleep(2 * attempt)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    logger.info("Database tables ensured.")
     yield
     await engine.dispose()
     logger.info("Server shut down.")
