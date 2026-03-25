@@ -1,243 +1,314 @@
-import { useReducer, useCallback, useRef } from "react";
-import { readSSEStream } from "../lib/sse";
-import { sendAgentChat, stopAgentTask } from "../services/agent";
-import { useAuthStore } from "../stores/auth";
+/**
+ * useAgent — SSE streaming hook for Agent chat.
+ *
+ * Consumes events conforming to shared/schemas/agent_event.schema.json:
+ *   thinking, text, tool_call, tool_result, artifact, error, done
+ */
 
-// ---- Event types ----
+import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { postChat, postInterrupt } from '../lib/api';
 
-export interface AgentEvent {
-  type: "text" | "thinking" | "tool_call" | "tool_result" | "done" | "error";
-  content?: string;
-  tool?: string;
-  input?: Record<string, unknown>;
-  output?: string;
-  code?: string;
-  message?: string;
+// ── Event types matching agent_event.schema.json ──
+
+export interface ThinkingEvent {
+  type: 'thinking';
+  content: string;
 }
 
-// ---- State ----
+export interface TextEvent {
+  type: 'text';
+  content: string;
+}
+
+export interface ToolCallEvent {
+  type: 'tool_call';
+  call_id: string;
+  tool: string;
+  input: Record<string, unknown>;
+}
+
+export interface ToolResultEvent {
+  type: 'tool_result';
+  call_id: string;
+  tool: string;
+  output: string;
+}
+
+export interface ArtifactEvent {
+  type: 'artifact';
+  artifact_type: 'echarts' | 'mermaid' | 'table' | 'file';
+  data: Record<string, unknown>;
+}
+
+export interface ErrorEvent {
+  type: 'error';
+  message: string;
+  code: string;
+}
+
+export interface DoneEvent {
+  type: 'done';
+}
+
+export type AgentEvent =
+  | ThinkingEvent
+  | TextEvent
+  | ToolCallEvent
+  | ToolResultEvent
+  | ArtifactEvent
+  | ErrorEvent
+  | DoneEvent;
+
+// ── Chat message model ──
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  /** Assembled full text (concatenated from text events) */
+  content: string;
+  /** Thinking content (concatenated from thinking events) */
+  thinking?: string;
+  /** Tool calls made during this turn */
+  toolCalls?: ToolCallEvent[];
+  /** Tool results received */
+  toolResults?: ToolResultEvent[];
+  /** Artifacts produced */
+  artifacts?: ArtifactEvent[];
+}
+
+// ── State ──
 
 interface AgentState {
-  status: "idle" | "streaming" | "thinking" | "tool_calling" | "error";
-  text: string;
-  thinking: string;
-  toolCalls: Array<{
-    tool: string;
-    input: Record<string, unknown>;
-    output?: string;
-    status: "running" | "success" | "error";
-  }>;
+  messages: ChatMessage[];
+  isRunning: boolean;
   error: string | null;
+  sessionId: string | null;
 }
 
-type AgentAction =
-  | { type: "START" }
-  | { type: "TEXT"; content: string }
-  | { type: "THINKING"; content: string }
-  | { type: "TOOL_CALL"; tool: string; input: Record<string, unknown> }
-  | { type: "TOOL_RESULT"; output: string }
-  | { type: "DONE" }
-  | { type: "ERROR"; message: string }
-  | { type: "RESET" };
+type Action =
+  | { type: 'SEND'; text: string }
+  | { type: 'THINKING'; content: string }
+  | { type: 'TEXT'; content: string }
+  | { type: 'TOOL_CALL'; event: ToolCallEvent }
+  | { type: 'TOOL_RESULT'; event: ToolResultEvent }
+  | { type: 'ARTIFACT'; event: ArtifactEvent }
+  | { type: 'DONE' }
+  | { type: 'ERROR'; message: string }
+  | { type: 'SET_SESSION'; id: string }
+  | { type: 'CLEAR' };
 
-const initialState: AgentState = {
-  status: "idle",
-  text: "",
-  thinking: "",
-  toolCalls: [],
-  error: null,
-};
+function ensureAssistant(msgs: ChatMessage[]): ChatMessage[] {
+  const last = msgs[msgs.length - 1];
+  if (last && last.role === 'assistant') return msgs;
+  return [
+    ...msgs,
+    { role: 'assistant', content: '', toolCalls: [], toolResults: [], artifacts: [] },
+  ];
+}
 
-function agentReducer(state: AgentState, action: AgentAction): AgentState {
+function updateLast(msgs: ChatMessage[], fn: (m: ChatMessage) => ChatMessage): ChatMessage[] {
+  const copy = [...msgs];
+  copy[copy.length - 1] = fn(copy[copy.length - 1]);
+  return copy;
+}
+
+function reducer(state: AgentState, action: Action): AgentState {
   switch (action.type) {
-    case "START":
-      return { ...initialState, status: "streaming" };
-
-    case "TEXT":
+    case 'SEND':
       return {
         ...state,
-        status: "streaming",
-        text: state.text + (action.content ?? ""),
-      };
-
-    case "THINKING":
-      return {
-        ...state,
-        status: "thinking",
-        thinking: state.thinking + (action.content ?? ""),
-      };
-
-    case "TOOL_CALL":
-      return {
-        ...state,
-        status: "tool_calling",
-        toolCalls: [
-          ...state.toolCalls,
-          { tool: action.tool, input: action.input, status: "running" },
+        isRunning: true,
+        error: null,
+        messages: [
+          ...state.messages,
+          { role: 'user', content: action.text },
         ],
       };
 
-    case "TOOL_RESULT": {
-      const calls = [...state.toolCalls];
-      const lastIdx = calls.length - 1;
-      if (lastIdx >= 0) {
-        calls[lastIdx] = {
-          ...calls[lastIdx],
-          output: action.output,
-          status: "success",
-        };
-      }
-      return { ...state, status: "streaming", toolCalls: calls };
-    }
-
-    case "DONE":
-      return { ...state, status: "idle" };
-
-    case "ERROR":
+    case 'THINKING': {
+      const msgs = ensureAssistant(state.messages);
       return {
         ...state,
-        status: "error",
-        error: action.message,
+        messages: updateLast(msgs, (m) => ({
+          ...m,
+          thinking: (m.thinking ?? '') + action.content,
+        })),
       };
+    }
 
-    case "RESET":
-      return { ...initialState };
+    case 'TEXT': {
+      const msgs = ensureAssistant(state.messages);
+      return {
+        ...state,
+        messages: updateLast(msgs, (m) => ({
+          ...m,
+          content: m.content + action.content,
+        })),
+      };
+    }
+
+    case 'TOOL_CALL': {
+      const msgs = ensureAssistant(state.messages);
+      return {
+        ...state,
+        messages: updateLast(msgs, (m) => ({
+          ...m,
+          toolCalls: [...(m.toolCalls ?? []), action.event],
+        })),
+      };
+    }
+
+    case 'TOOL_RESULT': {
+      const msgs = ensureAssistant(state.messages);
+      return {
+        ...state,
+        messages: updateLast(msgs, (m) => ({
+          ...m,
+          toolResults: [...(m.toolResults ?? []), action.event],
+        })),
+      };
+    }
+
+    case 'ARTIFACT': {
+      const msgs = ensureAssistant(state.messages);
+      return {
+        ...state,
+        messages: updateLast(msgs, (m) => ({
+          ...m,
+          artifacts: [...(m.artifacts ?? []), action.event],
+        })),
+      };
+    }
+
+    case 'DONE':
+      return { ...state, isRunning: false };
+
+    case 'ERROR':
+      return { ...state, isRunning: false, error: action.message };
+
+    case 'SET_SESSION':
+      return { ...state, sessionId: action.id };
+
+    case 'CLEAR':
+      return { messages: [], isRunning: false, error: null, sessionId: null };
 
     default:
       return state;
   }
 }
 
-// ---- Hook ----
+// ── Hook ──
 
-interface UseAgentOptions {
-  projectId: string;
-  conversationId?: string;
-  context?: {
-    files?: string[];
-    skills?: string[];
-    knowledgeBases?: string[];
-  };
-  onEvent?: (event: AgentEvent) => void;
-  onDone?: (fullText: string) => void;
-  onError?: (error: string) => void;
-}
+export function useAgent(projectId: string = 'default') {
+  const [state, dispatch] = useReducer(reducer, {
+    messages: [],
+    isRunning: false,
+    error: null,
+    sessionId: null,
+  });
 
-export function useAgent(options: UseAgentOptions) {
-  const [state, dispatch] = useReducer(agentReducer, initialState);
-  const abortRef = useRef<AbortController | null>(null);
-  const token = useAuthStore((s) => s.token);
+  const abortRef = useRef<AbortController>();
+  // Use a ref for sessionId so send/stop always see the latest value
+  // without needing it in useCallback deps (avoids stale closure + re-creation).
+  const sessionRef = useRef<string | null>(state.sessionId);
+  sessionRef.current = state.sessionId;
+
+  // Abort in-flight request on unmount
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const send = useCallback(
-    async (message: string) => {
-      // Abort any in-flight request
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-
-      dispatch({ type: "START" });
+    async (input: string) => {
+      dispatch({ type: 'SEND', text: input });
+      const ctrl = new AbortController();
+      abortRef.current = ctrl;
 
       try {
-        const response = await sendAgentChat(
-          {
-            message,
-            projectId: options.projectId,
-            conversationId: options.conversationId,
-            context: options.context,
-          },
-          token ?? undefined,
-          controller.signal
+        const resp = await postChat(
+          input,
+          { projectId, sessionId: sessionRef.current ?? undefined },
+          ctrl.signal,
         );
 
-        const stream = readSSEStream(response, controller.signal);
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
+        }
 
-        for await (const sseEvent of stream) {
-          if (controller.signal.aborted) break;
+        // Capture session ID from response header
+        const sid = resp.headers.get('X-Session-Id');
+        if (sid) dispatch({ type: 'SET_SESSION', id: sid });
 
-          let parsed: AgentEvent;
-          try {
-            parsed = JSON.parse(sseEvent.data) as AgentEvent;
-          } catch {
-            continue;
+        const reader = resp.body!.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() ?? '';
+
+          for (const frame of frames) {
+            if (!frame.startsWith('data: ')) continue;
+            let event: AgentEvent;
+            try {
+              event = JSON.parse(frame.slice(6));
+            } catch {
+              continue; // skip malformed frames
+            }
+
+            switch (event.type) {
+              case 'thinking':
+                dispatch({ type: 'THINKING', content: event.content });
+                break;
+              case 'text':
+                dispatch({ type: 'TEXT', content: event.content });
+                break;
+              case 'tool_call':
+                dispatch({ type: 'TOOL_CALL', event });
+                break;
+              case 'tool_result':
+                dispatch({ type: 'TOOL_RESULT', event });
+                break;
+              case 'artifact':
+                dispatch({ type: 'ARTIFACT', event });
+                break;
+              case 'done':
+                dispatch({ type: 'DONE' });
+                break;
+              case 'error':
+                dispatch({ type: 'ERROR', message: event.message });
+                break;
+            }
           }
-
-          options.onEvent?.(parsed);
-
-          switch (parsed.type) {
-            case "text":
-              dispatch({ type: "TEXT", content: parsed.content ?? "" });
-              break;
-            case "thinking":
-              dispatch({ type: "THINKING", content: parsed.content ?? "" });
-              break;
-            case "tool_call":
-              dispatch({
-                type: "TOOL_CALL",
-                tool: parsed.tool ?? "unknown",
-                input: parsed.input ?? {},
-              });
-              break;
-            case "tool_result":
-              dispatch({ type: "TOOL_RESULT", output: parsed.output ?? "" });
-              break;
-            case "done":
-              dispatch({ type: "DONE" });
-              options.onDone?.(parsed.content ?? "");
-              break;
-            case "error":
-              dispatch({ type: "ERROR", message: parsed.message ?? "Unknown error" });
-              options.onError?.(parsed.message ?? "Unknown error");
-              break;
-          }
         }
-
-        // If stream ends without explicit done event
-        if (!controller.signal.aborted) {
-          dispatch({ type: "DONE" });
+      } catch (e: unknown) {
+        if (e instanceof Error && e.name !== 'AbortError') {
+          dispatch({ type: 'ERROR', message: e.message });
         }
-      } catch (err: unknown) {
-        if ((err as Error).name === "AbortError") {
-          dispatch({ type: "DONE" });
-          return;
-        }
-        const message = err instanceof Error ? err.message : "Unknown error";
-        dispatch({ type: "ERROR", message });
-        options.onError?.(message);
       } finally {
-        if (abortRef.current === controller) {
-          abortRef.current = null;
-        }
+        // Ensure isRunning resets even if stream ends without done/error event
+        dispatch({ type: 'DONE' });
       }
     },
-    [options, token]
+    [projectId],
   );
 
   const stop = useCallback(async () => {
     abortRef.current?.abort();
-    abortRef.current = null;
-    dispatch({ type: "DONE" });
-
-    // Notify the agent server to stop processing
-    if (options.conversationId && token) {
-      try {
-        await stopAgentTask(options.conversationId, token);
-      } catch {
-        // Best effort - agent may have already stopped
-      }
+    if (sessionRef.current) {
+      await postInterrupt(sessionRef.current);
     }
-  }, [options.conversationId, token]);
-
-  const reset = useCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    dispatch({ type: "RESET" });
+    dispatch({ type: 'DONE' });
   }, []);
 
-  return {
-    ...state,
-    send,
-    stop,
-    reset,
-    isActive: state.status !== "idle" && state.status !== "error",
-  };
+  const clear = useCallback(() => {
+    dispatch({ type: 'CLEAR' });
+  }, []);
+
+  return { ...state, send, stop, clear };
 }

@@ -526,7 +526,7 @@ class AgentEngine:
         self.session_id = session_id or str(uuid.uuid4())
         self.is_new_session = not session_id
         self.project_id = project_id
-        self.session_mapper = SessionMapper(self.settings.db_path)
+        self.session_mapper = SessionMapper(self.settings.db_path, self.settings.sdk_cwd)
         self.memory_mgr = MemoryManager(self.settings)
         self.skill_registry = SkillRegistry(self.settings.skills_dir)
         self.retriever = Retriever(self.settings)
@@ -911,9 +911,14 @@ git commit -m "refactor: adapt chat and interrupt endpoints to SDK-driven agent"
 
 删除所有对 `short_term` 模块的引用。
 
+- [ ] **Step 2.5: 清理 SkillRegistry 死代码**
+
+`_make_skill_tool()` 绕过了 `SkillRegistry.as_tools()` 和 `_load_as_tool()`，
+这两个方法现在是死代码。从 `skills/registry.py` 中删除 `as_tools()` 和 `_load_as_tool()` 方法。
+
 - [ ] **Step 3: 全局搜索旧名称确保无遗漏**
 
-Run: `grep -r "SessionManager\|TOOL_HANDLERS\|build_tools\|ShortTermMemory\|short_term\|_active_runs\|token_budget\|max_tokens" haier-agent/ --include="*.py" -l`
+Run: `grep -r "SessionManager\|TOOL_HANDLERS\|build_tools\|ShortTermMemory\|short_term\|_active_runs\|token_budget\|max_tokens\|as_tools\|_load_as_tool" haier-agent/ --include="*.py" -l`
 
 修复所有引用点。
 

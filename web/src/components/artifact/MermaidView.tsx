@@ -1,42 +1,51 @@
-import { useEffect, useRef, useState } from "react";
-import mermaid from "mermaid";
-
-interface MermaidViewProps {
-  content: string;
-}
+import { useEffect, useRef, useState } from 'react';
+import mermaid from 'mermaid';
 
 mermaid.initialize({
   startOnLoad: false,
-  theme: "default",
-  securityLevel: "loose",
+  theme: 'dark',
+  securityLevel: 'strict',
 });
 
-export default function MermaidView({ content }: MermaidViewProps) {
+interface MermaidViewProps {
+  code: string;
+}
+
+export function MermaidView({ code }: MermaidViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    async function render() {
-      if (!containerRef.current) return;
-      try {
-        setError(null);
-        const id = `mermaid-${Date.now()}`;
-        const { svg } = await mermaid.render(id, content);
-        containerRef.current.innerHTML = svg;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to render diagram");
-      }
-    }
-    render();
-  }, [content]);
+    if (!containerRef.current || !code) return;
+
+    const id = `mermaid-${Date.now()}`;
+    setError(null);
+
+    mermaid
+      .render(id, code)
+      .then(({ svg }) => {
+        if (containerRef.current) {
+          containerRef.current.innerHTML = svg;
+        }
+      })
+      .catch((err) => {
+        setError(String(err));
+      });
+  }, [code]);
 
   if (error) {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-600">
-        Mermaid render error: {error}
+      <div className="p-4 rounded-lg border border-red-800 bg-red-900/20">
+        <div className="text-sm text-red-400 mb-2">Mermaid 渲染失败</div>
+        <pre className="text-xs text-zinc-400 overflow-auto">{code}</pre>
       </div>
     );
   }
 
-  return <div ref={containerRef} className="flex justify-center" />;
+  return (
+    <div
+      ref={containerRef}
+      className="w-full p-4 rounded-lg border border-zinc-800 bg-zinc-900/80 overflow-auto [&_svg]:max-w-full"
+    />
+  );
 }

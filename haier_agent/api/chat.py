@@ -1,0 +1,71 @@
+"""POST /agent/chat — SSE streaming chat endpoint."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from ..server.security import verify_local_token
+from ..config import get_settings
+from ..engine.agent import AgentEngine
+from ..utils.logger import get_logger
+from ..utils.streaming import sse_encode
+
+logger = get_logger(__name__)
+
+
+class ChatRequest(BaseModel):
+    message: str
+    session_id: str | None = None
+    project_id: str = "default"
+    model: str | None = None
+    context: dict | None = Field(default_factory=dict)
+
+
+def create_chat_router() -> APIRouter:
+    router = APIRouter()
+
+    @router.post("/chat")
+    async def chat(
+        body: ChatRequest,
+        request: Request,
+        _=Depends(verify_local_token),
+    ):
+        settings = get_settings()
+
+        engine = AgentEngine(
+            settings=settings,
+            session_id=body.session_id or "",
+            project_id=body.project_id,
+        )
+
+        # engine.session_id is either the provided ID or a generated UUID
+        # The frontend can use this immediately for /interrupt calls
+        correlation_id = engine.session_id
+
+        async def event_stream():
+            try:
+                async for event in engine.run(
+                    user_message=body.message,
+                    model=body.model or settings.default_model,
+                    context=body.context or {},
+                ):
+                    yield sse_encode(event)
+                # Contract: done event has no extra fields
+                yield sse_encode({"type": "done"})
+            except Exception as exc:
+                logger.error("chat_stream_error", error=str(exc))
+                yield sse_encode({"type": "error", "message": str(exc), "code": "UNKNOWN"})
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Session-Id": correlation_id,
+            },
+        )
+
+    return router

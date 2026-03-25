@@ -1,43 +1,37 @@
-import { Routes, Route, Navigate } from "react-router-dom";
-import { useAuthStore } from "./stores/auth";
-import Login from "./pages/Login";
-import Workspace from "./pages/Workspace";
-import Chat from "./pages/Chat";
-import Skills from "./pages/Skills";
-import Knowledge from "./pages/Knowledge";
-import Workflow from "./pages/Workflow";
-import Memory from "./pages/Memory";
-import Settings from "./pages/Settings";
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const token = useAuthStore((s) => s.token);
-  if (!token) {
-    return <Navigate to="/login" replace />;
-  }
-  return <>{children}</>;
-}
+import { useState } from 'react';
+import { Sidebar } from './components/Sidebar';
+import { Workspace } from './modules/Workspace/Workspace';
+import { SkillsHub } from './modules/SkillsHub/SkillsHub';
+import { Workflow } from './modules/Workflow/Workflow';
+import { DataVFS } from './modules/DataVFS/DataVFS';
+import { Console } from './modules/Console/Console';
+import { TooltipProvider } from './components/ui/tooltip';
+
+export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'console';
 
 export default function App() {
+  const [activeModule, setActiveModule] = useState<ModuleType>('workspace');
+
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <Workspace />
-          </ProtectedRoute>
-        }
-      >
-        <Route index element={<Navigate to="/chat" replace />} />
-        <Route path="chat" element={<Chat />} />
-        <Route path="skills" element={<Skills />} />
-        <Route path="knowledge" element={<Knowledge />} />
-        <Route path="workflow" element={<Workflow />} />
-        <Route path="memory" element={<Memory />} />
-        <Route path="settings" element={<Settings />} />
-      </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <TooltipProvider>
+      <div className="flex h-screen w-full bg-zinc-950 text-zinc-50 overflow-hidden font-sans">
+        {/* Global Slim Navigation */}
+        <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
+
+        {/* Main Content Area */}
+        <main className="flex-1 flex flex-col overflow-hidden relative">
+          {activeModule === 'workspace' && <Workspace />}
+          {activeModule === 'skills' && <SkillsHub />}
+          {activeModule === 'workflow' && <Workflow />}
+          {activeModule === 'data' && <DataVFS />}
+          {activeModule === 'console' && <Console />}
+        </main>
+      </div>
+    </TooltipProvider>
   );
 }

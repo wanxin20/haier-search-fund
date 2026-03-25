@@ -25,6 +25,7 @@ class ServerSettings(BaseSettings):
     class Config:
         env_prefix = "HAIER_"
         env_file = ".env"
+        extra = "ignore"
 
 
 settings = ServerSettings()
