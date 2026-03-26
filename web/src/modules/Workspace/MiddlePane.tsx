@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Send, Paperclip, Mic, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2 } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { Send, Paperclip, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2 } from 'lucide-react';
 import { getSessions, deleteSession, type SessionInfo } from '../../lib/api';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -25,7 +25,7 @@ function UserBubble({ content }: { content: string }) {
 }
 
 function ToolTrace({ toolCalls, toolResults }: { toolCalls: ToolCallEvent[]; toolResults: ToolResultEvent[] }) {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   if (toolCalls.length === 0) return null;
 
   const resultMap = new Map(toolResults.map((r) => [r.call_id, r]));
@@ -158,9 +158,18 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
     setSessions((prev) => prev.filter((s) => s.session_id !== sessionId));
   };
 
-  // Auto-scroll to bottom on new content
+  // Smart auto-scroll: only scroll if user is near the bottom
+  const isNearBottomRef = useRef(true);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const threshold = 150;
+    isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < threshold;
+  }, []);
+
   useEffect(() => {
-    if (scrollRef.current) {
+    if (isNearBottomRef.current && scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
@@ -256,7 +265,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
       </div>
 
       {/* Chat Area */}
-      <ScrollArea className="flex-1 p-6" ref={scrollRef}>
+      <ScrollArea className="flex-1 p-6" ref={scrollRef} onScroll={handleScroll}>
         <div className="max-w-3xl mx-auto space-y-8 pb-20">
           {messages.length === 0 && (
             <div className="text-center text-zinc-500 mt-20">
@@ -315,14 +324,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
               rows={2}
             />
             <div className="flex items-center justify-between p-2 border-t border-zinc-800/50">
-              <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-full">
-                  <Paperclip className="w-4 h-4" />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-full">
-                  <Mic className="w-4 h-4" />
-                </Button>
-              </div>
+              <div />
               {isRunning ? (
                 <Button
                   size="icon"
