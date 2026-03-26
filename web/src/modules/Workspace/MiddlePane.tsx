@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Paperclip, Mic, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2 } from 'lucide-react';
 import { getSessions, deleteSession, type SessionInfo } from '../../lib/api';
+import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -113,9 +114,11 @@ function AssistantBubble({ msg, isStreaming }: { msg: ChatMessage; isStreaming: 
 
 interface MiddlePaneProps {
   agent: ReturnType<typeof useAgent>;
+  injectedFiles: InjectedFile[];
+  onRemoveFile: (path: string) => void;
 }
 
-export function MiddlePane({ agent }: MiddlePaneProps) {
+export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePaneProps) {
   const { messages, isRunning, error, send, stop } = agent;
   const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -163,7 +166,18 @@ export function MiddlePane({ agent }: MiddlePaneProps) {
     const text = input.trim();
     if (!text || isRunning) return;
     setInput('');
-    send(text);
+
+    let context: Record<string, unknown> | undefined;
+    if (injectedFiles.length > 0) {
+      const fileTexts = injectedFiles
+        .map((f) => `=== ${f.name} ===\n${f.content}`)
+        .join('\n\n');
+      context = {
+        extra_instructions: `以下是用户选中的参考文件内容，请结合这些内容回答问题：\n\n${fileTexts}`,
+      };
+    }
+
+    send(text, context);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -266,6 +280,17 @@ export function MiddlePane({ agent }: MiddlePaneProps) {
 
       {/* Input Area */}
       <div className="p-4 bg-zinc-950 border-t border-zinc-800 shrink-0">
+          {injectedFiles.length > 0 && (
+            <div className="max-w-3xl mx-auto mb-2 flex flex-wrap gap-1.5">
+              {injectedFiles.map((f) => (
+                <span key={f.path} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400">
+                  <Paperclip className="w-3 h-3" />
+                  {f.name}
+                  <button onClick={() => onRemoveFile(f.path)} className="ml-0.5 hover:text-red-400">&times;</button>
+                </span>
+              ))}
+            </div>
+          )}
         <div className="max-w-3xl mx-auto relative">
           <div className="relative rounded-xl border border-zinc-700 bg-zinc-900 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 transition-all shadow-lg">
             <textarea

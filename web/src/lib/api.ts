@@ -188,3 +188,16 @@ export async function deleteSession(sessionId: string): Promise<void> {
   });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
 }
+
+// ── File Parsing ──
+
+export async function parseFile(path: string): Promise<{ path: string; content: string; truncated: boolean }> {
+  const url = new URL('/agent/files/parse', window.location.origin);
+  url.searchParams.set('path', path);
+  const res = await fetch(url.toString(), {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}

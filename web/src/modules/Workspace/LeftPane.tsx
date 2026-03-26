@@ -1,13 +1,18 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FileText, Folder, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus } from 'lucide-react';
+import { FileText, Folder, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus, Paperclip } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getFiles, getMemory, putMemory, deleteMemory, uploadFile, indexFile, deleteFile, type FileInfo, type MemoryItem } from '../../lib/api';
+import { getFiles, getMemory, putMemory, deleteMemory, uploadFile, indexFile, deleteFile, parseFile, type FileInfo, type MemoryItem } from '../../lib/api';
+import type { InjectedFile } from './Workspace';
 
-export function LeftPane() {
+interface LeftPaneProps {
+  onInjectFile: (file: InjectedFile) => void;
+}
+
+export function LeftPane({ onInjectFile }: LeftPaneProps) {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       <div className="p-4 border-b border-zinc-800 shrink-0">
@@ -26,7 +31,7 @@ export function LeftPane() {
         </div>
 
         <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
-          <FilesTab />
+          <FilesTab onInjectFile={onInjectFile} />
         </TabsContent>
 
         <TabsContent value="context" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
@@ -47,7 +52,7 @@ function formatSize(bytes: number): string {
 
 const INDEXABLE = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.txt', '.md', '.csv']);
 
-function FilesTab() {
+function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void }) {
   const [files, setFiles] = useState<FileInfo[]>([]);
   const [currentPath, setCurrentPath] = useState('');
   const [loading, setLoading] = useState(true);
@@ -126,6 +131,21 @@ function FilesTab() {
       await load(currentPath);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '删除失败');
+    }
+  };
+
+  const [injecting, setInjecting] = useState<string | null>(null);
+
+  const handleInject = async (file: FileInfo) => {
+    setInjecting(file.path);
+    try {
+      const parsed = await parseFile(file.path);
+      onInjectFile({ name: file.name, path: file.path, content: parsed.content });
+      showToast(parsed.truncated ? `已注入 ${file.name}（内容已截断）` : `已注入 ${file.name}`);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '解析失败');
+    } finally {
+      setInjecting(null);
     }
   };
 
@@ -256,6 +276,16 @@ function FilesTab() {
                       title="索引到知识库"
                     >
                       {isIndexing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
+                    </button>
+                  )}
+                  {!f.is_dir && (
+                    <button
+                      onClick={() => handleInject(f)}
+                      disabled={injecting === f.path}
+                      className="p-1 rounded text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10"
+                      title="注入到对话上下文"
+                    >
+                      {injecting === f.path ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
                     </button>
                   )}
                   {!f.is_dir && (
