@@ -1,17 +1,20 @@
+import React, { useState, useCallback, memo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
-import { useState, useCallback } from 'react';
 import { Check, Copy } from 'lucide-react';
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = useCallback(() => {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      },
+      () => { /* clipboard unavailable — silently ignore */ },
+    );
   }, [text]);
 
   return (
@@ -25,76 +28,82 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+// Hoisted to module level to avoid re-parse on every render
+const remarkPluginsConfig = [remarkGfm];
+const rehypePluginsConfig = [rehypeHighlight];
+
+const markdownComponents = {
+  pre({ children, ...props }: any) {
+    const codeElement = Array.isArray(children)
+      ? children.find((c: any) => React.isValidElement(c) && c.type === 'code')
+      : React.isValidElement(children) && (children as any).type === 'code' ? children : null;
+    const codeText = codeElement?.props?.children
+      ? String(codeElement.props.children).replace(/\n$/, '')
+      : '';
+
+    return (
+      <div className="relative group">
+        <pre className="rounded-lg bg-zinc-900 border border-zinc-800 p-4 overflow-x-auto text-sm" {...props}>
+          {children}
+        </pre>
+        {codeText && <CopyButton text={codeText} />}
+      </div>
+    );
+  },
+  code({ className, children, ...props }: any) {
+    const isInline = !className;
+    if (isInline) {
+      return (
+        <code className="px-1.5 py-0.5 rounded bg-zinc-800 text-indigo-300 text-xs" {...props}>
+          {children}
+        </code>
+      );
+    }
+    return (
+      <code className={className} {...props}>
+        {children}
+      </code>
+    );
+  },
+  a({ href, children, ...props }: any) {
+    return (
+      <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:text-indigo-300 underline" {...props}>
+        {children}
+      </a>
+    );
+  },
+  table({ children, ...props }: any) {
+    return (
+      <div className="overflow-x-auto">
+        <table className="border-collapse border border-zinc-700 text-sm" {...props}>
+          {children}
+        </table>
+      </div>
+    );
+  },
+  th({ children, ...props }: any) {
+    return <th className="border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-left text-zinc-200" {...props}>{children}</th>;
+  },
+  td({ children, ...props }: any) {
+    return <td className="border border-zinc-700 px-3 py-1.5 text-zinc-300" {...props}>{children}</td>;
+  },
+};
+
 interface MarkdownContentProps {
   content: string;
   className?: string;
 }
 
-export function MarkdownContent({ content, className }: MarkdownContentProps) {
+export const MarkdownContent = memo(function MarkdownContent({ content, className }: MarkdownContentProps) {
   return (
     <div className={`prose prose-invert prose-sm max-w-none ${className ?? ''}`}>
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeHighlight]}
-      components={{
-        pre({ children, ...props }) {
-          const codeElement = Array.isArray(children)
-            ? children.find((c: any) => c?.type === 'code')
-            : (children as any)?.type === 'code' ? children : null;
-          const codeText = codeElement?.props?.children
-            ? String(codeElement.props.children).replace(/\n$/, '')
-            : '';
-
-          return (
-            <div className="relative group">
-              <pre className="rounded-lg bg-zinc-900 border border-zinc-800 p-4 overflow-x-auto text-sm" {...props}>
-                {children}
-              </pre>
-              {codeText && <CopyButton text={codeText} />}
-            </div>
-          );
-        },
-        code({ className, children, ...props }) {
-          const isInline = !className;
-          if (isInline) {
-            return (
-              <code className="px-1.5 py-0.5 rounded bg-zinc-800 text-indigo-300 text-xs" {...props}>
-                {children}
-              </code>
-            );
-          }
-          return (
-            <code className={className} {...props}>
-              {children}
-            </code>
-          );
-        },
-        a({ href, children, ...props }) {
-          return (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-400 hover:text-indigo-300 underline" {...props}>
-              {children}
-            </a>
-          );
-        },
-        table({ children, ...props }) {
-          return (
-            <div className="overflow-x-auto">
-              <table className="border-collapse border border-zinc-700 text-sm" {...props}>
-                {children}
-              </table>
-            </div>
-          );
-        },
-        th({ children, ...props }) {
-          return <th className="border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-left text-zinc-200" {...props}>{children}</th>;
-        },
-        td({ children, ...props }) {
-          return <td className="border border-zinc-700 px-3 py-1.5 text-zinc-300" {...props}>{children}</td>;
-        },
-      }}
-    >
-      {content}
-    </ReactMarkdown>
+      <ReactMarkdown
+        remarkPlugins={remarkPluginsConfig}
+        rehypePlugins={rehypePluginsConfig}
+        components={markdownComponents}
+      >
+        {content}
+      </ReactMarkdown>
     </div>
   );
-}
+});

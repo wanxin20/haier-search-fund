@@ -118,6 +118,8 @@ type Action =
   | { type: 'CLEAR' }
   | { type: 'LOAD_SESSION'; sessionId: string };
 
+let msgIdCounter = 0;
+
 function ensureAssistant(msgs: ChatMessage[]): ChatMessage[] {
   const last = msgs[msgs.length - 1];
   if (last && last.role === 'assistant') return msgs;
@@ -132,8 +134,6 @@ function updateLast(msgs: ChatMessage[], fn: (m: ChatMessage) => ChatMessage): C
   copy[copy.length - 1] = fn(copy[copy.length - 1]);
   return copy;
 }
-
-let msgIdCounter = 0;
 
 function reducer(state: AgentState, action: Action): AgentState {
   switch (action.type) {

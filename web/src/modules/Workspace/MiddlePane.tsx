@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
 import { Send, Paperclip, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2, PanelLeftClose, PanelRightClose } from 'lucide-react';
 import { getSessions, deleteSession, type SessionInfo } from '../../lib/api';
 import type { InjectedFile } from './Workspace';
@@ -76,7 +76,7 @@ function ToolTrace({ toolCalls, toolResults }: { toolCalls: ToolCallEvent[]; too
   );
 }
 
-function AssistantBubble({ msg, isStreaming }: { msg: ChatMessage; isStreaming: boolean }) {
+const AssistantBubble = memo(function AssistantBubble({ msg, isStreaming }: { msg: ChatMessage; isStreaming: boolean }) {
   return (
     <div className="flex gap-4">
       <div className="w-8 h-8 rounded-full bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center shrink-0">
@@ -115,7 +115,7 @@ function AssistantBubble({ msg, isStreaming }: { msg: ChatMessage; isStreaming: 
       </div>
     </div>
   );
-}
+});
 
 // ── Main Component ──
 
@@ -175,8 +175,14 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
     }
   };
 
-  // Helper to get the actual scrollable viewport element inside ScrollArea
-  const getViewport = () => scrollContainerRef.current?.querySelector('[data-slot="scroll-area-viewport"]') as HTMLElement | null;
+  // Cache the scrollable viewport element (inside ScrollArea) to avoid repeated querySelector
+  const viewportRef = useRef<HTMLElement | null>(null);
+  const getViewport = () => {
+    if (!viewportRef.current && scrollContainerRef.current) {
+      viewportRef.current = scrollContainerRef.current.querySelector('[data-slot="scroll-area-viewport"]') as HTMLElement | null;
+    }
+    return viewportRef.current;
+  };
 
   // Smart auto-scroll: only scroll if user is near the bottom
   const isNearBottomRef = useRef(true);
