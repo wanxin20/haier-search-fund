@@ -9,7 +9,7 @@ interface EchartsViewProps {
 
 export function EchartsView({ option }: EchartsViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<echarts.ECharts>();
+  const chartRef = useRef<echarts.ECharts | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;

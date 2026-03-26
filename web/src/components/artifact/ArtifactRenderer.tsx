@@ -37,8 +37,8 @@ export function ArtifactRenderer({ artifact }: ArtifactRendererProps) {
           <FileText className="w-5 h-5 text-indigo-400" />
           <div>
             <div className="text-sm text-zinc-200">{String(data.file_name ?? data.file_path ?? '文件')}</div>
-            {data.mime_type && (
-              <div className="text-xs text-zinc-400">{String(data.mime_type)}</div>
+            {typeof data.mime_type === 'string' && (
+              <div className="text-xs text-zinc-400">{data.mime_type}</div>
             )}
           </div>
         </div>
