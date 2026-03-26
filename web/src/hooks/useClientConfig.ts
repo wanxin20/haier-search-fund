@@ -15,7 +15,10 @@ export function useClientConfig(onForceLogout: () => void) {
           onForceLogout();
           return;
         }
-        setAnnouncements(config.announcements ?? []);
+        const next = config.announcements ?? [];
+        setAnnouncements(prev =>
+          JSON.stringify(prev) === JSON.stringify(next) ? prev : next
+        );
       } catch {
         // Silent fail — config polling is best-effort
       }

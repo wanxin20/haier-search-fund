@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends, Request, Response
 import httpx
 
@@ -94,7 +96,7 @@ def create_proxy_router() -> APIRouter:
             except httpx.RequestError as exc:
                 logger.error("proxy_error", url=target_url, error=str(exc))
                 return Response(
-                    content=f'{{"error": "{exc}"}}',
+                    content=json.dumps({"error": str(exc)}),
                     status_code=502,
                     media_type="application/json",
                 )
@@ -114,7 +116,7 @@ def create_proxy_router() -> APIRouter:
                     except httpx.RequestError as exc:
                         logger.error("proxy_retry_error", url=target_url, error=str(exc))
                         return Response(
-                            content=f'{{"error": "{exc}"}}',
+                            content=json.dumps({"error": str(exc)}),
                             status_code=502,
                             media_type="application/json",
                         )

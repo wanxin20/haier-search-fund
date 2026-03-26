@@ -11,6 +11,16 @@ interface Props {
   onAdd: (workspaceId: string, name: string) => Promise<unknown>;
 }
 
+const STAGE_LABELS: Record<string, string> = {
+  draft: '草稿',
+  research: '立项调研',
+  screening: '初筛通过',
+  due_diligence: '深度尽调',
+  investment_review: '投决会审',
+  signing: '签约交割',
+  post_investment: '投后管理',
+};
+
 export default function ProjectSelector({ projects, workspaces, activeProject, onSelect, onAdd }: Props) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -21,16 +31,6 @@ export default function ProjectSelector({ projects, workspaces, activeProject, o
     await onAdd(workspaces[0].id, newName.trim());
     setNewName('');
     setAdding(false);
-  };
-
-  const stageLabels: Record<string, string> = {
-    draft: '草稿',
-    research: '立项调研',
-    screening: '初筛通过',
-    due_diligence: '深度尽调',
-    investment_review: '投决会审',
-    signing: '签约交割',
-    post_investment: '投后管理',
   };
 
   return (
@@ -45,7 +45,7 @@ export default function ProjectSelector({ projects, workspaces, activeProject, o
         <span className="truncate">{activeProject?.name ?? '选择项目'}</span>
         {activeProject?.stage && (
           <span className="text-xs text-muted-foreground">
-            {stageLabels[activeProject.stage] ?? activeProject.stage}
+            {STAGE_LABELS[activeProject.stage] ?? activeProject.stage}
           </span>
         )}
         <ChevronDown className="h-3 w-3 shrink-0" />
@@ -64,7 +64,7 @@ export default function ProjectSelector({ projects, workspaces, activeProject, o
               >
                 <span className="truncate">{p.name}</span>
                 <span className="text-xs text-muted-foreground ml-2 shrink-0">
-                  {stageLabels[p.stage] ?? p.stage}
+                  {STAGE_LABELS[p.stage] ?? p.stage}
                 </span>
               </button>
             ))}
