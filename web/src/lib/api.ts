@@ -131,6 +131,27 @@ export async function getMemory(category?: string): Promise<MemoryItem[]> {
   return jsonGet('/agent/memory', category ? { category } : undefined);
 }
 
+// ── Memory mutations ──
+
+export async function putMemory(key: string, value: string, category: string = 'general'): Promise<void> {
+  const res = await fetch(`${baseUrl()}/agent/memory`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify({ key, value, category }),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+}
+
+export async function deleteMemory(key: string): Promise<void> {
+  const url = new URL('/agent/memory', window.location.origin);
+  url.searchParams.set('key', key);
+  const res = await fetch(url.toString(), {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+}
+
 // ── Skills ──
 
 export interface SkillInfo {
@@ -143,4 +164,27 @@ export interface SkillInfo {
 
 export async function getSkills(): Promise<SkillInfo[]> {
   return jsonGet('/agent/skills');
+}
+
+// ── Sessions ──
+
+export interface SessionInfo {
+  session_id: string;
+  project_id: string;
+  title: string;
+  created_at: string;
+}
+
+export async function getSessions(projectId: string = 'default'): Promise<SessionInfo[]> {
+  return jsonGet('/agent/sessions', { project_id: projectId });
+}
+
+export async function deleteSession(sessionId: string): Promise<void> {
+  const url = new URL('/agent/sessions', window.location.origin);
+  url.searchParams.set('session_id', sessionId);
+  const res = await fetch(url.toString(), {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
 }

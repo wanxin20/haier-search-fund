@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FileText, Folder, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2 } from 'lucide-react';
+import { FileText, Folder, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getFiles, getMemory, uploadFile, indexFile, deleteFile, type FileInfo, type MemoryItem } from '../../lib/api';
+import { getFiles, getMemory, putMemory, deleteMemory, uploadFile, indexFile, deleteFile, type FileInfo, type MemoryItem } from '../../lib/api';
 
 export function LeftPane() {
   return (
@@ -283,6 +283,12 @@ function MemoryTab() {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [newKey, setNewKey] = useState('');
+  const [newValue, setNewValue] = useState('');
+  const [newCategory, setNewCategory] = useState('general');
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const reqId = useRef(0);
 
   const load = async () => {
@@ -303,6 +309,40 @@ function MemoryTab() {
 
   useEffect(() => { load(); }, []);
 
+  const showToastMsg = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleAdd = async () => {
+    if (!newKey.trim() || !newValue.trim()) return;
+    setSaving(true);
+    try {
+      await putMemory(newKey.trim(), newValue.trim(), newCategory.trim() || 'general');
+      showToastMsg('记忆已保存');
+      setNewKey('');
+      setNewValue('');
+      setNewCategory('general');
+      setShowAdd(false);
+      await load();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (key: string) => {
+    if (!confirm(`确定删除记忆 "${key}"？`)) return;
+    try {
+      await deleteMemory(key);
+      showToastMsg('已删除');
+      await load();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '删除失败');
+    }
+  };
+
   // Group by category
   const grouped = memories.reduce<Record<string, MemoryItem[]>>((acc, m) => {
     (acc[m.category] ??= []).push(m);
@@ -315,10 +355,52 @@ function MemoryTab() {
         <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider flex items-center gap-2">
           <BrainCircuit className="w-4 h-4" /> 长期记忆
         </h3>
-        <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-zinc-100" onClick={load}>
-          <RefreshCw className="w-3 h-3" />
-        </Button>
+        <div className="flex gap-1">
+          <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-indigo-400" onClick={() => setShowAdd(!showAdd)} title="新增记忆">
+            <Plus className="w-3 h-3" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-zinc-100" onClick={load}>
+            <RefreshCw className="w-3 h-3" />
+          </Button>
+        </div>
       </div>
+
+      {/* Toast */}
+      {toast && (
+        <div className="mb-2 px-3 py-1.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400">
+          {toast}
+        </div>
+      )}
+
+      {/* Add form */}
+      {showAdd && (
+        <div className="mb-4 p-3 rounded-lg bg-zinc-900 border border-zinc-800 space-y-2">
+          <Input
+            placeholder="键 (key)"
+            value={newKey}
+            onChange={(e) => setNewKey((e.target as HTMLInputElement).value)}
+            className="bg-zinc-800 border-zinc-700 text-sm h-8"
+          />
+          <Input
+            placeholder="值 (value)"
+            value={newValue}
+            onChange={(e) => setNewValue((e.target as HTMLInputElement).value)}
+            className="bg-zinc-800 border-zinc-700 text-sm h-8"
+          />
+          <Input
+            placeholder="分类 (默认 general)"
+            value={newCategory}
+            onChange={(e) => setNewCategory((e.target as HTMLInputElement).value)}
+            className="bg-zinc-800 border-zinc-700 text-sm h-8"
+          />
+          <div className="flex gap-2 justify-end">
+            <Button variant="ghost" size="sm" onClick={() => setShowAdd(false)} className="text-xs h-7">取消</Button>
+            <Button size="sm" onClick={handleAdd} disabled={saving || !newKey.trim() || !newValue.trim()} className="text-xs h-7 bg-indigo-600 hover:bg-indigo-700">
+              {saving ? '保存中...' : '保存'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {loading && <div className="text-sm text-zinc-500 py-4 text-center">加载中...</div>}
       {error && <div className="text-sm text-red-400 py-2">{error}</div>}
@@ -336,9 +418,18 @@ function MemoryTab() {
             </div>
             <div className="space-y-1">
               {items.map((m) => (
-                <div key={m.key} className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs">
-                  <div className="text-zinc-300 font-medium">{m.key}</div>
-                  <div className="text-zinc-500 mt-0.5 line-clamp-2">{m.value}</div>
+                <div key={m.key} className="group p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs flex items-start gap-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-zinc-300 font-medium">{m.key}</div>
+                    <div className="text-zinc-500 mt-0.5 line-clamp-2">{m.value}</div>
+                  </div>
+                  <button
+                    onClick={() => handleDelete(m.key)}
+                    className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400 shrink-0"
+                    title="删除"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
                 </div>
               ))}
             </div>
