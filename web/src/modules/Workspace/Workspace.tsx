@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useAgent } from '../../hooks/useAgent';
+import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useProjectContext } from '../../contexts/ProjectContext';
 import { LeftPane } from './LeftPane';
 import { MiddlePane } from './MiddlePane';
@@ -29,6 +30,12 @@ export function Workspace() {
   const [injectedFiles, setInjectedFiles] = useState<InjectedFile[]>([]);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+
+  useKeyboardShortcuts({
+    'ctrl+n': () => agent.clear(),
+    'ctrl+/': () => setLeftOpen(prev => !prev),
+    'ctrl+.': () => setRightOpen(prev => !prev),
+  });
 
   const handleInjectFile = useCallback((file: InjectedFile) => {
     setInjectedFiles((prev) => {
