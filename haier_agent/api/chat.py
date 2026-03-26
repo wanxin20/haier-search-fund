@@ -13,6 +13,7 @@ from ..config import get_settings
 from ..engine.agent import AgentEngine
 from ..errors import SessionNotFoundError
 from ..utils.logger import get_logger
+from ..utils.schema_validator import validate_sse_event
 from ..utils.streaming import sse_encode, sse_comment
 
 HEARTBEAT_INTERVAL = 15  # seconds
@@ -65,7 +66,6 @@ def create_chat_router() -> APIRouter:
                             aiter.__anext__(), timeout=HEARTBEAT_INTERVAL
                         )
                         if dev_mode:
-                            from ..utils.schema_validator import validate_sse_event
                             errors = validate_sse_event(event)
                             if errors:
                                 logger.warning("sse_schema_violation", errors=errors, event_type=event.get("type"))

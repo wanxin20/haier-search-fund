@@ -17,25 +17,18 @@ export async function apiFetch(
 ): Promise<Response> {
   const { timeoutMs = DEFAULT_TIMEOUT_MS, ...fetchInit } = init ?? {};
 
-  const controller = new AbortController();
-  const existingSignal = fetchInit.signal;
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signals: AbortSignal[] = [timeoutSignal];
+  if (fetchInit.signal) {
+    signals.push(fetchInit.signal);
+  }
+  const combinedSignal = AbortSignal.any(signals);
 
-  // Combine caller abort + timeout
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  if (existingSignal) {
-    existingSignal.addEventListener('abort', () => controller.abort());
+  const resp = await fetch(input, { ...fetchInit, signal: combinedSignal });
+
+  if (resp.status === 401) {
+    window.dispatchEvent(new CustomEvent('auth:expired'));
   }
 
-  try {
-    const resp = await fetch(input, { ...fetchInit, signal: controller.signal });
-
-    if (resp.status === 401) {
-      // Emit auth-expired event for AuthContext to handle
-      window.dispatchEvent(new CustomEvent('auth:expired'));
-    }
-
-    return resp;
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  return resp;
 }

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import type { CloudUser } from '../lib/cloud-api';
 
@@ -15,12 +15,14 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const auth = useAuth();
+  const logoutRef = useRef(auth.logout);
+  logoutRef.current = auth.logout;
 
   useEffect(() => {
-    const handler = () => auth.logout();
+    const handler = () => { logoutRef.current(); };
     window.addEventListener('auth:expired', handler);
     return () => window.removeEventListener('auth:expired', handler);
-  }, [auth.logout]);
+  }, []);
 
   return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>;
 }
