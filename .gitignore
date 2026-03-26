@@ -27,6 +27,7 @@ ENV/
 # ---- Distribution / packaging ----
 .installed.cfg
 lib/
+!web/src/lib/
 lib64/
 parts/
 sdist/
