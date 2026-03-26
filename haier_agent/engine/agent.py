@@ -118,9 +118,13 @@ class AgentEngine:
             await client.connect()
             await client.query(user_message, session_id=self.session_id)
 
+            response_parts: list[str] = []
+
             async for message in client.receive_response():
                 sse_events = message_to_sse_events(message)
                 for event in sse_events:
+                    if event.get("type") == "text":
+                        response_parts.append(event.get("content", ""))
                     yield event
 
                 if isinstance(message, ResultMessage):
@@ -144,6 +148,11 @@ class AgentEngine:
                             "input_tokens": getattr(usage, "input_tokens", 0),
                             "output_tokens": getattr(usage, "output_tokens", 0),
                         }
+
+                    # Fire-and-forget memory sync for real projects
+                    if self.project_id and self.project_id != "default":
+                        full_text = "".join(response_parts)
+                        self._schedule_memory_sync(user_message, full_text, self.project_id)
 
         except SDKInterruptedError if SDKInterruptedError is not None else _NeverError:
             logger.info("agent_interrupted", session_id=correlation_id)
@@ -179,6 +188,35 @@ class AgentEngine:
     # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
+
+    def _schedule_memory_sync(
+        self, user_message: str, assistant_text: str, project_id: str
+    ) -> None:
+        """Fire-and-forget background task to extract and push memory."""
+        import anthropic
+        from ..memory.sync import MemorySyncClient
+
+        settings = self.settings
+
+        async def _sync():
+            try:
+                sync_client = MemorySyncClient(
+                    settings,
+                    anthropic_client=anthropic.AsyncAnthropic(
+                        api_key=settings.anthropic_api_key,
+                        base_url=settings.anthropic_base_url or None,
+                    ),
+                )
+                messages = [
+                    {"role": "user", "content": user_message},
+                    {"role": "assistant", "content": assistant_text},
+                ]
+                await sync_client.extract_and_push(project_id, messages)
+                await sync_client.close()
+            except Exception as exc:
+                logger.warning("background_memory_sync_failed", error=str(exc))
+
+        asyncio.create_task(_sync())
 
     async def _build_system_prompt(
         self, user_message: str, context: dict[str, Any]
