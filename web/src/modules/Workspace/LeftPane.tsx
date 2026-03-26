@@ -7,6 +7,7 @@ import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { getFiles, getMemory, putMemory, deleteMemory, uploadFile, indexFile, deleteFile, parseFile, type FileInfo, type MemoryItem } from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
+import { useConfirm } from '../../components/ConfirmDialog';
 import type { InjectedFile } from './Workspace';
 
 interface LeftPaneProps {
@@ -86,6 +87,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
   useEffect(() => { load(); }, []);
 
   const showToast = toast.show;
+  const confirm = useConfirm();
 
   // Upload handler
   const handleUpload = async (fileList: FileList | null) => {
@@ -121,7 +123,13 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
 
   // Delete handler
   const handleDelete = async (path: string, name: string) => {
-    if (!confirm(`确定删除 ${name}？`)) return;
+    const ok = await confirm({
+      title: '删除文件',
+      description: `确定要删除「${name}」吗？此操作不可撤销。`,
+      confirmLabel: '删除',
+      variant: 'destructive',
+    });
+    if (!ok) return;
     try {
       await deleteFile(path);
       showToast(`已删除 ${name}`);
@@ -337,6 +345,7 @@ function MemoryTab() {
   useEffect(() => { load(); }, []);
 
   const showToastMsg = toast.show;
+  const confirm = useConfirm();
 
   const handleAdd = async () => {
     if (!newKey.trim() || !newValue.trim()) return;
@@ -357,7 +366,13 @@ function MemoryTab() {
   };
 
   const handleDelete = async (key: string) => {
-    if (!confirm(`确定删除记忆 "${key}"？`)) return;
+    const ok = await confirm({
+      title: '删除记忆',
+      description: `确定要删除记忆「${key}」吗？`,
+      confirmLabel: '删除',
+      variant: 'destructive',
+    });
+    if (!ok) return;
     try {
       await deleteMemory(key);
       showToastMsg('已删除');
