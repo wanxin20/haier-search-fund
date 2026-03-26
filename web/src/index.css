@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -240,26 +241,10 @@
   --sidebar-primary: var(--th-accent);
 }
 
-/* ── Markdown prose overrides ── */
-.prose h1, .prose h2, .prose h3, .prose h4 {
-  color: var(--th-text-primary, #e4e4e7);
-  margin-top: 1.25em;
-  margin-bottom: 0.5em;
-}
-.prose h1 { font-size: 1.25rem; font-weight: 700; }
-.prose h2 { font-size: 1.125rem; font-weight: 600; }
-.prose h3 { font-size: 1rem; font-weight: 600; }
-.prose p { margin-top: 0.5em; margin-bottom: 0.5em; }
-.prose ul, .prose ol { margin-top: 0.5em; margin-bottom: 0.5em; padding-left: 1.5em; }
-.prose li { margin-top: 0.25em; }
+/* ── Markdown prose theme overrides ── */
 .prose blockquote {
-  border-left: 3px solid var(--th-accent, #818cf8);
-  padding-left: 1em;
-  color: var(--th-text-secondary, #a1a1aa);
-  font-style: italic;
+  border-left-color: var(--th-accent, #818cf8);
 }
-.prose strong { color: var(--th-text-primary, #e4e4e7); }
-.prose hr { border-color: var(--th-border, rgba(63,63,70,1)); margin: 1em 0; }
 
 /* highlight.js dark theme overrides */
 .hljs { background: transparent !important; }
