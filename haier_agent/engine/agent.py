@@ -68,6 +68,7 @@ class AgentEngine:
     ) -> AsyncIterator[dict[str, Any]]:
         """Run one reasoning turn, yielding SSE-ready dicts."""
         model = model or self.settings.default_model
+        self._session_title = user_message[:50]
         correlation_id = self.session_id
         is_continuation = bool(self._original_session_id)
 
@@ -114,7 +115,8 @@ class AgentEngine:
                     actual_session_id = message.session_id
                     self.session_id = actual_session_id
                     self.session_mapper.register(
-                        actual_session_id, self.project_id
+                        actual_session_id, self.project_id,
+                        title=self._session_title,
                     )
                     # Register real session_id so cancel() works with either key
                     if actual_session_id != correlation_id:
