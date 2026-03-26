@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -11,7 +13,9 @@ from ..config import get_settings
 from ..engine.agent import AgentEngine
 from ..errors import SessionNotFoundError
 from ..utils.logger import get_logger
-from ..utils.streaming import sse_encode
+from ..utils.streaming import sse_encode, sse_comment
+
+HEARTBEAT_INTERVAL = 15  # seconds
 
 logger = get_logger(__name__)
 
@@ -47,12 +51,23 @@ def create_chat_router() -> APIRouter:
 
         async def event_stream():
             try:
-                async for event in engine.run(
+                stream = engine.run(
                     user_message=body.message,
                     model=body.model or settings.default_model,
                     context=body.context or {},
-                ):
-                    yield sse_encode(event)
+                )
+                aiter = stream.__aiter__()
+                while True:
+                    try:
+                        event = await asyncio.wait_for(
+                            aiter.__anext__(), timeout=HEARTBEAT_INTERVAL
+                        )
+                        yield sse_encode(event)
+                    except asyncio.TimeoutError:
+                        yield sse_comment("keepalive")
+                        continue
+                    except StopAsyncIteration:
+                        break
                 # Contract: done event has no extra fields
                 yield sse_encode({"type": "done"})
             except SessionNotFoundError as exc:
