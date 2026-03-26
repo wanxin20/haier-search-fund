@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from typing import Coroutine
 
 logger = logging.getLogger(__name__)
 
@@ -9,12 +10,12 @@ logger = logging.getLogger(__name__)
 class TaskRunner:
     """Runs coroutines with a concurrency semaphore; errors are logged, not raised."""
 
-    def __init__(self, max_concurrent: int = 3):
+    def __init__(self, max_concurrent: int = 3) -> None:
         self.semaphore = asyncio.Semaphore(max_concurrent)
-        self._tasks: dict[str, asyncio.Task] = {}
+        self._tasks: dict[str, asyncio.Task[None]] = {}
 
-    async def submit(self, coro, task_id: str) -> None:
-        async def _wrapper():
+    async def submit(self, coro: Coroutine[None, None, None], task_id: str) -> None:
+        async def _wrapper() -> None:
             async with self.semaphore:
                 try:
                     await coro

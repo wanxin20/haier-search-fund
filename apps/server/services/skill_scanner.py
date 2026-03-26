@@ -4,6 +4,7 @@ import ast
 from dataclasses import dataclass, field
 
 from apps.server.models.enums import ScanSeverity, RiskLevel
+from apps.server.schemas.skill import ScanResult, ScanIssueItem
 
 
 @dataclass
@@ -90,30 +91,29 @@ class SkillScanner:
     """Static analyser that scans Python skill source code for security issues."""
 
     @staticmethod
-    def scan(code: str) -> dict:
+    def scan(code: str) -> ScanResult:
         """
-        Returns:
-            {
-                "ok": bool,
-                "risk_level": "none" | "warning" | "error" | "critical",
-                "issues": [{"line": int, "col": int, "severity": str, "message": str}, ...]
-            }
+        Returns a ScanResult with ok, risk_level, and issues fields.
         """
         try:
             tree = ast.parse(code)
         except SyntaxError as e:
-            return {
-                "ok": False,
-                "risk_level": RiskLevel.ERROR,
-                "issues": [{"line": e.lineno or 0, "col": e.offset or 0,
-                            "severity": ScanSeverity.ERROR, "message": f"Syntax error: {e.msg}"}],
-            }
+            return ScanResult(
+                ok=False,
+                risk_level=RiskLevel.ERROR,
+                issues=[ScanIssueItem(
+                    line=e.lineno or 0,
+                    col=e.offset or 0,
+                    severity=ScanSeverity.ERROR,
+                    message=f"Syntax error: {e.msg}",
+                )],
+            )
 
         visitor = _Visitor()
         visitor.visit(tree)
 
         if not visitor.issues:
-            return {"ok": True, "risk_level": RiskLevel.NONE, "issues": []}
+            return ScanResult(ok=True, risk_level=RiskLevel.NONE, issues=[])
 
         severities = {i.severity for i in visitor.issues}
         if ScanSeverity.CRITICAL in severities:
@@ -123,11 +123,11 @@ class SkillScanner:
         else:
             risk = RiskLevel.WARNING
 
-        return {
-            "ok": risk not in (RiskLevel.CRITICAL, RiskLevel.ERROR),
-            "risk_level": risk,
-            "issues": [
-                {"line": i.line, "col": i.col, "severity": i.severity, "message": i.message}
+        return ScanResult(
+            ok=risk not in (RiskLevel.CRITICAL, RiskLevel.ERROR),
+            risk_level=risk,
+            issues=[
+                ScanIssueItem(line=i.line, col=i.col, severity=i.severity, message=i.message)
                 for i in visitor.issues
             ],
-        }
+        )

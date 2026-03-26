@@ -5,9 +5,11 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.server.middleware.errors import AppError, NotFoundError
+from apps.server.middleware.errors import BusinessError, ConflictError, ForbiddenError, NotFoundError
 from apps.server.models.skill import Skill, SkillInstallation, SkillReview
-from apps.server.models.enums import SkillStatus, ReviewStatus, RiskLevel
+from apps.server.models.user import User
+from apps.server.models.enums import SkillStatus, ReviewStatus, RiskLevel, UserRole
+from apps.server.schemas.skill import SkillManifest
 from apps.server.services.skill_scanner import SkillScanner
 
 
@@ -40,7 +42,7 @@ class SkillService:
         slug: str,
         code: str,
         description: str | None = None,
-        manifest: dict | None = None,
+        manifest: SkillManifest | None = None,
     ) -> Skill:
         skill = Skill(
             name=name,
@@ -48,7 +50,7 @@ class SkillService:
             description=description,
             author_id=author_id,
             code=code,
-            manifest=manifest,
+            manifest=manifest.model_dump() if manifest else None,
         )
         db.add(skill)
         await db.flush()
@@ -59,15 +61,33 @@ class SkillService:
         result = await db.execute(select(Skill).where(Skill.id == skill_id))
         skill = result.scalar_one_or_none()
         if not skill:
-            raise NotFoundError("Skill not found")
+            raise NotFoundError("技能不存在")
         return skill
 
     @staticmethod
-    async def update_skill(db: AsyncSession, skill_id: UUID, **kwargs) -> Skill:
+    async def update_skill(
+        db: AsyncSession,
+        skill_id: UUID,
+        current_user: User,
+        name: str | None = None,
+        description: str | None = None,
+        code: str | None = None,
+        manifest: SkillManifest | None = None,
+        version: str | None = None,
+    ) -> Skill:
         skill = await SkillService.get_skill(db, skill_id)
-        for k, v in kwargs.items():
-            if v is not None and hasattr(skill, k):
-                setattr(skill, k, v)
+        if skill.author_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非技能作者")
+        if name is not None:
+            skill.name = name
+        if description is not None:
+            skill.description = description
+        if code is not None:
+            skill.code = code
+        if manifest is not None:
+            skill.manifest = manifest.model_dump()
+        if version is not None:
+            skill.version = version
         await db.flush()
         return skill
 
@@ -75,11 +95,16 @@ class SkillService:
     async def submit_for_review(db: AsyncSession, skill_id: UUID) -> Skill:
         skill = await SkillService.get_skill(db, skill_id)
         if skill.status != SkillStatus.DRAFT:
-            raise AppError(status_code=400, detail="Only draft skills can be submitted")
-        # Run security scan
+            raise BusinessError(
+                code="BUSINESS_RULE_VIOLATION", message="只有草稿状态的技能可以提交审核"
+            )
         scan_result = SkillScanner.scan(skill.code)
-        if scan_result["risk_level"] == RiskLevel.CRITICAL:
-            raise AppError(status_code=400, detail=f"Code failed security scan: {scan_result['issues']}")
+        if scan_result.risk_level == RiskLevel.CRITICAL:
+            raise BusinessError(
+                code="SKILL_SCAN_FAILED",
+                message="技能安全扫描未通过",
+                detail={"violations": [i.model_dump() for i in scan_result.issues]},
+            )
         skill.status = SkillStatus.SUBMITTED
         await db.flush()
         return skill
@@ -94,7 +119,9 @@ class SkillService:
     ) -> SkillReview:
         skill = await SkillService.get_skill(db, skill_id)
         if skill.status != SkillStatus.SUBMITTED:
-            raise AppError(status_code=400, detail="Skill is not in submitted state")
+            raise BusinessError(
+                code="BUSINESS_RULE_VIOLATION", message="技能未处于待审核状态"
+            )
 
         scan_result = SkillScanner.scan(skill.code)
         review = SkillReview(
@@ -102,7 +129,7 @@ class SkillService:
             reviewer_id=reviewer_id,
             status=ReviewStatus.APPROVED if approved else ReviewStatus.REJECTED,
             comment=comment,
-            scan_result=scan_result,
+            scan_result=scan_result.model_dump(),
         )
         db.add(review)
 
@@ -116,9 +143,21 @@ class SkillService:
         return review
 
     @staticmethod
+    async def publish_skill(db: AsyncSession, skill_id: UUID) -> Skill:
+        skill = await SkillService.get_skill(db, skill_id)
+        if skill.status == SkillStatus.ARCHIVED:
+            skill.status = SkillStatus.PUBLISHED
+            skill.is_public = True
+        elif skill.status != SkillStatus.PUBLISHED:
+            raise BusinessError(code="SKILL_NOT_APPROVED", message="技能未通过审核，无法发布")
+        await db.flush()
+        return skill
+
+    @staticmethod
     async def archive_skill(db: AsyncSession, skill_id: UUID) -> Skill:
         skill = await SkillService.get_skill(db, skill_id)
         skill.status = SkillStatus.ARCHIVED
+        skill.is_public = False
         await db.flush()
         return skill
 
@@ -128,7 +167,9 @@ class SkillService:
     ) -> SkillInstallation:
         skill = await SkillService.get_skill(db, skill_id)
         if skill.status != SkillStatus.PUBLISHED:
-            raise AppError(status_code=400, detail="Can only install published skills")
+            raise BusinessError(
+                code="SKILL_NOT_APPROVED", message="只能安装已发布的技能"
+            )
 
         existing = await db.execute(
             select(SkillInstallation).where(
@@ -137,7 +178,7 @@ class SkillService:
             )
         )
         if existing.scalar_one_or_none():
-            raise AppError(status_code=409, detail="Skill already installed in this project")
+            raise ConflictError(message="该技能已安装到此项目")
 
         installation = SkillInstallation(
             skill_id=skill_id,

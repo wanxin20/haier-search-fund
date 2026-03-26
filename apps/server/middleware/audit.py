@@ -44,7 +44,7 @@ class AuditMiddleware(BaseHTTPMiddleware):
         if auth_header.startswith("Bearer "):
             try:
                 payload = verify_token(auth_header[7:], expected_type="access")
-                user_id = payload.get("sub")
+                user_id = payload.sub
             except Exception:
                 pass
 

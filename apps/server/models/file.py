@@ -1,5 +1,6 @@
 """Directory and File ORM models."""
 
+from typing import Any
 import uuid
 
 from sqlalchemy import BigInteger, ForeignKey, String, Text
@@ -26,7 +27,9 @@ class Directory(UUIDMixin, TimestampMixin, Base):
     path: Mapped[str] = mapped_column(Text, nullable=False)
 
     children = relationship("Directory", back_populates="parent", lazy="selectin")
-    parent = relationship("Directory", back_populates="children", remote_side="Directory.id")
+    parent = relationship(
+        "Directory", back_populates="children", remote_side="Directory.id"
+    )
     files = relationship("File", back_populates="directory", lazy="selectin")
 
 
@@ -50,6 +53,8 @@ class File(UUIDMixin, TimestampMixin, Base):
     storage_key: Mapped[str] = mapped_column(Text, nullable=False)
     checksum: Mapped[str | None] = mapped_column(String(64), nullable=True)
     version: Mapped[int] = mapped_column(default=1)
-    metadata_: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)
+    metadata_: Mapped[dict[str, Any] | None] = mapped_column(
+        "metadata", JSONB, nullable=True
+    )
 
     directory = relationship("Directory", back_populates="files")

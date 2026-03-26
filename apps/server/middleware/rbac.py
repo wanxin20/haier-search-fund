@@ -1,7 +1,11 @@
-"""Role-Based Access Control (RBAC) dependency factory."""
+"""Role-Based Access Control (RBAC) dependency factory.
 
-from functools import wraps
-from typing import Callable
+权限映射与 shared/schemas/conventions.json 保持一致。
+角色层级：super_admin > admin > developer > user
+"""
+
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from fastapi import Depends, HTTPException, status
 
@@ -9,53 +13,44 @@ from apps.server.models.user import User
 from apps.server.models.enums import UserRole
 from apps.server.middleware.auth import get_current_user
 
-# Role hierarchy: admin > reviewer > user > viewer
+# 权限映射——与 conventions.json 中 x-user-roles.permissions 对齐
 ROLE_PERMISSIONS: dict[str, set[str]] = {
+    UserRole.SUPER_ADMIN: {"*"},  # 通配，拥有所有权限
     UserRole.ADMIN: {
-        "users:read", "users:write", "users:delete",
-        "projects:read", "projects:write", "projects:delete",
-        "workspaces:read", "workspaces:write", "workspaces:delete",
-        "files:read", "files:write", "files:delete",
-        "skills:read", "skills:write", "skills:delete", "skills:review",
-        "memory:read", "memory:write", "memory:delete",
-        "workflows:read", "workflows:write", "workflows:delete",
-        "admin:read", "admin:write",
-        "config:read", "config:write",
-        "audit:read",
-    },
-    UserRole.REVIEWER: {
-        "projects:read", "projects:write",
-        "workspaces:read", "workspaces:write",
-        "files:read", "files:write",
-        "skills:read", "skills:write", "skills:review",
+        "user:read", "user:write", "user:manage",
+        "skill:read", "skill:write", "skill:install", "skill:review", "skill:publish", "skill:archive",
+        "admin:dashboard", "admin:audit", "admin:config",
+        "workspace:read", "workspace:write",
+        "project:read", "project:write",
+        "file:read", "file:write",
         "memory:read", "memory:write",
-        "workflows:read", "workflows:write",
+        "workflow:read", "workflow:write",
+    },
+    UserRole.DEVELOPER: {
+        "workspace:read", "workspace:write",
+        "project:read", "project:write",
+        "file:read", "file:write",
+        "memory:read", "memory:write",
+        "workflow:read", "workflow:write",
+        "skill:read", "skill:write", "skill:install", "skill:submit",
     },
     UserRole.USER: {
-        "projects:read", "projects:write",
-        "workspaces:read", "workspaces:write",
-        "files:read", "files:write",
-        "skills:read", "skills:write",
+        "workspace:read", "workspace:write",
+        "project:read", "project:write",
+        "file:read", "file:write",
         "memory:read", "memory:write",
-        "workflows:read", "workflows:write",
-    },
-    UserRole.VIEWER: {
-        "projects:read",
-        "workspaces:read",
-        "files:read",
-        "skills:read",
-        "memory:read",
-        "workflows:read",
+        "workflow:read", "workflow:write",
+        "skill:read", "skill:install",
     },
 }
 
 
 def _has_permission(role: str, permission: str) -> bool:
     perms = ROLE_PERMISSIONS.get(role, set())
-    return permission in perms
+    return "*" in perms or permission in perms
 
 
-def require_role(*allowed_roles: str) -> Callable:
+def require_role(*allowed_roles: str) -> Callable[..., Coroutine[Any, Any, User]]:
     """FastAPI dependency that checks whether the current user has one of the allowed roles."""
 
     async def _check(current_user: User = Depends(get_current_user)) -> User:
@@ -69,7 +64,7 @@ def require_role(*allowed_roles: str) -> Callable:
     return _check
 
 
-def require_permission(permission: str) -> Callable:
+def require_permission(permission: str) -> Callable[..., Coroutine[Any, Any, User]]:
     """FastAPI dependency that checks whether the current user's role includes a specific permission."""
 
     async def _check(current_user: User = Depends(get_current_user)) -> User:

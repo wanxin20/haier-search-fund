@@ -33,12 +33,19 @@ class UserService:
 
     @staticmethod
     async def update_user(
-        db: AsyncSession, user_id: UUID, **kwargs: str | None
+        db: AsyncSession,
+        user_id: UUID,
+        display_name: str | None = None,
+        status: str | None = None,
+        role: str | None = None,
     ) -> User:
         user = await UserService.get_user(db, user_id)
-        for key, value in kwargs.items():
-            if value is not None and hasattr(user, key):
-                setattr(user, key, value)
+        if display_name is not None:
+            user.display_name = display_name
+        if status is not None:
+            user.status = status
+        if role is not None:
+            user.role = role
         await db.flush()
         return user
 

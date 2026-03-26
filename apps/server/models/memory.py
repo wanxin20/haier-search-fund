@@ -1,5 +1,6 @@
 """Memory and KnowledgeEmbedding ORM models."""
 
+from typing import Any
 import uuid
 
 from sqlalchemy import ForeignKey, String, Text
@@ -21,10 +22,14 @@ class Memory(UUIDMixin, TimestampMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    category: Mapped[str] = mapped_column(String(64), nullable=False, default=MemoryCategory.GENERAL)
+    category: Mapped[str] = mapped_column(
+        String(64), nullable=False, default=MemoryCategory.GENERAL
+    )
     key: Mapped[str] = mapped_column(String(256), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    metadata_: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)
+    metadata_: Mapped[dict[str, Any] | None] = mapped_column(
+        "metadata", JSONB, nullable=True
+    )
     version: Mapped[int] = mapped_column(default=1)
 
 
@@ -40,4 +45,6 @@ class KnowledgeEmbedding(UUIDMixin, TimestampMixin, Base):
     chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
     # pgvector column is defined via raw SQL in migration; SQLAlchemy sees it as a generic column
     # embedding: vector(1024) - handled at migration level
-    metadata_: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)
+    metadata_: Mapped[dict[str, Any] | None] = mapped_column(
+        "metadata", JSONB, nullable=True
+    )

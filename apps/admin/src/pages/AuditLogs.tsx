@@ -1,80 +1,69 @@
-import { Table, Tag, DatePicker, Select, Space } from "antd";
+import { useEffect, useState } from "react";
+import { Table, Select, Space, Modal, Button } from "antd";
 import type { ColumnsType } from "antd/es/table";
-
-const { RangePicker } = DatePicker;
-
-interface AuditLogRecord {
-  id: string;
-  timestamp: string;
-  user: string;
-  action: string;
-  resource: string;
-  details: string;
-  level: "info" | "warning" | "error";
-}
-
-const columns: ColumnsType<AuditLogRecord> = [
-  { title: "Timestamp", dataIndex: "timestamp", key: "timestamp", width: 180 },
-  { title: "User", dataIndex: "user", key: "user", width: 120 },
-  {
-    title: "Action",
-    dataIndex: "action",
-    key: "action",
-    width: 150,
-    render: (action: string) => <Tag>{action}</Tag>,
-  },
-  { title: "Resource", dataIndex: "resource", key: "resource", width: 150 },
-  { title: "Details", dataIndex: "details", key: "details", ellipsis: true },
-  {
-    title: "Level",
-    dataIndex: "level",
-    key: "level",
-    width: 100,
-    render: (level: string) => {
-      const colorMap: Record<string, string> = { info: "blue", warning: "orange", error: "red" };
-      return <Tag color={colorMap[level] ?? "default"}>{level}</Tag>;
-    },
-  },
-];
+import type { AuditRecord } from "../types";
+import { listAuditLogs } from "../services/admin";
 
 export default function AuditLogs() {
-  const data: AuditLogRecord[] = [];
+  const [data, setData] = useState<AuditRecord[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [action, setAction] = useState<string | undefined>();
+  const [resourceType, setResourceType] = useState<string | undefined>();
+  const [detailModal, setDetailModal] = useState<{ open: boolean; data: Record<string, unknown> | null }>({ open: false, data: null });
+
+  const fetch = (p = page) => {
+    setLoading(true);
+    listAuditLogs({ offset: (p - 1) * 20, limit: 20, action, resource_type: resourceType })
+      .then((res) => { setData(res.data.items); setTotal(res.data.total); })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { fetch(); }, [page, action, resourceType]);
+
+  const columns: ColumnsType<AuditRecord> = [
+    { title: "操作", dataIndex: "action", key: "action", width: 80 },
+    { title: "资源类型", dataIndex: "resource_type", key: "resource_type", width: 100 },
+    { title: "资源 ID", dataIndex: "resource_id", key: "resource_id", ellipsis: true },
+    { title: "用户 ID", dataIndex: "user_id", key: "user_id", ellipsis: true },
+    { title: "IP", dataIndex: "ip_address", key: "ip_address", width: 120 },
+    {
+      title: "时间", dataIndex: "created_at", key: "created_at",
+      render: (v: string) => v ? new Date(v).toLocaleString("zh-CN") : "-",
+    },
+    {
+      title: "详情", key: "detail",
+      render: (_, record) => (
+        <Button size="small" onClick={() => setDetailModal({ open: true, data: record.detail })}>
+          查看
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <div>
-      <h2 style={{ marginBottom: 16 }}>Audit Logs</h2>
-
+      <h2 style={{ marginBottom: 16 }}>审计日志</h2>
       <Space style={{ marginBottom: 16 }}>
-        <RangePicker />
         <Select
-          placeholder="Filter by level"
-          allowClear
-          style={{ width: 150 }}
-          options={[
-            { value: "info", label: "Info" },
-            { value: "warning", label: "Warning" },
-            { value: "error", label: "Error" },
-          ]}
+          placeholder="操作类型" allowClear style={{ width: 120 }}
+          options={["POST", "PUT", "PATCH", "DELETE"].map((v) => ({ value: v, label: v }))}
+          onChange={setAction}
         />
         <Select
-          placeholder="Filter by action"
-          allowClear
-          style={{ width: 200 }}
-          options={[
-            { value: "login", label: "Login" },
-            { value: "create", label: "Create" },
-            { value: "update", label: "Update" },
-            { value: "delete", label: "Delete" },
-          ]}
+          placeholder="资源类型" allowClear style={{ width: 140 }}
+          options={["auth", "users", "projects", "files", "skills", "memory", "workflows", "admin", "config"].map((v) => ({ value: v, label: v }))}
+          onChange={setResourceType}
         />
       </Space>
-
       <Table
-        columns={columns}
-        dataSource={data}
-        rowKey="id"
-        pagination={{ pageSize: 20 }}
+        columns={columns} dataSource={data} rowKey="id" loading={loading}
+        pagination={{ current: page, total, pageSize: 20, onChange: setPage }}
       />
+      <Modal title="详情" open={detailModal.open} onCancel={() => setDetailModal({ open: false, data: null })} footer={null}>
+        <pre style={{ maxHeight: 400, overflow: "auto" }}>{JSON.stringify(detailModal.data, null, 2)}</pre>
+      </Modal>
     </div>
   );
 }

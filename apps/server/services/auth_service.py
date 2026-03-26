@@ -7,9 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.auth import create_access_token, create_refresh_token, verify_token
-from apps.server.middleware.errors import AppError, NotFoundError
+from apps.server.middleware.errors import AppError, ConflictError
 from apps.server.models.user import User
 from apps.server.models.enums import UserRole, UserStatus
+from apps.server.schemas.auth import TokenResponse, UserResponse
 
 
 class AuthService:
@@ -34,7 +35,7 @@ class AuthService:
             select(User).where((User.username == username) | (User.email == email))
         )
         if existing.scalar_one_or_none():
-            raise AppError(status_code=409, detail="Username or email already exists")
+            raise ConflictError(message="用户名或邮箱已存在")
 
         user = User(
             username=username,
@@ -48,46 +49,52 @@ class AuthService:
         return user
 
     @staticmethod
-    async def login(db: AsyncSession, username: str, password: str) -> dict:
+    async def login(db: AsyncSession, username: str, password: str) -> TokenResponse:
         result = await db.execute(select(User).where(User.username == username))
         user = result.scalar_one_or_none()
         if not user or not AuthService.verify_password(password, user.password_hash):
-            raise AppError(status_code=401, detail="Invalid credentials")
+            raise AppError(code="LOGIN_FAILED", message="用户名或密码错误", status_code=401)
         if user.status != UserStatus.ACTIVE:
-            raise AppError(status_code=403, detail="Account is not active")
+            raise AppError(code="ACCOUNT_DISABLED", message="账户已被禁用", status_code=403)
 
         access_token = create_access_token(str(user.id), user.role)
         refresh_token = create_refresh_token(str(user.id))
-        return {
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "token_type": "bearer",
-            "user_id": str(user.id),
-            "role": user.role,
-        }
+        return TokenResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            token_type="bearer",
+            user=UserResponse(
+                id=str(user.id),
+                username=user.username,
+                email=user.email,
+                display_name=user.display_name,
+                role=user.role,
+                status=user.status,
+            ),
+        )
 
     @staticmethod
-    async def refresh(db: AsyncSession, refresh_token: str) -> dict:
+    async def refresh(db: AsyncSession, refresh_token: str) -> TokenResponse:
         payload = verify_token(refresh_token, expected_type="refresh")
-        user_id = payload["sub"]
+        user_id = payload.sub
         result = await db.execute(select(User).where(User.id == UUID(user_id)))
         user = result.scalar_one_or_none()
         if not user or user.status != UserStatus.ACTIVE:
-            raise AppError(status_code=401, detail="User not found or inactive")
+            raise AppError(code="REFRESH_TOKEN_EXPIRED", message="刷新令牌已过期", status_code=401)
 
         new_access = create_access_token(str(user.id), user.role)
         new_refresh = create_refresh_token(str(user.id))
-        return {
-            "access_token": new_access,
-            "refresh_token": new_refresh,
-            "token_type": "bearer",
-        }
+        return TokenResponse(
+            access_token=new_access,
+            refresh_token=new_refresh,
+            token_type="bearer",
+        )
 
     @staticmethod
     async def change_password(
         db: AsyncSession, user: User, old_password: str, new_password: str
     ) -> None:
         if not AuthService.verify_password(old_password, user.password_hash):
-            raise AppError(status_code=400, detail="Old password is incorrect")
+            raise AppError(code="INVALID_PARAMETER", message="原密码错误", status_code=400)
         user.password_hash = AuthService.hash_password(new_password)
         await db.flush()

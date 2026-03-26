@@ -1,6 +1,5 @@
 """Local filesystem storage backend with path-traversal protection."""
 
-import os
 from pathlib import Path
 from typing import BinaryIO
 
@@ -12,7 +11,7 @@ from .base import FileStorage
 class LocalFileStorage(FileStorage):
     """Stores files on the local filesystem under a configurable root directory."""
 
-    def __init__(self, root_path: str):
+    def __init__(self, root_path: str) -> None:
         self._root = Path(root_path).resolve()
         self._root.mkdir(parents=True, exist_ok=True)
 

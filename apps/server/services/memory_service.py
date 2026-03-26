@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import NotFoundError
 from apps.server.models.memory import KnowledgeEmbedding, Memory
+from apps.server.schemas.knowledge import EmbeddingMetadata
+from apps.server.schemas.memory import MemoryMetadata
 
 
 class MemoryService:
@@ -40,7 +42,7 @@ class MemoryService:
         key: str,
         content: str,
         category: str = "general",
-        metadata: dict | None = None,
+        metadata: MemoryMetadata | None = None,
     ) -> Memory:
         """Upsert a memory entry (insert or bump version)."""
         result = await db.execute(
@@ -54,7 +56,7 @@ class MemoryService:
         if existing:
             existing.content = content
             existing.category = category
-            existing.metadata_ = metadata
+            existing.metadata_ = metadata.model_dump() if metadata else None
             existing.version += 1
             await db.flush()
             return existing
@@ -65,7 +67,7 @@ class MemoryService:
             key=key,
             content=content,
             category=category,
-            metadata_=metadata,
+            metadata_=metadata.model_dump() if metadata else None,
         )
         db.add(mem)
         await db.flush()
@@ -88,6 +90,14 @@ class MemoryService:
         return mem
 
     @staticmethod
+    async def get_by_id(db: AsyncSession, memory_id: UUID) -> Memory:
+        result = await db.execute(select(Memory).where(Memory.id == memory_id))
+        mem = result.scalar_one_or_none()
+        if not mem:
+            raise NotFoundError("记忆不存在")
+        return mem
+
+    @staticmethod
     async def delete(db: AsyncSession, memory_id: UUID) -> None:
         result = await db.execute(select(Memory).where(Memory.id == memory_id))
         mem = result.scalar_one_or_none()
@@ -102,14 +112,14 @@ class MemoryService:
         memory_id: UUID,
         chunk_index: int,
         chunk_text: str,
-        metadata: dict | None = None,
+        metadata: EmbeddingMetadata | None = None,
     ) -> KnowledgeEmbedding:
         """Store a text chunk (embedding vector computed externally and inserted via raw SQL)."""
         emb = KnowledgeEmbedding(
             memory_id=memory_id,
             chunk_index=chunk_index,
             chunk_text=chunk_text,
-            metadata_=metadata,
+            metadata_=metadata.model_dump() if metadata else None,
         )
         db.add(emb)
         await db.flush()

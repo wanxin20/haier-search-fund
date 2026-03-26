@@ -1,9 +1,6 @@
 """User ORM model."""
 
-import uuid
-
 from sqlalchemy import String, Text
-from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, UUIDMixin, TimestampMixin
@@ -18,7 +15,9 @@ class User(UUIDMixin, TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     display_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default=UserRole.USER)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default=UserStatus.ACTIVE)
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=UserStatus.ACTIVE
+    )
 
     # Relationships
     workspaces = relationship("Workspace", back_populates="owner", lazy="selectin")
