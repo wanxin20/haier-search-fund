@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
-import { Send, Paperclip, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2, PanelLeftClose, PanelRightClose } from 'lucide-react';
+import { Send, Paperclip, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2, PanelLeftClose, PanelRightClose, WifiOff } from 'lucide-react';
 import { getSessions, deleteSession, type SessionInfo } from '../../lib/api';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -9,6 +9,7 @@ import { useAgent, type ChatMessage, type ToolCallEvent, type ToolResultEvent } 
 import { ArtifactRenderer } from '../../components/artifact/ArtifactRenderer';
 import { MarkdownContent } from '../../components/MarkdownContent';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 
 // ── Sub-components (pure presentation, unchanged UI) ──
 
@@ -33,7 +34,7 @@ function ToolTrace({ toolCalls, toolResults }: { toolCalls: ToolCallEvent[]; too
   const resultMap = new Map(toolResults.map((r) => [r.call_id, r]));
 
   return (
-    <div className="ml-12 border border-zinc-800 rounded-lg bg-zinc-900/50 overflow-hidden">
+    <div className="ml-12 border border-zinc-800 rounded-lg bg-zinc-900/50 overflow-hidden" aria-label="工具调用详情">
       <button
         onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center justify-between p-3 hover:bg-zinc-800/50 transition-colors text-sm text-zinc-400"
@@ -132,6 +133,7 @@ interface MiddlePaneProps {
 export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, onToggleRight, leftOpen, rightOpen }: MiddlePaneProps) {
   const { messages, isRunning, error, send, stop } = agent;
   const [input, setInput] = useState('');
+  const online = useNetworkStatus();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const [showSessions, setShowSessions] = useState(false);
@@ -303,7 +305,13 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
 
       {/* Chat Area */}
       <ScrollArea className="flex-1 p-6" ref={scrollContainerRef} onScroll={handleScroll}>
-        <div className="max-w-3xl mx-auto space-y-8 pb-20">
+        <div className="max-w-3xl mx-auto space-y-8 pb-20" role="log" aria-label="对话消息" aria-live="polite">
+          {!online && (
+            <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 text-amber-400 text-xs flex items-center gap-2">
+              <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              网络连接断开 — 部分功能不可用
+            </div>
+          )}
           {messages.length === 0 && (
             <div className="text-center text-zinc-500 mt-20">
               <Bot className="w-12 h-12 mx-auto mb-4 text-zinc-700" />
@@ -359,6 +367,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
               placeholder={isRunning ? '等待回复中...' : '发送消息给 Agent...'}
               className="w-full bg-transparent border-0 focus:ring-0 resize-none p-4 text-zinc-100 placeholder:text-zinc-400 min-h-[80px] max-h-[200px] text-sm"
               rows={2}
+              aria-label="输入消息"
             />
             <div className="flex items-center justify-end p-2 border-t border-zinc-800/50">
               {isRunning ? (
@@ -366,6 +375,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
                   size="icon"
                   onClick={stop}
                   className="h-8 w-8 bg-red-600 hover:bg-red-700 text-white rounded-full transition-colors"
+                  aria-label="停止生成"
                 >
                   <Square className="w-3 h-3" />
                 </Button>
@@ -375,6 +385,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
                   onClick={handleSend}
                   disabled={!input.trim()}
                   className="h-8 w-8 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full transition-colors disabled:opacity-50"
+                  aria-label="发送消息"
                 >
                   <Send className="w-4 h-4" />
                 </Button>
