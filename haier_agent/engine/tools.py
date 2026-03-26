@@ -87,6 +87,36 @@ async def generate_chart(args: dict[str, Any]) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]}
 
 
+@tool(
+    "generate_diagram",
+    "生成 Mermaid 图表。支持 flowchart, sequenceDiagram, classDiagram, stateDiagram, erDiagram, gantt, pie, mindmap 类型。",
+    {
+        "type": "object",
+        "properties": {
+            "diagram_type": {
+                "type": "string",
+                "description": "图表类型: flowchart, sequenceDiagram, classDiagram, stateDiagram, erDiagram, gantt, pie, mindmap",
+            },
+            "definition": {"type": "string", "description": "Mermaid DSL 定义内容"},
+            "title": {"type": "string", "description": "图表标题（可选）", "default": ""},
+        },
+        "required": ["diagram_type", "definition"],
+    },
+)
+async def generate_diagram(args: dict[str, Any]) -> dict[str, Any]:
+    """Generate a Mermaid diagram artifact for the frontend MermaidView component."""
+    diagram_type = args["diagram_type"]
+    definition = args["definition"]
+    title = args.get("title", "")
+    result = {
+        "_artifact": "mermaid",
+        "definition": definition,
+        "title": title,
+        "diagram_type": diagram_type,
+    }
+    return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]}
+
+
 def _make_skill_tool(manifest: dict[str, Any], executor):
     """Dynamically create an @tool from a skill manifest for MCP registration."""
     name = manifest["name"]
@@ -103,7 +133,7 @@ def _make_skill_tool(manifest: dict[str, Any], executor):
 
 def build_haier_mcp_server(skill_registry=None):
     """Create the MCP server with Haier tools + installed skill tools."""
-    all_tools = [search_knowledge, generate_chart]
+    all_tools = [search_knowledge, generate_chart, generate_diagram]
 
     # Dynamically register installed skills as MCP tools
     if skill_registry is not None:
