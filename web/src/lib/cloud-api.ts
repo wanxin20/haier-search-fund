@@ -1,7 +1,8 @@
 import { authHeaders } from './api';
+import { apiFetch } from './fetch-client';
 
 async function jsonPost<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify(body),
@@ -11,13 +12,13 @@ async function jsonPost<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function jsonGet<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: authHeaders() });
+  const res = await apiFetch(path, { headers: authHeaders() });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json();
 }
 
 async function jsonPut<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'PUT',
     headers: authHeaders(),
     body: JSON.stringify(body),
@@ -27,7 +28,7 @@ async function jsonPut<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function jsonDelete<T>(path: string): Promise<T> {
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method: 'DELETE',
     headers: authHeaders(),
   });

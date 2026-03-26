@@ -5,6 +5,8 @@
  * index.html via `window.__AGENT_TOKEN__`. All requests use this token.
  */
 
+import { apiFetch } from './fetch-client';
+
 declare global {
   interface Window {
     __AGENT_TOKEN__?: string;
@@ -29,7 +31,7 @@ export function authHeaders(): Record<string, string> {
 async function jsonGet<T>(path: string, params?: Record<string, string>): Promise<T> {
   const url = new URL(path, window.location.origin);
   if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-  const res = await fetch(url.toString(), { headers: authHeaders() });
+  const res = await apiFetch(url.toString(), { headers: authHeaders() });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json();
 }
@@ -41,6 +43,8 @@ export async function postChat(
   opts: { projectId?: string; sessionId?: string; model?: string; context?: Record<string, unknown> } = {},
   signal?: AbortSignal,
 ): Promise<Response> {
+  // Uses raw fetch (not apiFetch) because the caller supplies its own AbortController
+  // for SSE streaming and manages its own timeout/abort lifecycle.
   return fetch(`${baseUrl()}/agent/chat`, {
     method: 'POST',
     headers: authHeaders(),
@@ -56,7 +60,7 @@ export async function postChat(
 }
 
 export async function postInterrupt(sessionId: string): Promise<void> {
-  await fetch(`${baseUrl()}/agent/interrupt`, {
+  await apiFetch(`${baseUrl()}/agent/interrupt`, {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({ session_id: sessionId }),
@@ -89,7 +93,7 @@ export async function uploadFile(file: File, dest: string = ''): Promise<{ ok: b
   const url = new URL('/agent/files/upload', window.location.origin);
   if (dest) url.searchParams.set('dest', dest);
   const token = getToken();
-  const res = await fetch(url.toString(), {
+  const res = await apiFetch(url.toString(), {
     method: 'POST',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: form,
@@ -101,7 +105,7 @@ export async function uploadFile(file: File, dest: string = ''): Promise<{ ok: b
 export async function indexFile(path: string): Promise<{ ok: boolean; path: string; chunks: number }> {
   const url = new URL('/agent/files/index', window.location.origin);
   url.searchParams.set('path', path);
-  const res = await fetch(url.toString(), {
+  const res = await apiFetch(url.toString(), {
     method: 'POST',
     headers: authHeaders(),
   });
@@ -112,7 +116,7 @@ export async function indexFile(path: string): Promise<{ ok: boolean; path: stri
 export async function deleteFile(path: string): Promise<void> {
   const url = new URL('/agent/files', window.location.origin);
   url.searchParams.set('path', path);
-  const res = await fetch(url.toString(), {
+  const res = await apiFetch(url.toString(), {
     method: 'DELETE',
     headers: authHeaders(),
   });
@@ -134,7 +138,7 @@ export async function getMemory(category?: string): Promise<MemoryItem[]> {
 // ── Memory mutations ──
 
 export async function putMemory(key: string, value: string, category: string = 'general'): Promise<void> {
-  const res = await fetch(`${baseUrl()}/agent/memory`, {
+  const res = await apiFetch(`${baseUrl()}/agent/memory`, {
     method: 'PUT',
     headers: authHeaders(),
     body: JSON.stringify({ key, value, category }),
@@ -145,7 +149,7 @@ export async function putMemory(key: string, value: string, category: string = '
 export async function deleteMemory(key: string): Promise<void> {
   const url = new URL('/agent/memory', window.location.origin);
   url.searchParams.set('key', key);
-  const res = await fetch(url.toString(), {
+  const res = await apiFetch(url.toString(), {
     method: 'DELETE',
     headers: authHeaders(),
   });
@@ -182,7 +186,7 @@ export async function getSessions(projectId: string = 'default'): Promise<Sessio
 export async function deleteSession(sessionId: string): Promise<void> {
   const url = new URL('/agent/sessions', window.location.origin);
   url.searchParams.set('session_id', sessionId);
-  const res = await fetch(url.toString(), {
+  const res = await apiFetch(url.toString(), {
     method: 'DELETE',
     headers: authHeaders(),
   });
@@ -194,7 +198,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
 export async function parseFile(path: string): Promise<{ path: string; content: string; truncated: boolean }> {
   const url = new URL('/agent/files/parse', window.location.origin);
   url.searchParams.set('path', path);
-  const res = await fetch(url.toString(), {
+  const res = await apiFetch(url.toString(), {
     method: 'POST',
     headers: authHeaders(),
   });
