@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import mermaid from 'mermaid';
 import { Download } from 'lucide-react';
+import { downloadBlob } from '../../lib/download';
 
 mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' });
 
@@ -25,13 +26,7 @@ export function MermaidView({ code }: MermaidViewProps) {
     if (!containerRef.current) return;
     const svg = containerRef.current.innerHTML;
     if (!svg) return;
-    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `diagram-${Date.now()}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `diagram-${Date.now()}.svg`);
   };
 
   if (error) {

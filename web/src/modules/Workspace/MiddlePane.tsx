@@ -127,11 +127,14 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
 
-  const loadSessions = async () => {
+  const sessionsLoaded = useRef(false);
+  const loadSessions = async (force = false) => {
+    if (!force && sessionsLoaded.current) return;
     setLoadingSessions(true);
     try {
       const data = await getSessions();
       setSessions(data);
+      sessionsLoaded.current = true;
     } catch {
       // silent fail
     } finally {

@@ -65,6 +65,7 @@ class AgentEngine:
         self.memory_mgr = MemoryManager(self.settings)
         self.skill_registry = SkillRegistry(self.settings.skills_dir)
         self.retriever = Retriever(self.settings)
+        self._session_title = ""
 
     # ------------------------------------------------------------------
     # Public API
@@ -78,9 +79,10 @@ class AgentEngine:
     ) -> AsyncIterator[dict[str, Any]]:
         """Run one reasoning turn, yielding SSE-ready dicts."""
         model = model or self.settings.default_model
-        self._session_title = user_message[:50]
         correlation_id = self.session_id
         is_continuation = bool(self._original_session_id)
+        if not is_continuation:
+            self._session_title = user_message[:50]
 
         system_prompt = await self._build_system_prompt(user_message, context or {})
         haier_mcp = build_haier_mcp_server(self.skill_registry)

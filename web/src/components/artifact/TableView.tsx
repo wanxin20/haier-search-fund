@@ -1,4 +1,5 @@
 import { Download } from 'lucide-react';
+import { downloadBlob } from '../../lib/download';
 
 interface TableViewProps {
   headers: string[];
@@ -16,13 +17,7 @@ function exportCsv(headers: string[], rows: unknown[][]) {
     headers.map(escape).join(','),
     ...rows.map((row) => row.map(escape).join(',')),
   ];
-  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `table-${Date.now()}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }), `table-${Date.now()}.csv`);
 }
 
 export function TableView({ headers, rows }: TableViewProps) {

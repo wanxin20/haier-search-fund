@@ -16,6 +16,7 @@ from ..server.security import verify_local_token
 from ..config import get_settings
 from ..rag.indexer import Indexer
 from ..utils.logger import get_logger
+from ..utils.path import safe_resolve
 
 logger = get_logger(__name__)
 
@@ -47,12 +48,7 @@ class FileIndexResponse(BaseModel):
 
 
 
-def _safe_resolve(base: Path, rel: str) -> Path:
-    """Resolve *rel* under *base* and ensure it doesn't escape."""
-    resolved = (base / rel).resolve()
-    if not str(resolved).startswith(str(base.resolve())):
-        raise HTTPException(status_code=403, detail="路径越界")
-    return resolved
+_safe_resolve = safe_resolve  # backward-compat alias used in this module
 
 
 def create_files_router() -> APIRouter:

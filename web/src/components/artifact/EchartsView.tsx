@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts';
 import { Download } from 'lucide-react';
+import { downloadDataUrl } from '../../lib/download';
 
 interface EchartsViewProps {
   option: Record<string, unknown>;
@@ -28,10 +29,7 @@ export function EchartsView({ option }: EchartsViewProps) {
   const handleExport = () => {
     if (!chartRef.current) return;
     const url = chartRef.current.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#18181b' });
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `chart-${Date.now()}.png`;
-    a.click();
+    downloadDataUrl(url, `chart-${Date.now()}.png`);
   };
 
   return (

@@ -6,6 +6,7 @@ import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { getFiles, getMemory, putMemory, deleteMemory, uploadFile, indexFile, deleteFile, parseFile, type FileInfo, type MemoryItem } from '../../lib/api';
+import { useToast } from '../../hooks/useToast';
 import type { InjectedFile } from './Workspace';
 
 interface LeftPaneProps {
@@ -60,7 +61,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
   const [indexing, setIndexing] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const toast = useToast();
   const reqId = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dropRef = useRef<HTMLDivElement>(null);
@@ -84,11 +85,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
 
   useEffect(() => { load(); }, []);
 
-  // Show toast briefly
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3000);
-  };
+  const showToast = toast.show;
 
   // Upload handler
   const handleUpload = async (fileList: FileList | null) => {
@@ -207,9 +204,9 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
       </div>
 
       {/* Toast */}
-      {toast && (
+      {toast.message && (
         <div className="mb-2 px-3 py-1.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400 shrink-0">
-          {toast}
+          {toast.message}
         </div>
       )}
 
@@ -318,7 +315,7 @@ function MemoryTab() {
   const [newValue, setNewValue] = useState('');
   const [newCategory, setNewCategory] = useState('general');
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const toast = useToast();
   const reqId = useRef(0);
 
   const load = async () => {
@@ -339,10 +336,7 @@ function MemoryTab() {
 
   useEffect(() => { load(); }, []);
 
-  const showToastMsg = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3000);
-  };
+  const showToastMsg = toast.show;
 
   const handleAdd = async () => {
     if (!newKey.trim() || !newValue.trim()) return;
@@ -396,9 +390,9 @@ function MemoryTab() {
       </div>
 
       {/* Toast */}
-      {toast && (
+      {toast.message && (
         <div className="mb-2 px-3 py-1.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400">
-          {toast}
+          {toast.message}
         </div>
       )}
 
