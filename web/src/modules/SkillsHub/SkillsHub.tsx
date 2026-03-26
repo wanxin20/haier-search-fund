@@ -333,6 +333,40 @@ function DiscoverView({ selectedSkill, setSelectedSkill }: {
 function BuilderView() {
   const [step, setStep] = useState(1);
 
+  const [builderForm, setBuilderForm] = useState({
+    name: '',
+    version: '1.0.0',
+    description: '',
+    type: 'internal' as 'internal' | 'external',
+    category: 'utility',
+    timeout: 30,
+    memory: 256,
+  });
+
+  const updateField = <K extends keyof typeof builderForm>(
+    field: K,
+    value: (typeof builderForm)[K],
+  ) => {
+    setBuilderForm(prev => ({ ...prev, [field]: value }));
+  };
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const validateForm = () => {
+    const e: Record<string, string> = {};
+    if (!/^[a-z][a-z0-9_]{1,63}$/.test(builderForm.name)) {
+      e.name = '名称必须以小写字母开头，仅含小写字母、数字、下划线，2-64字符';
+    }
+    if (!/^\d+\.\d+\.\d+$/.test(builderForm.version)) {
+      e.version = '版本号格式：x.y.z';
+    }
+    if (!builderForm.description.trim()) {
+      e.description = '描述不能为空';
+    }
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
   return (
     <div className="flex flex-col h-full">
       {/* Wizard Header */}
@@ -359,7 +393,13 @@ function BuilderView() {
               <div className="space-y-4">
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-zinc-300">技能名称</label>
-                  <Input placeholder="例如：InvoiceParserSkill" className="bg-zinc-900 border-zinc-800 h-10" />
+                  <Input
+                    placeholder="例如：invoice_parser_skill"
+                    className="bg-zinc-900 border-zinc-800 h-10"
+                    value={builderForm.name}
+                    onChange={e => updateField('name', e.target.value)}
+                  />
+                  {errors.name && <p className="text-xs text-red-400 mt-1">{errors.name}</p>}
                 </div>
 
                 <div className="space-y-2">
@@ -367,7 +407,10 @@ function BuilderView() {
                   <textarea
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-md p-3 text-sm text-zinc-100 min-h-[150px] focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none resize-y"
                     placeholder="你是一个解析发票的专家。提取总金额、日期和供应商名称..."
+                    value={builderForm.description}
+                    onChange={e => updateField('description', e.target.value)}
                   />
+                  {errors.description && <p className="text-xs text-red-400 mt-1">{errors.description}</p>}
                 </div>
 
                 <div className="space-y-2">
@@ -474,7 +517,13 @@ function BuilderView() {
           上一步
         </Button>
         <Button
-          onClick={() => setStep(Math.min(3, step + 1))}
+          onClick={() => {
+            if (step === 1) {
+              if (validateForm()) setStep(2);
+            } else {
+              setStep(Math.min(3, step + 1));
+            }
+          }}
           disabled={step === 3}
           className="bg-indigo-600 hover:bg-indigo-700 text-white"
         >
