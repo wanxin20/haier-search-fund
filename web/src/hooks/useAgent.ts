@@ -114,7 +114,8 @@ type Action =
   | { type: 'ERROR'; message: string }
   | { type: 'SET_SESSION'; id: string }
   | { type: 'SET_USAGE'; usage: TokenUsage }
-  | { type: 'CLEAR' };
+  | { type: 'CLEAR' }
+  | { type: 'LOAD_SESSION'; sessionId: string };
 
 function ensureAssistant(msgs: ChatMessage[]): ChatMessage[] {
   const last = msgs[msgs.length - 1];
@@ -213,6 +214,9 @@ function reducer(state: AgentState, action: Action): AgentState {
 
     case 'CLEAR':
       return { messages: [], isRunning: false, error: null, sessionId: null, usage: null };
+
+    case 'LOAD_SESSION':
+      return { messages: [], isRunning: false, error: null, sessionId: action.sessionId, usage: null };
 
     default:
       return state;
@@ -358,5 +362,9 @@ export function useAgent(projectId: string = 'default') {
     contextRef.current = ctx;
   }, []);
 
-  return { ...state, send, stop, clear, setContext };
+  const loadSession = useCallback((sessionId: string) => {
+    dispatch({ type: 'LOAD_SESSION', sessionId });
+  }, []);
+
+  return { ...state, send, stop, clear, setContext, loadSession };
 }

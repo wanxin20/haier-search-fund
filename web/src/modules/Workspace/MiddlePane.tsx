@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send, Paperclip, Mic, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square } from 'lucide-react';
+import { Send, Paperclip, Mic, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2 } from 'lucide-react';
+import { getSessions, deleteSession, type SessionInfo } from '../../lib/api';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -119,6 +120,38 @@ export function MiddlePane({ agent }: MiddlePaneProps) {
   const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const [showSessions, setShowSessions] = useState(false);
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+
+  const loadSessions = async () => {
+    setLoadingSessions(true);
+    try {
+      const data = await getSessions();
+      setSessions(data);
+    } catch {
+      // silent fail
+    } finally {
+      setLoadingSessions(false);
+    }
+  };
+
+  const handleNewSession = () => {
+    agent.clear();
+    setShowSessions(false);
+  };
+
+  const handleSelectSession = (sessionId: string) => {
+    agent.loadSession(sessionId);
+    setShowSessions(false);
+  };
+
+  const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    await deleteSession(sessionId);
+    setSessions((prev) => prev.filter((s) => s.session_id !== sessionId));
+  };
+
   // Auto-scroll to bottom on new content
   useEffect(() => {
     if (scrollRef.current) {
@@ -143,15 +176,66 @@ export function MiddlePane({ agent }: MiddlePaneProps) {
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 relative">
       {/* Header */}
-      <div className="h-14 border-b border-zinc-800 flex items-center justify-between px-6 shrink-0 bg-zinc-900/80 backdrop-blur-sm">
+      <div className="h-14 border-b border-zinc-800 flex items-center justify-between px-6 shrink-0 bg-zinc-900/80 backdrop-blur-sm relative">
         <div className="flex items-center gap-3">
           <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
           <span className="font-medium text-zinc-100">对话</span>
           <Badge variant="outline" className="text-zinc-400 border-zinc-700 bg-zinc-800/50">Claude Agent SDK</Badge>
+          <div className="relative">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-zinc-400 hover:text-zinc-100"
+              onClick={() => { setShowSessions(!showSessions); if (!showSessions) loadSessions(); }}
+              title="会话历史"
+            >
+              <History className="w-4 h-4" />
+            </Button>
+            {showSessions && (
+              <div className="absolute top-full left-0 mt-1 w-72 bg-zinc-900 border border-zinc-700 rounded-lg shadow-xl z-50 py-1 max-h-80 overflow-auto">
+                <button
+                  onClick={handleNewSession}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-indigo-400 hover:bg-zinc-800"
+                >
+                  <Plus className="w-4 h-4" /> 新建会话
+                </button>
+                <div className="border-t border-zinc-800 my-1" />
+                {loadingSessions && <div className="px-3 py-2 text-xs text-zinc-500">加载中...</div>}
+                {!loadingSessions && sessions.length === 0 && (
+                  <div className="px-3 py-2 text-xs text-zinc-500">暂无历史会话</div>
+                )}
+                {sessions.map((s) => (
+                  <button
+                    key={s.session_id}
+                    onClick={() => handleSelectSession(s.session_id)}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-zinc-800 group ${
+                      agent.sessionId === s.session_id ? 'text-indigo-400' : 'text-zinc-300'
+                    }`}
+                  >
+                    <div className="min-w-0 text-left">
+                      <div className="truncate">{s.title || '未命名会话'}</div>
+                      <div className="text-[10px] text-zinc-500">{s.created_at?.slice(0, 16)}</div>
+                    </div>
+                    <button
+                      onClick={(e) => handleDeleteSession(s.session_id, e)}
+                      className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-        {error && (
-          <span className="text-sm text-red-400">{error}</span>
-        )}
+        <div className="flex items-center gap-3">
+          {agent.usage && (
+            <span className="text-xs text-zinc-500 font-mono">
+              {agent.usage.inputTokens.toLocaleString()} in / {agent.usage.outputTokens.toLocaleString()} out
+            </span>
+          )}
+          {error && <span className="text-sm text-red-400">{error}</span>}
+        </div>
       </div>
 
       {/* Chat Area */}
