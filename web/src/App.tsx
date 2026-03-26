@@ -15,6 +15,7 @@ import { TooltipProvider } from './components/ui/tooltip';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
 import { AuthProvider, useAuthContext } from './contexts/AuthContext';
 import { ProjectProvider } from './contexts/ProjectContext';
+import { useClientConfig } from './hooks/useClientConfig';
 import Login from './modules/Login/Login';
 
 export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'console';
@@ -45,6 +46,19 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function AnnouncementBar() {
+  const { logout } = useAuthContext();
+  const { announcements } = useClientConfig(logout);
+
+  if (announcements.length === 0) return null;
+
+  return (
+    <div className="bg-blue-900/50 border-b border-blue-800 px-4 py-2 text-sm text-blue-200 shrink-0">
+      {announcements[0].title}: {announcements[0].content}
+    </div>
+  );
+}
+
 export default function App() {
   const [activeModule, setActiveModule] = useState<ModuleType>('workspace');
 
@@ -58,6 +72,7 @@ export default function App() {
               <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
               <ErrorBoundary>
                 <main className="flex-1 flex flex-col overflow-hidden relative">
+                  <AnnouncementBar />
                   {modules.map(([key, Module]) => (
                     <div key={key} className="flex-1 flex flex-col overflow-hidden" style={{ display: activeModule === key ? 'flex' : 'none' }}>
                       <Module />
