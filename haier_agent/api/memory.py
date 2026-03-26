@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from . import OkResponse
+from . import OkResponse, error_response
 
 from ..server.security import verify_local_token
 from ..config import get_settings
@@ -55,15 +55,15 @@ def create_memory_router() -> APIRouter:
         logger.info("memory_upsert", key=body.key)
         return OkResponse(ok=True)
 
-    @router.delete("/memory", response_model=OkResponse)
+    @router.delete("/memory")
     async def delete_memory(
         key: str = Query(...),
         _=Depends(verify_local_token),
-    ) -> OkResponse:
+    ):
         mgr = _mgr()
         deleted = mgr.delete_long_term(key)
         if not deleted:
-            raise HTTPException(status_code=404, detail="记忆条目不存在")
+            return error_response(404, "RESOURCE_NOT_FOUND", "记忆条目不存在")
         return OkResponse(ok=True)
 
     return router

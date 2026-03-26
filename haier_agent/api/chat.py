@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from ..server.security import verify_local_token
 from ..config import get_settings
 from ..engine.agent import AgentEngine
+from ..errors import SessionNotFoundError
 from ..utils.logger import get_logger
 from ..utils.streaming import sse_encode
 
@@ -54,9 +55,12 @@ def create_chat_router() -> APIRouter:
                     yield sse_encode(event)
                 # Contract: done event has no extra fields
                 yield sse_encode({"type": "done"})
+            except SessionNotFoundError as exc:
+                logger.error("chat_stream_error", error=str(exc), code="SESSION_NOT_FOUND")
+                yield sse_encode({"type": "error", "message": str(exc), "code": "SESSION_NOT_FOUND"})
             except Exception as exc:
-                logger.error("chat_stream_error", error=str(exc))
-                yield sse_encode({"type": "error", "message": str(exc), "code": "UNKNOWN"})
+                logger.error("chat_stream_error", error=str(exc), code="AGENT_ERROR")
+                yield sse_encode({"type": "error", "message": str(exc), "code": "AGENT_ERROR"})
 
         return StreamingResponse(
             event_stream(),
