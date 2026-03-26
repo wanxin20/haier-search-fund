@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { useAgent, type ChatMessage, type ToolCallEvent, type ToolResultEvent } from '../../hooks/useAgent';
 import { ArtifactRenderer } from '../../components/artifact/ArtifactRenderer';
+import { MarkdownContent } from '../../components/MarkdownContent';
 import { useClickOutside } from '../../hooks/useClickOutside';
 
 // ── Sub-components (pure presentation, unchanged UI) ──
@@ -58,7 +59,12 @@ function ToolTrace({ toolCalls, toolResults }: { toolCalls: ToolCallEvent[]; too
                 <div>
                   <span className={done ? 'text-emerald-400' : 'text-amber-400'}>[{tc.tool}]</span>
                   <div className="text-zinc-400 mt-1">
-                    {done ? result!.output.slice(0, 200) : '执行中...'}
+                    {done ? (
+                      <>
+                        {result!.output.slice(0, 200)}
+                        {result!.output.length > 200 && <span className="text-zinc-600"> …({result!.output.length} 字符)</span>}
+                      </>
+                    ) : '执行中...'}
                   </div>
                 </div>
               </div>
@@ -94,8 +100,8 @@ function AssistantBubble({ msg, isStreaming }: { msg: ChatMessage; isStreaming: 
 
         {/* Main text */}
         {msg.content && (
-          <div className="text-zinc-300 leading-relaxed whitespace-pre-wrap">
-            {msg.content}
+          <div className="text-zinc-300 leading-relaxed">
+            <MarkdownContent content={msg.content} />
             {isStreaming && <span className="inline-block w-2 h-4 bg-indigo-400 ml-1 animate-pulse" />}
           </div>
         )}
@@ -126,7 +132,7 @@ interface MiddlePaneProps {
 export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, onToggleRight, leftOpen, rightOpen }: MiddlePaneProps) {
   const { messages, isRunning, error, send, stop } = agent;
   const [input, setInput] = useState('');
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const [showSessions, setShowSessions] = useState(false);
   const sessionsDropdownRef = useClickOutside<HTMLDivElement>(() => setShowSessions(false), showSessions);
@@ -142,7 +148,8 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
       setSessions(data);
       sessionsLoaded.current = true;
     } catch {
-      // silent fail
+      setSessions([]);
+      sessionsLoaded.current = false;
     } finally {
       setLoadingSessions(false);
     }
@@ -160,23 +167,31 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
 
   const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    await deleteSession(sessionId);
-    setSessions((prev) => prev.filter((s) => s.session_id !== sessionId));
+    try {
+      await deleteSession(sessionId);
+      setSessions((prev) => prev.filter((s) => s.session_id !== sessionId));
+    } catch {
+      // deletion failed — keep session in list
+    }
   };
+
+  // Helper to get the actual scrollable viewport element inside ScrollArea
+  const getViewport = () => scrollContainerRef.current?.querySelector('[data-slot="scroll-area-viewport"]') as HTMLElement | null;
 
   // Smart auto-scroll: only scroll if user is near the bottom
   const isNearBottomRef = useRef(true);
 
   const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
+    const el = getViewport();
     if (!el) return;
     const threshold = 150;
     isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < threshold;
   }, []);
 
   useEffect(() => {
-    if (isNearBottomRef.current && scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    const el = getViewport();
+    if (isNearBottomRef.current && el) {
+      el.scrollTop = el.scrollHeight;
     }
   }, [messages]);
 
@@ -199,7 +214,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSend();
     }
@@ -218,7 +233,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
           <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
           <span className="font-medium text-zinc-100">对话</span>
           <Badge variant="outline" className="text-zinc-400 border-zinc-700 bg-zinc-800/50">Claude Agent SDK</Badge>
-          <div className="relative" ref={sessionsDropdownRef}>
+          <div className="relative" ref={sessionsDropdownRef} onKeyDown={(e) => { if (e.key === 'Escape') setShowSessions(false); }}>
             <Button
               variant="ghost"
               size="icon"
@@ -281,15 +296,15 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
       </div>
 
       {/* Chat Area */}
-      <ScrollArea className="flex-1 p-6" ref={scrollRef} onScroll={handleScroll}>
+      <ScrollArea className="flex-1 p-6" ref={scrollContainerRef} onScroll={handleScroll}>
         <div className="max-w-3xl mx-auto space-y-8 pb-20">
           {messages.length === 0 && (
             <div className="text-center text-zinc-500 mt-20">
               <Bot className="w-12 h-12 mx-auto mb-4 text-zinc-700" />
               {agent.sessionId ? (
                 <>
-                  <p className="text-lg">历史会话</p>
-                  <p className="text-sm mt-1">发送消息继续此对话</p>
+                  <p className="text-lg">继续历史会话</p>
+                  <p className="text-sm mt-1 max-w-md mx-auto">已加载会话上下文。发送消息即可继续对话，Agent 会记住之前的内容。</p>
                 </>
               ) : (
                 <>
@@ -301,7 +316,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
           )}
 
           {messages.map((msg, i) => (
-            <div key={i}>
+            <div key={msg.id}>
               {msg.role === 'user' ? (
                 <UserBubble content={msg.content} />
               ) : (
@@ -320,10 +335,10 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
           {injectedFiles.length > 0 && (
             <div className="max-w-3xl mx-auto mb-2 flex flex-wrap gap-1.5">
               {injectedFiles.map((f) => (
-                <span key={f.path} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400">
-                  <Paperclip className="w-3 h-3" />
-                  {f.name}
-                  <button onClick={() => onRemoveFile(f.path)} className="ml-0.5 hover:text-red-400">&times;</button>
+                <span key={f.path} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400 max-w-[200px]">
+                  <Paperclip className="w-3 h-3 shrink-0" />
+                  <span className="truncate" title={f.name}>{f.name}</span>
+                  <button onClick={() => onRemoveFile(f.path)} className="ml-0.5 hover:text-red-400 shrink-0">&times;</button>
                 </span>
               ))}
             </div>
