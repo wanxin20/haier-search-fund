@@ -33,6 +33,16 @@ class _NeverError(Exception):
     """Sentinel exception that is never raised; used when SDKInterruptedError is unavailable."""
 
 
+# Project stages from shared/schemas/project_stages.json — hardcoded for portability
+_PROJECT_STAGES: dict[str, dict[str, str]] = {
+    "research": {"label": "立项调研", "desc": "项目初始阶段，收集行业信息、识别潜在标的"},
+    "screening": {"label": "初筛通过", "desc": "通过初步筛选标准，进入候选池"},
+    "due_diligence": {"label": "深度尽调", "desc": "深入调研目标公司，包括财务、法律、业务尽调"},
+    "investment_review": {"label": "投决会审", "desc": "提交投资决策委员会审议"},
+    "signing": {"label": "签约交割", "desc": "签订投资协议、完成资金交割"},
+    "post_investment": {"label": "投后管理", "desc": "投资完成后的持续管理、增值服务与退出规划"},
+}
+
 # Global map of session key → active ClaudeSDKClient, so interrupt endpoint can signal stop.
 # Both correlation_id and actual_session_id may point to the same client.
 _active_clients: dict[str, ClaudeSDKClient] = {}
@@ -187,7 +197,11 @@ class AgentEngine:
             if project_name:
                 parts.append(f"项目名称: {project_name}")
             if project_stage:
-                parts.append(f"阶段: {project_stage}")
+                stage_info = _PROJECT_STAGES.get(project_stage)
+                if stage_info:
+                    parts.append(f"阶段: {stage_info['label']} — {stage_info['desc']}")
+                else:
+                    parts.append(f"阶段: {project_stage}")
             if project_industry:
                 parts.append(f"行业: {project_industry}")
             parts.append("--- 结束 ---\n")
