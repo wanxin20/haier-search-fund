@@ -14,6 +14,7 @@ import { Console } from './modules/Console/Console';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
 import { AuthProvider, useAuthContext } from './contexts/AuthContext';
+import { ProjectProvider } from './contexts/ProjectContext';
 import Login from './modules/Login/Login';
 
 export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'console';
@@ -52,6 +53,7 @@ export default function App() {
       <TooltipProvider>
         <ConfirmDialogProvider>
           <AuthGuard>
+          <ProjectProvider>
             <div className="flex h-screen w-full bg-zinc-950 text-zinc-50 overflow-hidden font-sans">
               <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
               <ErrorBoundary>
@@ -64,6 +66,7 @@ export default function App() {
                 </main>
               </ErrorBoundary>
             </div>
+          </ProjectProvider>
           </AuthGuard>
         </ConfirmDialogProvider>
       </TooltipProvider>

@@ -1,5 +1,6 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useAgent } from '../../hooks/useAgent';
+import { useProjectContext } from '../../contexts/ProjectContext';
 import { LeftPane } from './LeftPane';
 import { MiddlePane } from './MiddlePane';
 import { RightPane } from './RightPane';
@@ -12,7 +13,19 @@ export interface InjectedFile {
 }
 
 export function Workspace() {
-  const agent = useAgent('default');
+  const { activeProject } = useProjectContext();
+  const agent = useAgent(activeProject?.id ?? 'default');
+
+  useEffect(() => {
+    if (activeProject) {
+      agent.setContext({
+        project_name: activeProject.name,
+        project_stage: activeProject.stage,
+        project_industry: (activeProject.settings as Record<string, unknown>)?.industry,
+      });
+    }
+  }, [activeProject, agent.setContext]);
+
   const [injectedFiles, setInjectedFiles] = useState<InjectedFile[]>([]);
   const [leftOpen, setLeftOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
