@@ -59,22 +59,40 @@ def create_chat_router() -> APIRouter:
                     model=body.model or settings.default_model,
                     context=body.context or {},
                 )
-                aiter = stream.__aiter__()
-                while True:
+                # Use a queue to decouple the engine stream from heartbeat timing.
+                # asyncio.wait_for would cancel __anext__ on timeout, corrupting the generator.
+                _SENTINEL = object()
+                queue: asyncio.Queue[dict | object] = asyncio.Queue()
+
+                async def _producer():
                     try:
-                        event = await asyncio.wait_for(
-                            aiter.__anext__(), timeout=HEARTBEAT_INTERVAL
-                        )
+                        async for event in stream:
+                            await queue.put(event)
+                    finally:
+                        await queue.put(_SENTINEL)
+
+                producer_task = asyncio.create_task(_producer())
+                try:
+                    while True:
+                        try:
+                            item = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_INTERVAL)
+                        except asyncio.TimeoutError:
+                            yield sse_comment("keepalive")
+                            continue
+                        if item is _SENTINEL:
+                            break
+                        event = item  # type: dict
                         if dev_mode:
-                            errors = validate_sse_event(event)
+                            errors = validate_sse_event(event)  # type: ignore[arg-type]
                             if errors:
-                                logger.warning("sse_schema_violation", errors=errors, event_type=event.get("type"))
-                        yield sse_encode(event)
-                    except asyncio.TimeoutError:
-                        yield sse_comment("keepalive")
-                        continue
-                    except StopAsyncIteration:
-                        break
+                                logger.warning("sse_schema_violation", errors=errors, event_type=event.get("type"))  # type: ignore[union-attr]
+                        yield sse_encode(event)  # type: ignore[arg-type]
+                finally:
+                    producer_task.cancel()
+                    try:
+                        await producer_task
+                    except asyncio.CancelledError:
+                        pass
                 # Contract: done event has no extra fields
                 yield sse_encode({"type": "done"})
             except SessionNotFoundError as exc:
