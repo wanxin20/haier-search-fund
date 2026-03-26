@@ -13,6 +13,8 @@ import { DataVFS } from './modules/DataVFS/DataVFS';
 import { Console } from './modules/Console/Console';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
+import { AuthProvider, useAuthContext } from './contexts/AuthContext';
+import Login from './modules/Login/Login';
 
 export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'console';
 
@@ -24,26 +26,47 @@ const modules: [ModuleType, ComponentType][] = [
   ['console', Console],
 ];
 
+function AuthGuard({ children }: { children: React.ReactNode }) {
+  const { loading, authenticated, login, error } = useAuthContext();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-950 text-zinc-50">
+        <p className="text-zinc-400">正在检查登录状态...</p>
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return <Login onLogin={login} loading={loading} error={error} />;
+  }
+
+  return <>{children}</>;
+}
+
 export default function App() {
   const [activeModule, setActiveModule] = useState<ModuleType>('workspace');
 
   return (
-    <TooltipProvider>
-      <ConfirmDialogProvider>
-        <div className="flex h-screen w-full bg-zinc-950 text-zinc-50 overflow-hidden font-sans">
-          <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
-
-          <ErrorBoundary>
-            <main className="flex-1 flex flex-col overflow-hidden relative">
-              {modules.map(([key, Module]) => (
-                <div key={key} className="flex-1 flex flex-col overflow-hidden" style={{ display: activeModule === key ? 'flex' : 'none' }}>
-                  <Module />
-                </div>
-              ))}
-            </main>
-          </ErrorBoundary>
-        </div>
-      </ConfirmDialogProvider>
-    </TooltipProvider>
+    <AuthProvider>
+      <TooltipProvider>
+        <ConfirmDialogProvider>
+          <AuthGuard>
+            <div className="flex h-screen w-full bg-zinc-950 text-zinc-50 overflow-hidden font-sans">
+              <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
+              <ErrorBoundary>
+                <main className="flex-1 flex flex-col overflow-hidden relative">
+                  {modules.map(([key, Module]) => (
+                    <div key={key} className="flex-1 flex flex-col overflow-hidden" style={{ display: activeModule === key ? 'flex' : 'none' }}>
+                      <Module />
+                    </div>
+                  ))}
+                </main>
+              </ErrorBoundary>
+            </div>
+          </AuthGuard>
+        </ConfirmDialogProvider>
+      </TooltipProvider>
+    </AuthProvider>
   );
 }
