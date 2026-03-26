@@ -1,20 +1,8 @@
 import { useEffect, useState } from "react";
 import { Card, Col, Row, Statistic, Table, Spin } from "antd";
 import { UserOutlined, AppstoreOutlined, ProjectOutlined, ThunderboltOutlined, FileOutlined } from "@ant-design/icons";
-import api from "../services/api";
-
-interface DashboardData {
-  users: number;
-  workspaces: number;
-  projects: number;
-  projects_by_stage: Record<string, number>;
-  files: number;
-  skills: number;
-  skills_by_status: Record<string, number>;
-  memories: number;
-  workflows: number;
-  recent_audits: { id: string; action: string; resource_type: string; resource_id: string | null; created_at: string | null }[];
-}
+import type { DashboardData } from "../types";
+import { getDashboard } from "../services/admin";
 
 const STAGE_LABELS: Record<string, string> = {
   research: "立项调研", screening: "初筛通过", due_diligence: "深度尽调",
@@ -26,7 +14,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.get("/admin/dashboard").then((res) => setData(res.data)).finally(() => setLoading(false));
+    getDashboard().then((res) => setData(res.data)).finally(() => setLoading(false));
   }, []);
 
   if (loading || !data) return <Spin size="large" style={{ display: "block", margin: "100px auto" }} />;

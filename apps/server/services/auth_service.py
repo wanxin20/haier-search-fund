@@ -10,6 +10,7 @@ from apps.server.middleware.auth import create_access_token, create_refresh_toke
 from apps.server.middleware.errors import AppError, ConflictError
 from apps.server.models.user import User
 from apps.server.models.enums import UserRole, UserStatus
+from apps.server.schemas.auth import TokenResponse, UserResponse
 
 
 class AuthService:
@@ -48,7 +49,7 @@ class AuthService:
         return user
 
     @staticmethod
-    async def login(db: AsyncSession, username: str, password: str) -> dict:
+    async def login(db: AsyncSession, username: str, password: str) -> TokenResponse:
         result = await db.execute(select(User).where(User.username == username))
         user = result.scalar_one_or_none()
         if not user or not AuthService.verify_password(password, user.password_hash):
@@ -58,23 +59,24 @@ class AuthService:
 
         access_token = create_access_token(str(user.id), user.role)
         refresh_token = create_refresh_token(str(user.id))
-        return {
-            "access_token": access_token,
-            "refresh_token": refresh_token,
-            "token_type": "bearer",
-            "user": {
-                "id": str(user.id),
-                "username": user.username,
-                "email": user.email,
-                "display_name": user.display_name,
-                "role": user.role,
-            },
-        }
+        return TokenResponse(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            token_type="bearer",
+            user=UserResponse(
+                id=str(user.id),
+                username=user.username,
+                email=user.email,
+                display_name=user.display_name,
+                role=user.role,
+                status=user.status,
+            ),
+        )
 
     @staticmethod
-    async def refresh(db: AsyncSession, refresh_token: str) -> dict:
+    async def refresh(db: AsyncSession, refresh_token: str) -> TokenResponse:
         payload = verify_token(refresh_token, expected_type="refresh")
-        user_id = payload["sub"]
+        user_id = payload.sub
         result = await db.execute(select(User).where(User.id == UUID(user_id)))
         user = result.scalar_one_or_none()
         if not user or user.status != UserStatus.ACTIVE:
@@ -82,11 +84,11 @@ class AuthService:
 
         new_access = create_access_token(str(user.id), user.role)
         new_refresh = create_refresh_token(str(user.id))
-        return {
-            "access_token": new_access,
-            "refresh_token": new_refresh,
-            "token_type": "bearer",
-        }
+        return TokenResponse(
+            access_token=new_access,
+            refresh_token=new_refresh,
+            token_type="bearer",
+        )
 
     @staticmethod
     async def change_password(

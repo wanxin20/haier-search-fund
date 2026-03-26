@@ -1,18 +1,8 @@
 import { useEffect, useState } from "react";
 import { Table, Select, Space, Modal, Button } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import api from "../services/api";
-
-interface AuditRecord {
-  id: string;
-  user_id: string | null;
-  action: string;
-  resource_type: string;
-  resource_id: string | null;
-  detail: any;
-  ip_address: string | null;
-  created_at: string | null;
-}
+import type { AuditRecord } from "../types";
+import { listAuditLogs } from "../services/admin";
 
 export default function AuditLogs() {
   const [data, setData] = useState<AuditRecord[]>([]);
@@ -21,11 +11,11 @@ export default function AuditLogs() {
   const [page, setPage] = useState(1);
   const [action, setAction] = useState<string | undefined>();
   const [resourceType, setResourceType] = useState<string | undefined>();
-  const [detailModal, setDetailModal] = useState<{ open: boolean; data: any }>({ open: false, data: null });
+  const [detailModal, setDetailModal] = useState<{ open: boolean; data: Record<string, unknown> | null }>({ open: false, data: null });
 
   const fetch = (p = page) => {
     setLoading(true);
-    api.get("/admin/audit-logs", { params: { offset: (p - 1) * 20, limit: 20, action, resource_type: resourceType } })
+    listAuditLogs({ offset: (p - 1) * 20, limit: 20, action, resource_type: resourceType })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .finally(() => setLoading(false));
   };

@@ -1,13 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
-import api from "../services/api";
-
-interface UserInfo {
-  id: string;
-  username: string;
-  email: string;
-  display_name: string | null;
-  role: string;
-}
+import type { UserInfo, TokenResponse } from "../types";
+import { getMe, login as loginApi } from "../services/auth";
 
 interface AuthState {
   user: UserInfo | null;
@@ -34,8 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    api
-      .get("/auth/me")
+    getMe()
       .then((res) => setUser(res.data))
       .catch(() => {
         localStorage.removeItem("access_token");
@@ -46,10 +38,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const login = useCallback(async (username: string, password: string) => {
-    const res = await api.post("/auth/login", { username, password });
+    const res = await loginApi({ username, password });
     localStorage.setItem("access_token", res.data.access_token);
     localStorage.setItem("refresh_token", res.data.refresh_token);
-    setUser(res.data.user);
+    setUser(res.data.user ?? null);
   }, []);
 
   const logout = useCallback(() => {

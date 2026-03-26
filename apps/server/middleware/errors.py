@@ -21,8 +21,8 @@ class AppError(Exception):
         code: str = "BAD_REQUEST",
         message: str = "Bad request",
         status_code: int = 400,
-        detail: dict | None = None,
-    ):
+        detail: dict[str, object] | None = None,
+    ) -> None:
         self.code = code
         self.message = message
         self.status_code = status_code
@@ -31,31 +31,31 @@ class AppError(Exception):
 
 
 class NotFoundError(AppError):
-    def __init__(self, message: str = "资源不存在", detail: dict | None = None):
+    def __init__(self, message: str = "资源不存在", detail: dict[str, object] | None = None) -> None:
         super().__init__(
             code="RESOURCE_NOT_FOUND", message=message, status_code=404, detail=detail
         )
 
 
 class ForbiddenError(AppError):
-    def __init__(self, code: str = "PERMISSION_DENIED", message: str = "没有操作权限", detail: dict | None = None):
+    def __init__(self, code: str = "PERMISSION_DENIED", message: str = "没有操作权限", detail: dict[str, object] | None = None) -> None:
         super().__init__(code=code, message=message, status_code=403, detail=detail)
 
 
 class ConflictError(AppError):
-    def __init__(self, message: str = "资源冲突", detail: dict | None = None):
+    def __init__(self, message: str = "资源冲突", detail: dict[str, object] | None = None) -> None:
         super().__init__(
             code="RESOURCE_CONFLICT", message=message, status_code=409, detail=detail
         )
 
 
 class BusinessError(AppError):
-    def __init__(self, code: str = "BUSINESS_RULE_VIOLATION", message: str = "业务规则校验失败", detail: dict | None = None):
+    def __init__(self, code: str = "BUSINESS_RULE_VIOLATION", message: str = "业务规则校验失败", detail: dict[str, object] | None = None) -> None:
         super().__init__(code=code, message=message, status_code=422, detail=detail)
 
 
-def _error_body(code: str, message: str, detail: dict | None = None) -> dict:
-    body: dict = {"code": code, "message": message}
+def _error_body(code: str, message: str, detail: dict[str, object] | None = None) -> dict[str, object]:
+    body: dict[str, object] = {"code": code, "message": message}
     if detail is not None:
         body["detail"] = detail
     return body

@@ -1,5 +1,6 @@
 """Skill, SkillReview and SkillInstallation ORM models."""
 
+from typing import Any
 import uuid
 
 from sqlalchemy import ForeignKey, Integer, String, Text, Boolean
@@ -24,12 +25,14 @@ class Skill(UUIDMixin, TimestampMixin, Base):
         String(32), nullable=False, default=SkillStatus.DRAFT
     )
     code: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    manifest: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    manifest: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     downloads: Mapped[int] = mapped_column(Integer, default=0)
     is_public: Mapped[bool] = mapped_column(Boolean, default=False)
 
     reviews = relationship("SkillReview", back_populates="skill", lazy="selectin")
-    installations = relationship("SkillInstallation", back_populates="skill", lazy="selectin")
+    installations = relationship(
+        "SkillInstallation", back_populates="skill", lazy="selectin"
+    )
 
 
 class SkillReview(UUIDMixin, TimestampMixin, Base):
@@ -45,7 +48,7 @@ class SkillReview(UUIDMixin, TimestampMixin, Base):
         String(32), nullable=False, default=ReviewStatus.PENDING
     )
     comment: Mapped[str | None] = mapped_column(Text, nullable=True)
-    scan_result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    scan_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     skill = relationship("Skill", back_populates="reviews")
 
@@ -62,6 +65,6 @@ class SkillInstallation(UUIDMixin, TimestampMixin, Base):
         nullable=False,
     )
     installed_version: Mapped[str] = mapped_column(String(32), nullable=False)
-    config: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    config: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     skill = relationship("Skill", back_populates="installations")

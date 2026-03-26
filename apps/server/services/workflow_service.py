@@ -10,7 +10,8 @@ from apps.server.middleware.errors import ForbiddenError, NotFoundError
 from apps.server.models.project import Project
 from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
-from apps.server.models.enums import UserRole
+from apps.server.models.enums import TriggerType, UserRole, WorkflowStatus
+from apps.server.schemas.workflow import TriggerConfig, WorkflowStep
 
 
 class WorkflowService:
@@ -37,16 +38,16 @@ class WorkflowService:
         name: str,
         description: str | None = None,
         trigger_type: str = "manual",
-        trigger_config: dict | None = None,
-        steps: dict | None = None,
+        trigger_config: TriggerConfig | None = None,
+        steps: list[WorkflowStep] | None = None,
     ) -> Workflow:
         wf = Workflow(
             project_id=project_id,
             name=name,
             description=description,
             trigger_type=trigger_type,
-            trigger_config=trigger_config,
-            steps=steps,
+            trigger_config=trigger_config.model_dump() if trigger_config else None,
+            steps=[s.model_dump() for s in steps] if steps else None,
         )
         db.add(wf)
         await db.flush()
@@ -72,13 +73,30 @@ class WorkflowService:
 
     @staticmethod
     async def update_workflow(
-        db: AsyncSession, workflow_id: UUID, current_user: User, **kwargs
+        db: AsyncSession,
+        workflow_id: UUID,
+        current_user: User,
+        name: str | None = None,
+        description: str | None = None,
+        trigger_type: TriggerType | None = None,
+        trigger_config: TriggerConfig | None = None,
+        steps: list[WorkflowStep] | None = None,
+        status: WorkflowStatus | None = None,
     ) -> Workflow:
         wf = await WorkflowService.get_workflow(db, workflow_id)
         await WorkflowService._check_ownership(db, wf, current_user)
-        for k, v in kwargs.items():
-            if v is not None and hasattr(wf, k):
-                setattr(wf, k, v)
+        if name is not None:
+            wf.name = name
+        if description is not None:
+            wf.description = description
+        if trigger_type is not None:
+            wf.trigger_type = trigger_type
+        if trigger_config is not None:
+            wf.trigger_config = trigger_config.model_dump()
+        if steps is not None:
+            wf.steps = [s.model_dump() for s in steps]
+        if status is not None:
+            wf.status = status
         await db.flush()
         return wf
 

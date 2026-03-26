@@ -2,7 +2,6 @@
 
 from uuid import UUID
 
-from pydantic import BaseModel
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,34 +10,16 @@ from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.rbac import require_role
 from apps.server.middleware.errors import ForbiddenError
 from apps.server.models.user import User
-from apps.server.models.enums import UserRole, UserStatus
+from apps.server.models.enums import UserRole
 from apps.server.services.user_service import UserService
+from apps.server.schemas.user import (
+    UserUpdate, StatusUpdate, RoleUpdate,
+    UserListItem, UserListResponse, UserStatusResponse, UserRoleResponse,
+)
+from apps.server.schemas.common import MessageResponse, IdResponse
+from apps.server.schemas.auth import UserResponse
 
 router = APIRouter(prefix="/api/users", tags=["users"])
-
-
-class UserUpdate(BaseModel):
-    display_name: str | None = None
-
-
-class StatusUpdate(BaseModel):
-    status: UserStatus
-
-
-class RoleUpdate(BaseModel):
-    role: UserRole
-
-
-def _user_dict(u: User) -> dict:
-    return {
-        "id": str(u.id),
-        "username": u.username,
-        "email": u.email,
-        "display_name": u.display_name,
-        "role": u.role,
-        "status": u.status,
-        "created_at": u.created_at.isoformat() if u.created_at else None,
-    }
 
 
 @router.get("/")
@@ -48,9 +29,23 @@ async def list_users(
     role: str | None = None,
     _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
-):
+) -> UserListResponse:
     users, total = await UserService.list_users(db, offset=offset, limit=limit, role=role)
-    return {"items": [_user_dict(u) for u in users], "total": total}
+    return UserListResponse(
+        items=[
+            UserListItem(
+                id=str(u.id),
+                username=u.username,
+                email=u.email,
+                display_name=u.display_name,
+                role=u.role,
+                status=u.status,
+                created_at=u.created_at.isoformat() if u.created_at else None,
+            )
+            for u in users
+        ],
+        total=total,
+    )
 
 
 @router.get("/{user_id}")
@@ -58,12 +53,20 @@ async def get_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-):
+) -> UserListItem:
     # 本人可查看自己，admin 可查看任何人
     if str(current_user.id) != str(user_id) and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
         raise ForbiddenError(message="只能查看自己的信息")
     u = await UserService.get_user(db, user_id)
-    return _user_dict(u)
+    return UserListItem(
+        id=str(u.id),
+        username=u.username,
+        email=u.email,
+        display_name=u.display_name,
+        role=u.role,
+        status=u.status,
+        created_at=u.created_at.isoformat() if u.created_at else None,
+    )
 
 
 @router.patch("/{user_id}")
@@ -72,9 +75,9 @@ async def update_user(
     body: UserUpdate,
     _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
-):
-    u = await UserService.update_user(db, user_id, **body.model_dump(exclude_none=True))
-    return {"id": str(u.id), "detail": "Updated"}
+) -> IdResponse:
+    u = await UserService.update_user(db, user_id, display_name=body.display_name)
+    return IdResponse(id=str(u.id), detail="Updated")
 
 
 @router.delete("/{user_id}")
@@ -82,9 +85,9 @@ async def delete_user(
     user_id: UUID,
     _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
-):
+) -> MessageResponse:
     await UserService.delete_user(db, user_id)
-    return {"detail": "Deleted"}
+    return MessageResponse(detail="Deleted")
 
 
 @router.put("/{user_id}/status")
@@ -93,10 +96,10 @@ async def update_user_status(
     body: StatusUpdate,
     _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
-):
+) -> UserStatusResponse:
     """启用/禁用用户"""
     u = await UserService.update_user(db, user_id, status=body.status)
-    return {"id": str(u.id), "status": u.status}
+    return UserStatusResponse(id=str(u.id), status=u.status)
 
 
 @router.put("/{user_id}/role")
@@ -105,7 +108,7 @@ async def update_user_role(
     body: RoleUpdate,
     _admin: User = Depends(require_role(UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
-):
+) -> UserRoleResponse:
     """分配角色（仅 super_admin）"""
     u = await UserService.update_user(db, user_id, role=body.role)
-    return {"id": str(u.id), "role": u.role}
+    return UserRoleResponse(id=str(u.id), role=u.role)

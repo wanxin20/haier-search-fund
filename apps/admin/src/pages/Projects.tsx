@@ -1,18 +1,9 @@
 import { useEffect, useState } from "react";
 import { Table, Tag, Select, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import api from "../services/api";
-
-interface ProjectRecord {
-  id: string;
-  name: string;
-  description: string | null;
-  workspace_id: string;
-  owner_id: string | null;
-  stage: string;
-  priority: string;
-  created_at: string | null;
-}
+import type { AxiosError } from "axios";
+import type { ProjectRecord, ApiErrorResponse } from "../types";
+import { listProjects, updateProjectStage } from "../services/projects";
 
 const STAGE_LABELS: Record<string, string> = {
   research: "立项调研", screening: "初筛通过", due_diligence: "深度尽调",
@@ -34,7 +25,7 @@ export default function Projects() {
 
   const fetchProjects = (p = page) => {
     setLoading(true);
-    api.get("/projects", { params: { offset: (p - 1) * 20, limit: 20 } })
+    listProjects({ offset: (p - 1) * 20, limit: 20 })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .finally(() => setLoading(false));
   };
@@ -43,11 +34,11 @@ export default function Projects() {
 
   const changeStage = async (id: string, stage: string) => {
     try {
-      await api.put(`/projects/${id}/stage`, { stage });
+      await updateProjectStage(id, stage);
       message.success("阶段已更新");
       fetchProjects();
-    } catch (err: any) {
-      message.error(err.response?.data?.message || "阶段更新失败");
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "阶段更新失败");
     }
   };
 

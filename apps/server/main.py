@@ -1,6 +1,7 @@
 """Haier Search Fund -- FastAPI application entry point."""
 
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -37,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan: create tables on startup, dispose engine on shutdown."""
     logger.info("Starting Haier Search Fund server ...")
     async with engine.begin() as conn:
@@ -88,5 +89,5 @@ app.include_router(config_api.router)
 
 
 @app.get("/")
-async def root():
+async def root() -> dict[str, str]:
     return {"service": "Haier Search Fund API", "version": "0.1.0"}

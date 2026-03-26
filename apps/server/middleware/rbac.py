@@ -4,7 +4,8 @@
 角色层级：super_admin > admin > developer > user
 """
 
-from typing import Callable
+from collections.abc import Callable, Coroutine
+from typing import Any
 
 from fastapi import Depends, HTTPException, status
 
@@ -49,7 +50,7 @@ def _has_permission(role: str, permission: str) -> bool:
     return "*" in perms or permission in perms
 
 
-def require_role(*allowed_roles: str) -> Callable:
+def require_role(*allowed_roles: str) -> Callable[..., Coroutine[Any, Any, User]]:
     """FastAPI dependency that checks whether the current user has one of the allowed roles."""
 
     async def _check(current_user: User = Depends(get_current_user)) -> User:
@@ -63,7 +64,7 @@ def require_role(*allowed_roles: str) -> Callable:
     return _check
 
 
-def require_permission(permission: str) -> Callable:
+def require_permission(permission: str) -> Callable[..., Coroutine[Any, Any, User]]:
     """FastAPI dependency that checks whether the current user's role includes a specific permission."""
 
     async def _check(current_user: User = Depends(get_current_user)) -> User:

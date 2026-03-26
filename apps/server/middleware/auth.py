@@ -1,6 +1,7 @@
 """JWT creation and verification utilities + FastAPI dependencies."""
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from uuid import UUID
 
 import jwt
@@ -13,6 +14,7 @@ from apps.server.config import settings
 from apps.server.db.session import get_db
 from apps.server.models.user import User
 from apps.server.models.enums import UserStatus
+from apps.server.schemas.auth import TokenPayload
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -20,7 +22,7 @@ _bearer_scheme = HTTPBearer(auto_error=False)
 def create_access_token(user_id: str, role: str) -> str:
     """Create a short-lived JWT access token."""
     now = datetime.now(timezone.utc)
-    payload = {
+    payload: dict[str, Any] = {
         "sub": user_id,
         "role": role,
         "type": "access",
@@ -33,7 +35,7 @@ def create_access_token(user_id: str, role: str) -> str:
 def create_refresh_token(user_id: str) -> str:
     """Create a long-lived JWT refresh token."""
     now = datetime.now(timezone.utc)
-    payload = {
+    payload: dict[str, Any] = {
         "sub": user_id,
         "type": "refresh",
         "iat": now,
@@ -42,21 +44,27 @@ def create_refresh_token(user_id: str) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 
-def verify_token(token: str, expected_type: str = "access") -> dict:
+def verify_token(token: str, expected_type: str = "access") -> TokenPayload:
     """Decode and verify a JWT token, returning its payload."""
     try:
-        payload = jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+        payload = jwt.decode(
+            token, settings.jwt_secret, algorithms=[settings.jwt_algorithm]
+        )
     except jwt.ExpiredSignatureError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired"
+        )
     except jwt.InvalidTokenError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
+        )
 
     if payload.get("type") != expected_type:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Expected {expected_type} token",
         )
-    return payload
+    return TokenPayload(**payload)
 
 
 async def get_current_user(
@@ -65,15 +73,22 @@ async def get_current_user(
 ) -> User:
     """FastAPI dependency that resolves the authenticated user from the Bearer token."""
     if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
+        )
 
     payload = verify_token(credentials.credentials, expected_type="access")
-    user_id = payload.get("sub")
+    user_id = payload.sub
     if not user_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload"
+        )
 
     result = await db.execute(select(User).where(User.id == UUID(user_id)))
     user = result.scalar_one_or_none()
     if user is None or user.status != UserStatus.ACTIVE:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found or inactive",
+        )
     return user

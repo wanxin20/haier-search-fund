@@ -18,7 +18,7 @@ class MinIOFileStorage(FileStorage):
         secret_key: str,
         bucket: str,
         secure: bool = False,
-    ):
+    ) -> None:
         self._client = Minio(
             endpoint, access_key=access_key, secret_key=secret_key, secure=secure
         )

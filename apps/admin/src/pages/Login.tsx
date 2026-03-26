@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Card, Form, Input, Button, Typography, message } from "antd";
 import { UserOutlined, LockOutlined } from "@ant-design/icons";
+import type { AxiosError } from "axios";
+import type { ApiErrorResponse } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 
 const { Title } = Typography;
@@ -17,8 +19,8 @@ export default function Login() {
       await login(values.username, values.password);
       message.success("登录成功");
       navigate("/", { replace: true });
-    } catch (err: any) {
-      const msg = err.response?.data?.message || "登录失败";
+    } catch (err) {
+      const msg = (err as AxiosError<ApiErrorResponse>).response?.data?.message || "登录失败";
       message.error(msg);
     } finally {
       setLoading(false);

@@ -1,15 +1,8 @@
 import { useEffect, useState } from "react";
 import { Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import api from "../services/api";
-
-interface WsRecord {
-  id: string;
-  name: string;
-  description: string | null;
-  owner_id: string;
-  created_at: string | null;
-}
+import type { WsRecord } from "../types";
+import { listWorkspaces } from "../services/workspaces";
 
 export default function Workspaces() {
   const [data, setData] = useState<WsRecord[]>([]);
@@ -19,7 +12,7 @@ export default function Workspaces() {
 
   useEffect(() => {
     setLoading(true);
-    api.get("/workspaces", { params: { offset: (page - 1) * 20, limit: 20 } })
+    listWorkspaces({ offset: (page - 1) * 20, limit: 20 })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .finally(() => setLoading(false));
   }, [page]);

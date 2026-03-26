@@ -10,11 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import NotFoundError
 from apps.server.models.file import Directory, File
+from apps.server.schemas.file import FileTreeNode
 from apps.server.storage.base import FileStorage
 
 
 class FileService:
-    def __init__(self, storage: FileStorage):
+    def __init__(self, storage: FileStorage) -> None:
         self._storage = storage
 
     async def mkdir(
@@ -92,7 +93,7 @@ class FileService:
         content = await self._storage.load(file_record.storage_key)
         return file_record, content
 
-    async def get_tree(self, db: AsyncSession, project_id: UUID) -> list[dict]:
+    async def get_tree(self, db: AsyncSession, project_id: UUID) -> list[FileTreeNode]:
         """Return a flat list of directories and files for a project."""
         dirs_result = await db.execute(
             select(Directory).where(Directory.project_id == project_id).order_by(Directory.path)
@@ -100,24 +101,24 @@ class FileService:
         files_result = await db.execute(
             select(File).where(File.project_id == project_id).order_by(File.path)
         )
-        tree: list[dict] = []
+        tree: list[FileTreeNode] = []
         for d in dirs_result.scalars().all():
-            tree.append({
-                "type": "directory",
-                "id": str(d.id),
-                "name": d.name,
-                "path": d.path,
-                "parent_id": str(d.parent_id) if d.parent_id else None,
-            })
+            tree.append(FileTreeNode(
+                type="directory",
+                id=str(d.id),
+                name=d.name,
+                path=d.path,
+                parent_id=str(d.parent_id) if d.parent_id else None,
+            ))
         for f in files_result.scalars().all():
-            tree.append({
-                "type": "file",
-                "id": str(f.id),
-                "name": f.name,
-                "path": f.path,
-                "size": f.size,
-                "mime_type": f.mime_type,
-            })
+            tree.append(FileTreeNode(
+                type="file",
+                id=str(f.id),
+                name=f.name,
+                path=f.path,
+                size=f.size,
+                mime_type=f.mime_type,
+            ))
         return tree
 
     async def delete_file(self, db: AsyncSession, file_id: UUID) -> None:

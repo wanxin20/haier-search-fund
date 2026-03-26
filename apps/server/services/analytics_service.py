@@ -10,11 +10,12 @@ from apps.server.models.project import Project, Workspace
 from apps.server.models.skill import Skill
 from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
+from apps.server.schemas.admin import DashboardResponse, RecentAudit
 
 
 class AnalyticsService:
     @staticmethod
-    async def dashboard(db: AsyncSession) -> dict:
+    async def dashboard(db: AsyncSession) -> DashboardResponse:
         """Return aggregate counts for the admin dashboard."""
         users = (await db.execute(select(func.count()).select_from(User))).scalar() or 0
         workspaces = (await db.execute(select(func.count()).select_from(Workspace))).scalar() or 0
@@ -41,27 +42,27 @@ class AnalyticsService:
             select(AuditLog).order_by(AuditLog.created_at.desc()).limit(20)
         )
 
-        return {
-            "users": users,
-            "workspaces": workspaces,
-            "projects": projects,
-            "projects_by_stage": projects_by_stage,
-            "files": files,
-            "skills": skills,
-            "skills_by_status": skills_by_status,
-            "memories": memories,
-            "workflows": workflows,
-            "recent_audits": [
-                {
-                    "id": str(a.id),
-                    "action": a.action,
-                    "resource_type": a.resource_type,
-                    "resource_id": a.resource_id,
-                    "created_at": a.created_at.isoformat() if a.created_at else None,
-                }
+        return DashboardResponse(
+            users=users,
+            workspaces=workspaces,
+            projects=projects,
+            projects_by_stage=projects_by_stage,
+            files=files,
+            skills=skills,
+            skills_by_status=skills_by_status,
+            memories=memories,
+            workflows=workflows,
+            recent_audits=[
+                RecentAudit(
+                    id=str(a.id),
+                    action=a.action,
+                    resource_type=a.resource_type,
+                    resource_id=a.resource_id,
+                    created_at=a.created_at.isoformat() if a.created_at else None,
+                )
                 for a in recent_audits.scalars().all()
             ],
-        }
+        )
 
     @staticmethod
     async def audit_logs(

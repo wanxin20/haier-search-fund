@@ -9,6 +9,7 @@ from apps.server.middleware.errors import AppError, NotFoundError, ForbiddenErro
 from apps.server.models.project import Conversation, Project, Workspace
 from apps.server.models.user import User
 from apps.server.models.enums import ProjectStage, UserRole
+from apps.server.schemas.project import ProjectSettings
 
 
 # 合法的阶段转换路径（与 project_stages.json x-allowed-transitions 一致）
@@ -59,14 +60,19 @@ class WorkspaceService:
 
     @staticmethod
     async def update_workspace(
-        db: AsyncSession, workspace_id: UUID, current_user: User, **kwargs
+        db: AsyncSession,
+        workspace_id: UUID,
+        current_user: User,
+        name: str | None = None,
+        description: str | None = None,
     ) -> Workspace:
         ws = await WorkspaceService.get_workspace(db, workspace_id)
         if ws.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
             raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
-        for k, v in kwargs.items():
-            if v is not None and hasattr(ws, k):
-                setattr(ws, k, v)
+        if name is not None:
+            ws.name = name
+        if description is not None:
+            ws.description = description
         await db.flush()
         return ws
 
@@ -132,16 +138,25 @@ class ProjectService:
 
     @staticmethod
     async def update_project(
-        db: AsyncSession, project_id: UUID, current_user: User, **kwargs
+        db: AsyncSession,
+        project_id: UUID,
+        current_user: User,
+        name: str | None = None,
+        description: str | None = None,
+        settings: ProjectSettings | None = None,
+        priority: str | None = None,
     ) -> Project:
         project = await ProjectService.get_project(db, project_id)
         if project.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
             raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
-        # 不允许通过通用 update 修改 stage，需走专用 change_stage 接口
-        kwargs.pop("stage", None)
-        for k, v in kwargs.items():
-            if v is not None and hasattr(project, k):
-                setattr(project, k, v)
+        if name is not None:
+            project.name = name
+        if description is not None:
+            project.description = description
+        if settings is not None:
+            project.settings = settings.model_dump()
+        if priority is not None:
+            project.priority = priority
         await db.flush()
         return project
 

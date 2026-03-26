@@ -1,18 +1,8 @@
 import { useEffect, useState } from "react";
 import { Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import api from "../services/api";
-
-interface WfRecord {
-  id: string;
-  project_id: string;
-  name: string;
-  description: string | null;
-  trigger_type: string;
-  status: string;
-  run_count: number;
-  created_at: string | null;
-}
+import type { WfRecord } from "../types";
+import { listWorkflows } from "../services/workflows";
 
 const STATUS_COLORS: Record<string, string> = { draft: "default", active: "green", paused: "orange", archived: "red" };
 
@@ -23,7 +13,7 @@ export default function Workflows() {
   useEffect(() => {
     setLoading(true);
     // admin 不传 project_id 时后端返回全部工作流
-    api.get("/workflows", { params: { limit: 100 } })
+    listWorkflows({ limit: 100 })
       .then((res) => setData(res.data.items || []))
       .catch(() => setData([]))
       .finally(() => setLoading(false));

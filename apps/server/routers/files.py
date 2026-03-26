@@ -6,7 +6,6 @@
 import os
 from uuid import UUID
 
-from pydantic import BaseModel
 from fastapi import APIRouter, Depends, Query, UploadFile, File as FastAPIFile
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +17,10 @@ from apps.server.middleware.errors import AppError
 from apps.server.models.user import User
 from apps.server.services.file_service import FileService
 from apps.server.storage.local import LocalFileStorage
+from apps.server.schemas.file import (
+    DirectoryCreate, DirectoryResponse, FileUploadResponse, FileTreeNode,
+)
+from apps.server.schemas.common import MessageResponse
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 
@@ -33,21 +36,15 @@ ALLOWED_EXTENSIONS = {
 }
 
 
-class DirectoryCreate(BaseModel):
-    project_id: UUID
-    name: str
-    parent_id: UUID | None = None
-
-
 @router.post("/directory")
 async def create_directory(
     body: DirectoryCreate,
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-):
+) -> DirectoryResponse:
     """创建文件夹"""
-    d = await _file_service.mkdir(db, body.project_id, body.name, body.parent_id)
-    return {"id": str(d.id), "name": d.name, "path": d.path}
+    d = await _file_service.mkdir(db, UUID(body.project_id), body.name, UUID(body.parent_id) if body.parent_id else None)
+    return DirectoryResponse(id=str(d.id), name=d.name, path=d.path)
 
 
 @router.post("/upload")
@@ -57,7 +54,7 @@ async def upload(
     file: UploadFile = FastAPIFile(...),
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-):
+) -> FileUploadResponse:
     """文件上传（分块）"""
     filename = file.filename or "untitled"
     ext = os.path.splitext(filename)[1].lower()
@@ -78,13 +75,9 @@ async def upload(
     f = await _file_service.upload(
         db, project_id, directory_id, filename, file.file, file.content_type
     )
-    return {
-        "id": str(f.id),
-        "name": f.name,
-        "path": f.path,
-        "size": f.size,
-        "mime_type": f.mime_type,
-    }
+    return FileUploadResponse(
+        id=str(f.id), name=f.name, path=f.path, size=f.size, mime_type=f.mime_type,
+    )
 
 
 @router.get("/{file_id}/download")
@@ -92,7 +85,7 @@ async def download(
     file_id: UUID,
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-):
+) -> Response:
     """文件下载"""
     file_record, content = await _file_service.download(db, file_id)
     return Response(
@@ -107,7 +100,7 @@ async def tree(
     project_id: UUID,
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-):
+) -> list[FileTreeNode]:
     """目录树"""
     return await _file_service.get_tree(db, project_id)
 
@@ -117,7 +110,7 @@ async def delete_file(
     file_id: UUID,
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-):
+) -> MessageResponse:
     """删除文件"""
     await _file_service.delete_file(db, file_id)
-    return {"detail": "Deleted"}
+    return MessageResponse(detail="Deleted")

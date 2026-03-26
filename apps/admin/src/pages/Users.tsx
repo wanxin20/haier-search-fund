@@ -2,17 +2,10 @@ import { useEffect, useState } from "react";
 import { Table, Button, Space, Tag, Modal, Form, Input, Select, message, Popconfirm } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
-import api from "../services/api";
-
-interface UserRecord {
-  id: string;
-  username: string;
-  email: string;
-  display_name: string | null;
-  role: string;
-  status: string;
-  created_at: string | null;
-}
+import type { AxiosError } from "axios";
+import type { UserRecord, CreateUserRequest, ApiErrorResponse } from "../types";
+import { listUsers, updateUserStatus, deleteUser as deleteUserApi } from "../services/users";
+import { register } from "../services/auth";
 
 const ROLE_COLORS: Record<string, string> = {
   super_admin: "red", admin: "blue", developer: "green", user: "default",
@@ -28,34 +21,34 @@ export default function Users() {
 
   const fetchUsers = (p = page) => {
     setLoading(true);
-    api.get("/users", { params: { offset: (p - 1) * 20, limit: 20 } })
+    listUsers({ offset: (p - 1) * 20, limit: 20 })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .finally(() => setLoading(false));
   };
 
   useEffect(() => { fetchUsers(); }, [page]);
 
-  const handleCreate = async (values: any) => {
+  const handleCreate = async (values: CreateUserRequest) => {
     try {
-      await api.post("/auth/register", values);
+      await register(values);
       message.success("用户创建成功");
       setCreateOpen(false);
       form.resetFields();
       fetchUsers();
-    } catch (err: any) {
-      message.error(err.response?.data?.message || "创建失败");
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "创建失败");
     }
   };
 
   const toggleStatus = async (id: string, current: string) => {
     const newStatus = current === "active" ? "disabled" : "active";
-    await api.put(`/users/${id}/status`, { status: newStatus });
+    await updateUserStatus(id, newStatus);
     message.success(`已${newStatus === "active" ? "启用" : "禁用"}`);
     fetchUsers();
   };
 
   const deleteUser = async (id: string) => {
-    await api.delete(`/users/${id}`);
+    await deleteUserApi(id);
     message.success("已删除");
     fetchUsers();
   };

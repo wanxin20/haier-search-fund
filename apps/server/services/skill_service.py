@@ -9,6 +9,7 @@ from apps.server.middleware.errors import BusinessError, ConflictError, Forbidde
 from apps.server.models.skill import Skill, SkillInstallation, SkillReview
 from apps.server.models.user import User
 from apps.server.models.enums import SkillStatus, ReviewStatus, RiskLevel, UserRole
+from apps.server.schemas.skill import SkillManifest
 from apps.server.services.skill_scanner import SkillScanner
 
 
@@ -41,7 +42,7 @@ class SkillService:
         slug: str,
         code: str,
         description: str | None = None,
-        manifest: dict | None = None,
+        manifest: SkillManifest | None = None,
     ) -> Skill:
         skill = Skill(
             name=name,
@@ -49,7 +50,7 @@ class SkillService:
             description=description,
             author_id=author_id,
             code=code,
-            manifest=manifest,
+            manifest=manifest.model_dump() if manifest else None,
         )
         db.add(skill)
         await db.flush()
@@ -65,14 +66,28 @@ class SkillService:
 
     @staticmethod
     async def update_skill(
-        db: AsyncSession, skill_id: UUID, current_user: User, **kwargs
+        db: AsyncSession,
+        skill_id: UUID,
+        current_user: User,
+        name: str | None = None,
+        description: str | None = None,
+        code: str | None = None,
+        manifest: SkillManifest | None = None,
+        version: str | None = None,
     ) -> Skill:
         skill = await SkillService.get_skill(db, skill_id)
         if skill.author_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
             raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非技能作者")
-        for k, v in kwargs.items():
-            if v is not None and hasattr(skill, k):
-                setattr(skill, k, v)
+        if name is not None:
+            skill.name = name
+        if description is not None:
+            skill.description = description
+        if code is not None:
+            skill.code = code
+        if manifest is not None:
+            skill.manifest = manifest.model_dump()
+        if version is not None:
+            skill.version = version
         await db.flush()
         return skill
 
@@ -84,11 +99,11 @@ class SkillService:
                 code="BUSINESS_RULE_VIOLATION", message="只有草稿状态的技能可以提交审核"
             )
         scan_result = SkillScanner.scan(skill.code)
-        if scan_result["risk_level"] == RiskLevel.CRITICAL:
+        if scan_result.risk_level == RiskLevel.CRITICAL:
             raise BusinessError(
                 code="SKILL_SCAN_FAILED",
                 message="技能安全扫描未通过",
-                detail={"violations": scan_result["issues"]},
+                detail={"violations": [i.model_dump() for i in scan_result.issues]},
             )
         skill.status = SkillStatus.SUBMITTED
         await db.flush()
@@ -114,7 +129,7 @@ class SkillService:
             reviewer_id=reviewer_id,
             status=ReviewStatus.APPROVED if approved else ReviewStatus.REJECTED,
             comment=comment,
-            scan_result=scan_result,
+            scan_result=scan_result.model_dump(),
         )
         db.add(review)
 

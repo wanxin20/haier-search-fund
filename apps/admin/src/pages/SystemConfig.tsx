@@ -1,15 +1,9 @@
 import { useEffect, useState } from "react";
 import { Table, Button, Modal, Input, Tag, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import api from "../services/api";
-
-interface ConfigRecord {
-  id: string;
-  key: string;
-  value: any;
-  description: string | null;
-  category: string;
-}
+import type { AxiosError } from "axios";
+import type { ConfigRecord, ApiErrorResponse } from "../types";
+import { listConfig, updateConfig } from "../services/admin";
 
 export default function SystemConfig() {
   const [data, setData] = useState<ConfigRecord[]>([]);
@@ -19,7 +13,7 @@ export default function SystemConfig() {
 
   const fetch = () => {
     setLoading(true);
-    api.get("/admin/config").then((res) => setData(res.data)).finally(() => setLoading(false));
+    listConfig().then((res) => setData(res.data)).finally(() => setLoading(false));
   };
 
   useEffect(() => { fetch(); }, []);
@@ -28,15 +22,16 @@ export default function SystemConfig() {
     if (!editModal.record) return;
     try {
       const parsed = JSON.parse(editValue);
-      await api.put(`/admin/config/${editModal.record.id}`, { value: parsed });
+      await updateConfig(editModal.record.id, { value: parsed });
       message.success("已更新");
       setEditModal({ open: false, record: null });
       fetch();
-    } catch (err: any) {
+    } catch (err) {
       if (err instanceof SyntaxError) {
         message.error("JSON 格式错误");
       } else {
-        message.error(err.response?.data?.message || "更新失败");
+        const msg = (err as AxiosError<ApiErrorResponse>).response?.data?.message || "更新失败";
+        message.error(msg);
       }
     }
   };
@@ -45,7 +40,7 @@ export default function SystemConfig() {
     { title: "Key", dataIndex: "key", key: "key" },
     {
       title: "Value", dataIndex: "value", key: "value",
-      render: (v: any) => <code style={{ fontSize: 12 }}>{JSON.stringify(v)}</code>,
+      render: (v: ConfigRecord["value"]) => <code style={{ fontSize: 12 }}>{JSON.stringify(v)}</code>,
       ellipsis: true,
     },
     { title: "描述", dataIndex: "description", key: "description", ellipsis: true },

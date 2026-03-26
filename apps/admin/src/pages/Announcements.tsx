@@ -2,16 +2,9 @@ import { useEffect, useState } from "react";
 import { Table, Button, Space, Tag, Modal, Form, Input, Select, message, Popconfirm } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
-import api from "../services/api";
-
-interface AnnRecord {
-  id: string;
-  title: string;
-  content: string;
-  category: string;
-  is_active: boolean;
-  created_at: string | null;
-}
+import type { AxiosError } from "axios";
+import type { AnnRecord, AnnouncementRequest, ApiErrorResponse } from "../types";
+import { listAnnouncements, createAnnouncement, updateAnnouncement, toggleAnnouncement, deleteAnnouncement } from "../services/announcements";
 
 const CAT_COLORS: Record<string, string> = { info: "blue", warning: "orange", critical: "red" };
 
@@ -24,37 +17,37 @@ export default function Announcements() {
 
   const fetch = () => {
     setLoading(true);
-    api.get("/admin/announcements", { params: { active_only: false } })
+    listAnnouncements({ active_only: false })
       .then((res) => setData(res.data))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => { fetch(); }, []);
 
-  const handleSave = async (values: any) => {
+  const handleSave = async (values: AnnouncementRequest) => {
     try {
       if (editId) {
-        await api.put(`/admin/announcements/${editId}`, values);
+        await updateAnnouncement(editId, values);
       } else {
-        await api.post("/admin/announcements", values);
+        await createAnnouncement(values);
       }
       message.success(editId ? "已更新" : "已创建");
       setModalOpen(false);
       setEditId(null);
       form.resetFields();
       fetch();
-    } catch (err: any) {
-      message.error(err.response?.data?.message || "操作失败");
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败");
     }
   };
 
   const toggle = async (id: string) => {
-    await api.patch(`/admin/announcements/${id}/toggle`);
+    await toggleAnnouncement(id);
     fetch();
   };
 
   const remove = async (id: string) => {
-    await api.delete(`/admin/announcements/${id}`);
+    await deleteAnnouncement(id);
     message.success("已删除");
     fetch();
   };

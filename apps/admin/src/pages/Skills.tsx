@@ -1,19 +1,9 @@
 import { useEffect, useState } from "react";
 import { Table, Tag, Button, Space, Tabs, Modal, Input, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import api from "../services/api";
-
-interface SkillRecord {
-  id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  version: string;
-  author_id: string;
-  status: string;
-  downloads: number;
-  created_at: string | null;
-}
+import type { AxiosError } from "axios";
+import type { SkillRecord, ApiErrorResponse } from "../types";
+import { listSkills, reviewSkill, publishSkill, archiveSkill } from "../services/skills";
 
 const STATUS_COLORS: Record<string, string> = {
   draft: "default", submitted: "orange", published: "green", archived: "red",
@@ -32,7 +22,7 @@ export default function Skills() {
 
   const fetchSkills = (status?: string) => {
     setLoading(true);
-    api.get("/skills", { params: { status, limit: 100 } })
+    listSkills({ status, limit: 100 })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .finally(() => setLoading(false));
   };
@@ -41,24 +31,24 @@ export default function Skills() {
 
   const handleReview = async (approved: boolean) => {
     try {
-      await api.post(`/skills/${reviewModal.skillId}/review`, { approved, comment });
+      await reviewSkill(reviewModal.skillId, { approved, comment });
       message.success(approved ? "审核通过" : "已拒绝");
       setReviewModal({ open: false, skillId: "" });
       setComment("");
       fetchSkills(tab);
-    } catch (err: any) {
-      message.error(err.response?.data?.message || "操作失败");
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败");
     }
   };
 
   const handlePublish = async (id: string) => {
-    await api.post(`/skills/${id}/publish`);
+    await publishSkill(id);
     message.success("已发布");
     fetchSkills(tab);
   };
 
   const handleArchive = async (id: string) => {
-    await api.post(`/skills/${id}/archive`);
+    await archiveSkill(id);
     message.success("已下架");
     fetchSkills(tab);
   };
