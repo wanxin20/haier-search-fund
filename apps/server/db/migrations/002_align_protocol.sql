@@ -55,7 +55,7 @@ ALTER TABLE projects ALTER COLUMN owner_id DROP NOT NULL;
 
 -- ── pgvector 向量列 ──────────────────────────────────────────────
 
-ALTER TABLE knowledge_embeddings ADD COLUMN IF NOT EXISTS embedding vector(1536);
+ALTER TABLE knowledge_embeddings ADD COLUMN IF NOT EXISTS embedding vector(1024);
 CREATE INDEX IF NOT EXISTS idx_knowledge_embedding
     ON knowledge_embeddings USING hnsw (embedding vector_cosine_ops);
 

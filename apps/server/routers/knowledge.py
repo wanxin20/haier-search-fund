@@ -10,8 +10,10 @@ from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.models.user import User
 from apps.server.schemas.knowledge import (
-    KnowledgeSearchRequest, KnowledgeSearchItem,
-    KnowledgeSearchResponse, EmbeddingMetadata,
+    KnowledgeSearchRequest,
+    KnowledgeSearchItem,
+    KnowledgeSearchResponse,
+    EmbeddingMetadata,
 )
 
 router = APIRouter(prefix="/api/knowledge", tags=["knowledge"])
@@ -25,13 +27,14 @@ async def search(
 ) -> KnowledgeSearchResponse:
     """全局语义搜索：基于 pgvector 余弦相似度检索知识库文档片段。
 
-    客户端需先将查询文本转为 embedding 向量（1536 维），再调用此接口。
+    客户端需先将查询文本转为 embedding 向量（1024 维），再调用此接口。
     """
     # 构建 pgvector 余弦距离查询
     embedding_str = "[" + ",".join(str(x) for x in body.query_embedding) + "]"
 
     # 基础查询：按余弦距离排序，返回 top_k 条
-    sql = text("""
+    sql = text(
+        """
         SELECT
             ke.id,
             ke.memory_id,
@@ -48,8 +51,9 @@ async def search(
         ORDER BY ke.embedding <=> :embedding::vector
         LIMIT :top_k
     """.format(
-        project_filter="AND m.project_id = :project_id" if body.project_id else ""
-    ))
+            project_filter="AND m.project_id = :project_id" if body.project_id else ""
+        )
+    )
 
     params: dict[str, str | int] = {"embedding": embedding_str, "top_k": body.top_k}
     if body.project_id:
