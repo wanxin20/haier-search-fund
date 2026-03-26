@@ -49,6 +49,8 @@ def create_chat_router() -> APIRouter:
         # The frontend can use this immediately for /interrupt calls
         correlation_id = engine.session_id
 
+        dev_mode = settings.dev
+
         async def event_stream():
             try:
                 stream = engine.run(
@@ -62,6 +64,11 @@ def create_chat_router() -> APIRouter:
                         event = await asyncio.wait_for(
                             aiter.__anext__(), timeout=HEARTBEAT_INTERVAL
                         )
+                        if dev_mode:
+                            from ..utils.schema_validator import validate_sse_event
+                            errors = validate_sse_event(event)
+                            if errors:
+                                logger.warning("sse_schema_violation", errors=errors, event_type=event.get("type"))
                         yield sse_encode(event)
                     except asyncio.TimeoutError:
                         yield sse_comment("keepalive")
