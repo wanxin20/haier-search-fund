@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FileText, Folder, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus, Paperclip } from 'lucide-react';
+import { FileText, Folder, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus, Paperclip, Pencil } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
@@ -367,6 +367,26 @@ function MemoryTab() {
     }
   };
 
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
+
+  const startEdit = (m: MemoryItem) => {
+    setEditingKey(m.key);
+    setEditValue(m.value);
+  };
+
+  const handleEdit = async (key: string, category: string) => {
+    if (!editValue.trim()) return;
+    try {
+      await putMemory(key, editValue.trim(), category);
+      showToastMsg('已更新');
+      setEditingKey(null);
+      await load();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '更新失败');
+    }
+  };
+
   // Group by category
   const grouped = memories.reduce<Record<string, MemoryItem[]>>((acc, m) => {
     (acc[m.category] ??= []).push(m);
@@ -442,18 +462,46 @@ function MemoryTab() {
             </div>
             <div className="space-y-1">
               {items.map((m) => (
-                <div key={m.key} className="group p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs flex items-start gap-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-zinc-300 font-medium">{m.key}</div>
-                    <div className="text-zinc-500 mt-0.5 line-clamp-2">{m.value}</div>
-                  </div>
-                  <button
-                    onClick={() => handleDelete(m.key)}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400 shrink-0"
-                    title="删除"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
+                <div key={m.key} className="group p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs">
+                  {editingKey === m.key ? (
+                    <div className="space-y-1.5">
+                      <div className="text-zinc-300 font-medium">{m.key}</div>
+                      <Input
+                        value={editValue}
+                        onChange={(e) => setEditValue((e.target as HTMLInputElement).value)}
+                        className="bg-zinc-800 border-zinc-700 text-sm h-7"
+                        autoFocus
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleEdit(m.key, m.category); if (e.key === 'Escape') setEditingKey(null); }}
+                      />
+                      <div className="flex gap-1.5 justify-end">
+                        <Button variant="ghost" size="sm" onClick={() => setEditingKey(null)} className="text-[10px] h-6 px-2">取消</Button>
+                        <Button size="sm" onClick={() => handleEdit(m.key, m.category)} className="text-[10px] h-6 px-2 bg-indigo-600 hover:bg-indigo-700">保存</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-start gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="text-zinc-300 font-medium">{m.key}</div>
+                        <div className="text-zinc-500 mt-0.5 line-clamp-2">{m.value}</div>
+                      </div>
+                      <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 shrink-0">
+                        <button
+                          onClick={() => startEdit(m)}
+                          className="p-1 text-zinc-500 hover:text-indigo-400"
+                          title="编辑"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(m.key)}
+                          className="p-1 text-zinc-500 hover:text-red-400"
+                          title="删除"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

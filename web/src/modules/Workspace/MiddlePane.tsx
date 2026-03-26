@@ -261,8 +261,17 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
           {messages.length === 0 && (
             <div className="text-center text-zinc-500 mt-20">
               <Bot className="w-12 h-12 mx-auto mb-4 text-zinc-700" />
-              <p className="text-lg">Haier Search Fund AI 助手</p>
-              <p className="text-sm mt-1">发送消息开始对话</p>
+              {agent.sessionId ? (
+                <>
+                  <p className="text-lg">历史会话</p>
+                  <p className="text-sm mt-1">发送消息继续此对话</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-lg">Haier Search Fund AI 助手</p>
+                  <p className="text-sm mt-1">发送消息开始对话</p>
+                </>
+              )}
             </div>
           )}
 
