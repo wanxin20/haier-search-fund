@@ -37,7 +37,7 @@ async def broadcast(event: dict):
     dead: list[WebSocket] = []
     for ws in _connections:
         try:
-            await ws.send_text(text)
+            await asyncio.wait_for(ws.send_text(text), timeout=5.0)
         except Exception:
             dead.append(ws)
     for ws in dead:

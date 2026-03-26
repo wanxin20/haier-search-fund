@@ -3,15 +3,7 @@ import { Terminal, Activity, Server, Shield, Cpu, HardDrive, Network, AlertTrian
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getHealth } from '../../lib/api';
-
-type HealthData = {
-  status: string;
-  version: string;
-  uptime_seconds: number;
-  memory_mb: number;
-  cpu_percent: number;
-};
+import { getHealth, type HealthData } from '../../lib/api';
 
 function formatUptime(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -48,7 +40,14 @@ export function Console() {
     const poll = async () => {
       try {
         const data = await getHealth();
-        setHealth(data);
+        setHealth(prev => {
+          if (prev &&
+              prev.cpu_percent === data.cpu_percent &&
+              prev.memory_mb === data.memory_mb &&
+              prev.uptime_seconds === data.uptime_seconds &&
+              prev.status === data.status) return prev;
+          return data;
+        });
       } catch { /* silent */ }
     };
     poll();

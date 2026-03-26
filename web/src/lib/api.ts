@@ -69,13 +69,15 @@ export async function postInterrupt(sessionId: string): Promise<void> {
 
 // ── Health ──
 
-export async function getHealth(): Promise<{
+export type HealthData = {
   status: string;
   version: string;
   uptime_seconds: number;
   memory_mb: number;
   cpu_percent: number;
-}> {
+};
+
+export async function getHealth(): Promise<HealthData> {
   return jsonGet('/health');
 }
 

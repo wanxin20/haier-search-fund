@@ -164,10 +164,12 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
   const [dragOver, setDragOver] = useState(false);
   const onDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setDragOver(true); }, []);
   const onDragLeave = useCallback(() => setDragOver(false), []);
+  const handleUploadRef = useRef(handleUpload);
+  handleUploadRef.current = handleUpload;
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    handleUpload(e.dataTransfer.files);
+    handleUploadRef.current(e.dataTransfer.files);
   }, []);
 
   const filtered = search
