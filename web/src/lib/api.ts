@@ -1,0 +1,146 @@
+/**
+ * Local Agent API client.
+ *
+ * The FastAPI backend at localhost:8765 injects a Bearer token into
+ * index.html via `window.__AGENT_TOKEN__`. All requests use this token.
+ */
+
+declare global {
+  interface Window {
+    __AGENT_TOKEN__?: string;
+  }
+}
+
+function getToken(): string {
+  return window.__AGENT_TOKEN__ ?? '';
+}
+
+function baseUrl(): string {
+  return '';
+}
+
+export function authHeaders(): Record<string, string> {
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${getToken()}`,
+  };
+}
+
+async function jsonGet<T>(path: string, params?: Record<string, string>): Promise<T> {
+  const url = new URL(path, window.location.origin);
+  if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+  const res = await fetch(url.toString(), { headers: authHeaders() });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+// ── Chat ──
+
+export async function postChat(
+  message: string,
+  opts: { projectId?: string; sessionId?: string; model?: string; context?: Record<string, unknown> } = {},
+  signal?: AbortSignal,
+): Promise<Response> {
+  return fetch(`${baseUrl()}/agent/chat`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({
+      message,
+      project_id: opts.projectId ?? 'default',
+      session_id: opts.sessionId ?? null,
+      model: opts.model ?? null,
+      context: opts.context ?? null,
+    }),
+    signal,
+  });
+}
+
+export async function postInterrupt(sessionId: string): Promise<void> {
+  await fetch(`${baseUrl()}/agent/interrupt`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ session_id: sessionId }),
+  });
+}
+
+// ── Health ──
+
+export async function getHealth(): Promise<{ status: string }> {
+  return jsonGet('/health');
+}
+
+// ── Files ──
+
+export interface FileInfo {
+  name: string;
+  path: string;
+  size: number;
+  is_dir: boolean;
+  modified: number;
+}
+
+export async function getFiles(path: string = ''): Promise<FileInfo[]> {
+  return jsonGet('/agent/files', path ? { path } : undefined);
+}
+
+export async function uploadFile(file: File, dest: string = ''): Promise<{ ok: boolean; path: string; size: number }> {
+  const form = new FormData();
+  form.append('file', file);
+  const url = new URL('/agent/files/upload', window.location.origin);
+  if (dest) url.searchParams.set('dest', dest);
+  const token = getToken();
+  const res = await fetch(url.toString(), {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+export async function indexFile(path: string): Promise<{ ok: boolean; path: string; chunks: number }> {
+  const url = new URL('/agent/files/index', window.location.origin);
+  url.searchParams.set('path', path);
+  const res = await fetch(url.toString(), {
+    method: 'POST',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+export async function deleteFile(path: string): Promise<void> {
+  const url = new URL('/agent/files', window.location.origin);
+  url.searchParams.set('path', path);
+  const res = await fetch(url.toString(), {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+}
+
+// ── Memory ──
+
+export interface MemoryItem {
+  key: string;
+  value: string;
+  category: string;
+}
+
+export async function getMemory(category?: string): Promise<MemoryItem[]> {
+  return jsonGet('/agent/memory', category ? { category } : undefined);
+}
+
+// ── Skills ──
+
+export interface SkillInfo {
+  name: string;
+  version: string;
+  description: string;
+  type: string;
+  enabled: boolean;
+}
+
+export async function getSkills(): Promise<SkillInfo[]> {
+  return jsonGet('/agent/skills');
+}
