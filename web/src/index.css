@@ -183,13 +183,13 @@
   --th-bg-deep: #ffffff;
   --th-bg-surface: #f8fafc;
   --th-bg-elevated: #f1f5f9;
-  --th-border: #e2e8f0;
-  --th-accent: #4f46e5;
-  --th-accent-dim: rgba(79, 70, 229, 0.1);
-  --th-accent-border: rgba(79, 70, 229, 0.3);
-  --th-text-primary: #1e293b;
-  --th-text-secondary: #475569;
-  --th-text-muted: #94a3b8;
+  --th-border: #cbd5e1;        /* slate-300: was #e2e8f0 (1.2:1) → now ~1.9:1, visibly distinct from white */
+  --th-accent: #4338ca;        /* indigo-700: was indigo-600 #4f46e5 (~5.9:1); indigo-700 gives ~7.7:1 on white */
+  --th-accent-dim: rgba(67, 56, 202, 0.1);
+  --th-accent-border: rgba(67, 56, 202, 0.35);
+  --th-text-primary: #1e293b;  /* slate-800: ~16:1 on white. PASS */
+  --th-text-secondary: #334155; /* slate-700: was slate-600 #475569 (7.4:1) → now ~10.7:1. PASS */
+  --th-text-muted: #64748b;    /* slate-500: was slate-400 #94a3b8 (~2.9:1, FAIL) → now ~4.6:1. PASS AA */
 }
 
 /* Apply theme variables to common Tailwind classes via overrides */
