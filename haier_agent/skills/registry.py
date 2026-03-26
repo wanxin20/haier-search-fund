@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .loader import scan_skills_dir
+from .external_config import load_external_skills
 from ..utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -30,6 +31,8 @@ class SkillRegistry:
         for manifest in scan_skills_dir(self.skills_dir):
             name = manifest["name"]
             self._skills[name] = manifest
+        for manifest in load_external_skills(Path(self.skills_dir)):
+            self._skills[manifest["name"]] = manifest
 
     def all(self) -> list[dict[str, Any]]:
         """Return all loaded skill manifests."""
