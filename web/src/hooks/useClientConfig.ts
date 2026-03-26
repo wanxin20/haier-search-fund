@@ -5,7 +5,7 @@ const POLL_INTERVAL = 5 * 60 * 1000; // 5 minutes
 
 export function useClientConfig(onForceLogout: () => void) {
   const [announcements, setAnnouncements] = useState<ClientConfig['announcements']>([]);
-  const timerRef = useRef<ReturnType<typeof setInterval>>();
+  const timerRef = useRef<ReturnType<typeof setInterval>>(undefined);
 
   useEffect(() => {
     const poll = async () => {
