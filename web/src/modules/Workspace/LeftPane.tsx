@@ -181,6 +181,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
+      aria-label="拖拽上传文件"
     >
       {/* Hidden file input */}
       <input
@@ -280,14 +281,14 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
           </div>
         )}
 
-        <div className="space-y-0.5">
+        <div className="space-y-0.5" role="list" aria-label="文件列表">
           {filtered.map((f) => {
             const ext = f.name.includes('.') ? '.' + f.name.split('.').pop()!.toLowerCase() : '';
             const canIndex = !f.is_dir && INDEXABLE.has(ext);
             const isIndexing = indexing === f.path;
 
             return (
-              <div key={f.path} className="group flex items-center gap-1 py-1 px-2 hover:bg-zinc-800/50 rounded-md">
+              <div key={f.path} className="group flex items-center gap-1 py-1 px-2 hover:bg-zinc-800/50 rounded-md" role="listitem">
                 <button
                   onClick={() => f.is_dir ? load(f.path) : undefined}
                   className="flex items-center gap-2 flex-1 min-w-0 text-left"
@@ -499,7 +500,7 @@ function MemoryTab() {
         <div className="text-sm text-zinc-500 py-4 text-center">暂无记忆</div>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-4" role="list" aria-label="记忆列表">
         {(Object.entries(grouped) as [string, MemoryItem[]][]).map(([category, items]) => (
           <div key={category}>
             <div className="text-xs text-zinc-500 uppercase tracking-wider mb-2 flex items-center gap-2">

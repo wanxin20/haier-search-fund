@@ -33,7 +33,7 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
           </span>
         </div>
 
-        <nav className="flex-1 w-full flex flex-col gap-2 px-2">
+        <nav className="flex-1 w-full flex flex-col gap-2 px-2" aria-label="主导航">
           {navItems.map((item) => {
             const isActive = activeModule === item.id;
             return (
@@ -43,6 +43,8 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
                     render={
                       <button
                         onClick={() => setActiveModule(item.id)}
+                        aria-label={item.label}
+                        aria-current={isActive ? 'page' : undefined}
                         className={`flex items-center w-full p-2 rounded-lg transition-colors ${
                           isActive
                             ? 'bg-indigo-600/20 text-indigo-400'
