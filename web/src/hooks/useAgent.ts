@@ -237,12 +237,12 @@ export function useAgent(projectId: string = 'default') {
     usage: null,
   });
 
-  const abortRef = useRef<AbortController>();
+  const abortRef = useRef<AbortController>(undefined);
   // Use a ref for sessionId so send/stop always see the latest value
   // without needing it in useCallback deps (avoids stale closure + re-creation).
   const sessionRef = useRef<string | null>(state.sessionId);
   sessionRef.current = state.sessionId;
-  const contextRef = useRef<Record<string, unknown> | undefined>();
+  const contextRef = useRef<Record<string, unknown> | undefined>(undefined);
 
   // Abort in-flight request on unmount
   useEffect(() => {

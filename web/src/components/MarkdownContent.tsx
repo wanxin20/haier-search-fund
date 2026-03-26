@@ -32,8 +32,8 @@ interface MarkdownContentProps {
 
 export function MarkdownContent({ content, className }: MarkdownContentProps) {
   return (
+    <div className={`prose prose-invert prose-sm max-w-none ${className ?? ''}`}>
     <ReactMarkdown
-      className={`prose prose-invert prose-sm max-w-none ${className ?? ''}`}
       remarkPlugins={[remarkGfm]}
       rehypePlugins={[rehypeHighlight]}
       components={{
@@ -95,5 +95,6 @@ export function MarkdownContent({ content, className }: MarkdownContentProps) {
     >
       {content}
     </ReactMarkdown>
+    </div>
   );
 }
