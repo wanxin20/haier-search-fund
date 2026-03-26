@@ -12,6 +12,7 @@ export function DataVFS() {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [memLoading, setMemLoading] = useState(true);
   const [cortexSearch, setCortexSearch] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // ── Wiki state ──
   const [wikiEntries, setWikiEntries] = useState<MemoryItem[]>([]);
@@ -65,7 +66,7 @@ export function DataVFS() {
       setShowCreate(false);
       loadWiki();
     } catch {
-      // silently ignore; user can retry
+      setActionError('创建失败，请重试');
     } finally {
       setSaving(false);
     }
@@ -76,12 +77,25 @@ export function DataVFS() {
       await deleteMemory(key);
       loadMemories();
     } catch {
-      // silently ignore
+      setActionError('删除失败');
     }
   }
 
+  // Auto-clear action errors
+  useEffect(() => {
+    if (!actionError) return;
+    const t = setTimeout(() => setActionError(null), 3000);
+    return () => clearTimeout(t);
+  }, [actionError]);
+
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 overflow-hidden">
+      {actionError && (
+        <div className="px-4 py-2 bg-red-500/10 border-b border-red-500/20 text-red-400 text-xs flex items-center gap-2">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          {actionError}
+        </div>
+      )}
       {/* Header */}
       <div className="h-16 border-b border-zinc-800 flex items-center justify-between px-8 shrink-0 bg-zinc-900/50">
         <h1 className="text-xl font-semibold text-zinc-100 flex items-center gap-2">

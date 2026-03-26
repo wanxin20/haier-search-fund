@@ -20,7 +20,7 @@ export function SkillsHub() {
         <div className="flex items-center gap-4">
           <h1 className="text-xl font-semibold text-zinc-100">技能中心</h1>
           <div className="h-6 w-px bg-zinc-800 mx-2"></div>
-          <Tabs value={view} onValueChange={(v) => setView(v as any)} className="w-[200px]">
+          <Tabs value={view} onValueChange={(v) => setView(v as 'discover' | 'builder')} className="w-[200px]">
             <TabsList className="grid w-full grid-cols-2 bg-zinc-900 border border-zinc-800">
               <TabsTrigger value="discover" className="text-zinc-400 hover:text-white transition-colors">发现</TabsTrigger>
               <TabsTrigger value="builder" className="text-zinc-400 hover:text-white transition-colors">构建器</TabsTrigger>
@@ -79,9 +79,6 @@ function DiscoverView({ selectedSkill, setSelectedSkill }: {
       ]);
       if (cloud.status === 'fulfilled') {
         setCloudSkills(cloud.value);
-        if (!selectedSkill && cloud.value.length > 0) {
-          setSelectedSkill(cloud.value[0]);
-        }
       } else {
         setError('无法加载云端技能');
       }
@@ -99,17 +96,20 @@ function DiscoverView({ selectedSkill, setSelectedSkill }: {
         }
         setInstalledIds(alreadyInstalled);
       }
+      // Auto-select first skill on initial load only
+      if (cloud.status === 'fulfilled' && cloud.value.length > 0) {
+        setSelectedSkill(cloud.value[0]);
+      }
     } catch {
       setError('加载技能失败');
     } finally {
       setLoading(false);
     }
-  }, [selectedSkill, setSelectedSkill]);
+  }, []);
 
   useEffect(() => {
     fetchSkills();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fetchSkills]);
 
   const handleInstall = async (skill: CloudSkill) => {
     if (!activeProject) return;
