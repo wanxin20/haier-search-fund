@@ -17,6 +17,13 @@ async function jsonGet<T>(path: string): Promise<T> {
   return res.json();
 }
 
+/** Unwrap paginated response {items: T[], total: number} → T[] */
+async function jsonGetList<T>(path: string): Promise<T[]> {
+  const data = await jsonGet<{ items: T[]; total: number } | T[]>(path);
+  if (Array.isArray(data)) return data;
+  return data.items ?? [];
+}
+
 async function jsonPut<T>(path: string, body: unknown): Promise<T> {
   const res = await apiFetch(path, {
     method: 'PUT',
@@ -81,7 +88,7 @@ export interface Project {
 }
 
 export async function getProjects(): Promise<Project[]> {
-  return jsonGet('/api/proxy/api/projects');
+  return jsonGetList('/api/proxy/api/projects');
 }
 
 export async function getProject(id: string): Promise<Project> {
@@ -114,7 +121,7 @@ export interface Workspace {
 }
 
 export async function getWorkspaces(): Promise<Workspace[]> {
-  return jsonGet('/api/proxy/api/workspaces');
+  return jsonGetList('/api/proxy/api/workspaces');
 }
 
 export async function createWorkspace(data: {
@@ -139,7 +146,7 @@ export interface CloudSkill {
 }
 
 export async function getCloudSkills(): Promise<CloudSkill[]> {
-  return jsonGet('/api/proxy/api/skills');
+  return jsonGetList('/api/proxy/api/skills');
 }
 
 export async function getSkillDetail(id: string): Promise<CloudSkill> {
@@ -174,5 +181,5 @@ export interface CloudMemory {
 }
 
 export async function getCloudMemories(projectId: string): Promise<CloudMemory[]> {
-  return jsonGet(`/api/proxy/api/memory/${projectId}`);
+  return jsonGetList(`/api/proxy/api/memory/${projectId}`);
 }
