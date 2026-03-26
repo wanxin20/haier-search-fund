@@ -261,6 +261,9 @@ export function useAgent(projectId: string = 'default') {
           throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
         }
 
+        // Clear one-shot context now that the request has been accepted
+        contextRef.current = undefined;
+
         // Read correlation_id from header immediately so stop() can interrupt
         // the server-side SDK process during streaming (before session event arrives).
         // The SSE 'session' event later overwrites this with the real SDK session_id
@@ -351,5 +354,9 @@ export function useAgent(projectId: string = 'default') {
     dispatch({ type: 'CLEAR' });
   }, []);
 
-  return { ...state, send, stop, clear };
+  const setContext = useCallback((ctx: Record<string, unknown> | undefined) => {
+    contextRef.current = ctx;
+  }, []);
+
+  return { ...state, send, stop, clear, setContext };
 }
