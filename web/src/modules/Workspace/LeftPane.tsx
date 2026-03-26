@@ -242,9 +242,19 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
 
         {!loading && !error && filtered.length === 0 && (
           <div className="text-center py-8 text-zinc-500">
-            <Upload className="w-8 h-8 mx-auto mb-2 text-zinc-700" />
-            <p className="text-sm">拖拽文件到这里上传</p>
-            <p className="text-xs mt-1">支持 PDF、Word、Excel、PPT、TXT、MD、CSV</p>
+            {search ? (
+              <>
+                <Search className="w-8 h-8 mx-auto mb-2 text-zinc-700" />
+                <p className="text-sm">未找到匹配「{search}」的文件</p>
+                <p className="text-xs mt-1">尝试其他关键词或清空搜索</p>
+              </>
+            ) : (
+              <>
+                <Upload className="w-8 h-8 mx-auto mb-2 text-zinc-700" />
+                <p className="text-sm">拖拽文件到这里上传</p>
+                <p className="text-xs mt-1">支持 PDF、Word、Excel、PPT、TXT、MD、CSV</p>
+              </>
+            )}
           </div>
         )}
 
