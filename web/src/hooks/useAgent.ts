@@ -75,6 +75,7 @@ export type AgentEvent =
 // ── Chat message model ──
 
 export interface ChatMessage {
+  id: string;
   role: 'user' | 'assistant';
   /** Assembled full text (concatenated from text events) */
   content: string;
@@ -122,7 +123,7 @@ function ensureAssistant(msgs: ChatMessage[]): ChatMessage[] {
   if (last && last.role === 'assistant') return msgs;
   return [
     ...msgs,
-    { role: 'assistant', content: '', toolCalls: [], toolResults: [], artifacts: [] },
+    { id: `msg-${++msgIdCounter}`, role: 'assistant', content: '', toolCalls: [], toolResults: [], artifacts: [] },
   ];
 }
 
@@ -131,6 +132,8 @@ function updateLast(msgs: ChatMessage[], fn: (m: ChatMessage) => ChatMessage): C
   copy[copy.length - 1] = fn(copy[copy.length - 1]);
   return copy;
 }
+
+let msgIdCounter = 0;
 
 function reducer(state: AgentState, action: Action): AgentState {
   switch (action.type) {
@@ -141,7 +144,7 @@ function reducer(state: AgentState, action: Action): AgentState {
         error: null,
         messages: [
           ...state.messages,
-          { role: 'user', content: action.text },
+          { id: `msg-${++msgIdCounter}`, role: 'user', content: action.text },
         ],
       };
 
