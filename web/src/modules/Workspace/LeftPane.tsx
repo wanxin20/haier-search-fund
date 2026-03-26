@@ -5,7 +5,7 @@ import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getFiles, getMemory, putMemory, deleteMemory, uploadFile, indexFile, deleteFile, parseFile, type FileInfo, type MemoryItem } from '../../lib/api';
+import { getFiles, getMemory, putMemory, deleteMemory, uploadFileWithProgress, indexFile, deleteFile, parseFile, type FileInfo, type MemoryItem } from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../components/ConfirmDialog';
 import type { InjectedFile } from './Workspace';
@@ -61,6 +61,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [indexing, setIndexing] = useState<string | null>(null);
   const toast = useToast();
   const reqId = useRef(0);
@@ -96,7 +97,12 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     setError(null);
     try {
       for (let i = 0; i < fileList.length; i++) {
-        await uploadFile(fileList[i], currentPath);
+        setUploadProgress(0);
+        try {
+          await uploadFileWithProgress(fileList[i], currentPath, (pct) => setUploadProgress(pct));
+        } finally {
+          setUploadProgress(null);
+        }
       }
       showToast(`${fileList.length} 个文件上传成功`);
       await load(currentPath);
@@ -229,6 +235,22 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
         >
           ← 返回上级
         </button>
+      )}
+
+      {/* Upload progress bar */}
+      {uploadProgress !== null && (
+        <div className="px-4 py-2 border-b border-zinc-800 shrink-0">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-xs text-zinc-400">上传中...</span>
+            <span className="text-xs text-zinc-500">{uploadProgress}%</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+            <div
+              className="h-full bg-indigo-500 transition-all duration-300 rounded-full"
+              style={{ width: `${uploadProgress}%` }}
+            />
+          </div>
+        </div>
       )}
 
       {/* File list */}

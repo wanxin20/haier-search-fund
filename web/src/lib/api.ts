@@ -102,6 +102,39 @@ export async function uploadFile(file: File, dest: string = ''): Promise<{ ok: b
   return res.json();
 }
 
+export function uploadFileWithProgress(
+  file: File,
+  dest: string,
+  onProgress: (pct: number) => void,
+): Promise<{ ok: boolean; path: string; size: number }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const url = new URL('/agent/files/upload', window.location.origin);
+    if (dest) url.searchParams.set('dest', dest);
+    xhr.open('POST', url.toString());
+
+    const token = getToken();
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(JSON.parse(xhr.responseText));
+      } else {
+        reject(new Error(`Upload failed: ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Upload network error'));
+
+    const form = new FormData();
+    form.append('file', file);
+    xhr.send(form);
+  });
+}
+
 export async function indexFile(path: string): Promise<{ ok: boolean; path: string; chunks: number }> {
   const url = new URL('/agent/files/index', window.location.origin);
   url.searchParams.set('path', path);
