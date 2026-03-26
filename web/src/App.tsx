@@ -27,11 +27,21 @@ export default function App() {
         {/* Main Content Area */}
         <ErrorBoundary>
           <main className="flex-1 flex flex-col overflow-hidden relative">
-            {activeModule === 'workspace' && <Workspace />}
-            {activeModule === 'skills' && <SkillsHub />}
-            {activeModule === 'workflow' && <Workflow />}
-            {activeModule === 'data' && <DataVFS />}
-            {activeModule === 'console' && <Console />}
+            <div className="flex-1 flex flex-col overflow-hidden" style={{ display: activeModule === 'workspace' ? 'flex' : 'none' }}>
+              <Workspace />
+            </div>
+            <div className="flex-1 flex flex-col overflow-hidden" style={{ display: activeModule === 'skills' ? 'flex' : 'none' }}>
+              <SkillsHub />
+            </div>
+            <div className="flex-1 flex flex-col overflow-hidden" style={{ display: activeModule === 'workflow' ? 'flex' : 'none' }}>
+              <Workflow />
+            </div>
+            <div className="flex-1 flex flex-col overflow-hidden" style={{ display: activeModule === 'data' ? 'flex' : 'none' }}>
+              <DataVFS />
+            </div>
+            <div className="flex-1 flex flex-col overflow-hidden" style={{ display: activeModule === 'console' ? 'flex' : 'none' }}>
+              <Console />
+            </div>
           </main>
         </ErrorBoundary>
       </div>
