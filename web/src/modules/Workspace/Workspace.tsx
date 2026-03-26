@@ -3,7 +3,7 @@ import { useAgent } from '../../hooks/useAgent';
 import { LeftPane } from './LeftPane';
 import { MiddlePane } from './MiddlePane';
 import { RightPane } from './RightPane';
-import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { PanelLeftOpen, PanelRightOpen } from 'lucide-react';
 
 export interface InjectedFile {
   name: string;
@@ -37,30 +37,40 @@ export function Workspace() {
         </div>
       )}
 
-      {/* Middle Panel */}
-      <div className="flex-1 flex flex-col min-w-0 bg-zinc-950 shadow-2xl z-10 relative">
-        {/* Panel toggle buttons */}
-        <div className="absolute top-3 left-3 z-20 flex gap-1">
-          <button
-            onClick={() => setLeftOpen(!leftOpen)}
-            className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
-            title={leftOpen ? '收起左侧面板' : '展开左侧面板'}
-          >
-            {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
-          </button>
-        </div>
-        <div className="absolute top-3 right-3 z-20 flex gap-1">
-          <button
-            onClick={() => setRightOpen(!rightOpen)}
-            className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
-            title={rightOpen ? '收起右侧面板' : '展开右侧面板'}
-          >
-            {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
-          </button>
-        </div>
+      {/* Left toggle (when panel is collapsed) */}
+      {!leftOpen && (
+        <button
+          onClick={() => setLeftOpen(true)}
+          className="self-start mt-3 ml-1 p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors shrink-0"
+          title="展开左侧面板"
+        >
+          <PanelLeftOpen className="w-4 h-4" />
+        </button>
+      )}
 
-        <MiddlePane agent={agent} injectedFiles={injectedFiles} onRemoveFile={handleRemoveFile} />
+      {/* Middle Panel */}
+      <div className="flex-1 flex flex-col min-w-0 bg-zinc-950 shadow-2xl z-10">
+        <MiddlePane
+          agent={agent}
+          injectedFiles={injectedFiles}
+          onRemoveFile={handleRemoveFile}
+          onToggleLeft={() => setLeftOpen(!leftOpen)}
+          onToggleRight={() => setRightOpen(!rightOpen)}
+          leftOpen={leftOpen}
+          rightOpen={rightOpen}
+        />
       </div>
+
+      {/* Right toggle (when panel is collapsed) */}
+      {!rightOpen && (
+        <button
+          onClick={() => setRightOpen(true)}
+          className="self-start mt-3 mr-1 p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors shrink-0"
+          title="展开右侧面板"
+        >
+          <PanelRightOpen className="w-4 h-4" />
+        </button>
+      )}
 
       {/* Right Panel */}
       {rightOpen && (

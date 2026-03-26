@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Send, Paperclip, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2 } from 'lucide-react';
+import { Send, Paperclip, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2, PanelLeftClose, PanelRightClose } from 'lucide-react';
 import { getSessions, deleteSession, type SessionInfo } from '../../lib/api';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -117,9 +117,13 @@ interface MiddlePaneProps {
   agent: ReturnType<typeof useAgent>;
   injectedFiles: InjectedFile[];
   onRemoveFile: (path: string) => void;
+  onToggleLeft?: () => void;
+  onToggleRight?: () => void;
+  leftOpen?: boolean;
+  rightOpen?: boolean;
 }
 
-export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePaneProps) {
+export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, onToggleRight, leftOpen, rightOpen }: MiddlePaneProps) {
   const { messages, isRunning, error, send, stop } = agent;
   const [input, setInput] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -204,8 +208,13 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 relative">
       {/* Header */}
-      <div className="h-14 border-b border-zinc-800 flex items-center justify-between px-6 shrink-0 bg-zinc-900/80 backdrop-blur-sm relative">
-        <div className="flex items-center gap-3">
+      <div className="h-14 border-b border-zinc-800 flex items-center justify-between px-3 shrink-0 bg-zinc-900/80 backdrop-blur-sm relative">
+        <div className="flex items-center gap-2">
+          {onToggleLeft && leftOpen && (
+            <button onClick={onToggleLeft} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title="收起左侧面板">
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
           <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
           <span className="font-medium text-zinc-100">对话</span>
           <Badge variant="outline" className="text-zinc-400 border-zinc-700 bg-zinc-800/50">Claude Agent SDK</Badge>
@@ -256,13 +265,18 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
             )}
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {agent.usage && (
             <span className="text-xs text-zinc-500 font-mono">
               {agent.usage.inputTokens.toLocaleString()} in / {agent.usage.outputTokens.toLocaleString()} out
             </span>
           )}
           {error && <span className="text-sm text-red-400">{error}</span>}
+          {onToggleRight && rightOpen && (
+            <button onClick={onToggleRight} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title="收起右侧面板">
+              <PanelRightClose className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -325,8 +339,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
               className="w-full bg-transparent border-0 focus:ring-0 resize-none p-4 text-zinc-100 placeholder:text-zinc-400 min-h-[80px] max-h-[200px] text-sm"
               rows={2}
             />
-            <div className="flex items-center justify-between p-2 border-t border-zinc-800/50">
-              <div />
+            <div className="flex items-center justify-end p-2 border-t border-zinc-800/50">
               {isRunning ? (
                 <Button
                   size="icon"

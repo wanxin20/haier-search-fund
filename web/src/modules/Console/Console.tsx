@@ -1,7 +1,28 @@
+import { useMemo } from 'react';
 import { Terminal, Activity, Server, Shield, Cpu, HardDrive, Network, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+
+function SandboxGrid() {
+  const cells = useMemo(() =>
+    Array.from({ length: 64 }, () => {
+      const status = Math.random();
+      let color = 'bg-emerald-500/20 border-emerald-500/50';
+      if (status > 0.8) color = 'bg-amber-500/20 border-amber-500/50';
+      if (status > 0.95) color = 'bg-red-500/20 border-red-500/50 animate-pulse';
+      if (status < 0.1) color = 'bg-zinc-800 border-zinc-700';
+      return color;
+    }), []);
+
+  return (
+    <div className="grid grid-cols-8 gap-2 mb-4">
+      {cells.map((color, i) => (
+        <div key={i} className={`aspect-square rounded border ${color} transition-colors`} title={`Sandbox #${i}`} />
+      ))}
+    </div>
+  );
+}
 
 export function Console() {
   return (
@@ -64,19 +85,7 @@ export function Console() {
                 <HardDrive className="w-5 h-5 text-indigo-400" />
                 Podman 沙盒矩阵
               </h3>
-              <div className="grid grid-cols-8 gap-2 mb-4">
-                {Array.from({ length: 64 }).map((_, i) => {
-                  const status = Math.random();
-                  let color = 'bg-emerald-500/20 border-emerald-500/50';
-                  if (status > 0.8) color = 'bg-amber-500/20 border-amber-500/50';
-                  if (status > 0.95) color = 'bg-red-500/20 border-red-500/50 animate-pulse';
-                  if (status < 0.1) color = 'bg-zinc-800 border-zinc-700'; // idle
-                  
-                  return (
-                    <div key={i} className={`aspect-square rounded border ${color} transition-colors`} title={`Sandbox #${i}`}></div>
-                  );
-                })}
-              </div>
+              <SandboxGrid />
               <div className="flex items-center justify-between text-xs text-zinc-400 mt-4">
                 <div className="flex items-center gap-4">
                   <span className="flex items-center gap-1"><div className="w-2 h-2 rounded bg-emerald-500/50"></div> 健康</span>
