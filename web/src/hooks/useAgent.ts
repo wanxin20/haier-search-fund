@@ -102,6 +102,7 @@ interface AgentState {
   error: string | null;
   sessionId: string | null;
   usage: TokenUsage | null;
+  connectionStatus: 'idle' | 'connected' | 'reconnecting' | 'error';
 }
 
 type Action =
@@ -116,9 +117,14 @@ type Action =
   | { type: 'SET_SESSION'; id: string }
   | { type: 'SET_USAGE'; usage: TokenUsage }
   | { type: 'CLEAR' }
-  | { type: 'LOAD_SESSION'; sessionId: string };
+  | { type: 'LOAD_SESSION'; sessionId: string }
+  | { type: 'RECONNECTING' }
+  | { type: 'CONNECTED' };
 
 let msgIdCounter = 0;
+
+const MAX_RETRIES = 2;
+const RETRY_DELAY_MS = 1000;
 
 function ensureAssistant(msgs: ChatMessage[]): ChatMessage[] {
   const last = msgs[msgs.length - 1];
@@ -207,7 +213,7 @@ function reducer(state: AgentState, action: Action): AgentState {
       return { ...state, isRunning: false };
 
     case 'ERROR':
-      return { ...state, isRunning: false, error: action.message };
+      return { ...state, isRunning: false, error: action.message, connectionStatus: 'error' };
 
     case 'SET_SESSION':
       return { ...state, sessionId: action.id };
@@ -216,10 +222,16 @@ function reducer(state: AgentState, action: Action): AgentState {
       return { ...state, usage: action.usage };
 
     case 'CLEAR':
-      return { messages: [], isRunning: false, error: null, sessionId: null, usage: null };
+      return { messages: [], isRunning: false, error: null, sessionId: null, usage: null, connectionStatus: 'idle' };
 
     case 'LOAD_SESSION':
-      return { messages: [], isRunning: false, error: null, sessionId: action.sessionId, usage: null };
+      return { messages: [], isRunning: false, error: null, sessionId: action.sessionId, usage: null, connectionStatus: 'idle' };
+
+    case 'RECONNECTING':
+      return { ...state, connectionStatus: 'reconnecting' };
+
+    case 'CONNECTED':
+      return { ...state, connectionStatus: 'connected' };
 
     default:
       return state;
@@ -235,6 +247,7 @@ export function useAgent(projectId: string = 'default') {
     error: null,
     sessionId: null,
     usage: null,
+    connectionStatus: 'idle' as const,
   });
 
   const abortRef = useRef<AbortController>(undefined);
@@ -258,15 +271,57 @@ export function useAgent(projectId: string = 'default') {
       abortRef.current = ctrl;
 
       try {
-        const resp = await postChat(
-          input,
-          { projectId, sessionId: sessionRef.current ?? undefined, context: context ?? contextRef.current },
-          ctrl.signal,
-        );
+        let resp: Response | undefined;
+        let lastError: Error | undefined;
 
-        if (!resp.ok) {
-          throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
+        for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+          if (ctrl.signal.aborted) break;
+
+          if (attempt > 0) {
+            dispatch({ type: 'RECONNECTING' });
+            await new Promise<void>((resolve) => setTimeout(resolve, RETRY_DELAY_MS * attempt));
+            if (ctrl.signal.aborted) break;
+          }
+
+          try {
+            const r = await postChat(
+              input,
+              { projectId, sessionId: sessionRef.current ?? undefined, context: context ?? contextRef.current },
+              ctrl.signal,
+            );
+
+            if (!r.ok && r.status >= 500) {
+              // 5xx — eligible for retry
+              lastError = new Error(`HTTP ${r.status}: ${r.statusText}`);
+              continue;
+            }
+
+            if (!r.ok) {
+              // 4xx or other non-5xx — don't retry
+              throw new Error(`HTTP ${r.status}: ${r.statusText}`);
+            }
+
+            resp = r;
+            break;
+          } catch (e: unknown) {
+            if (e instanceof Error && e.name === 'AbortError') {
+              // User cancelled — propagate immediately, don't retry
+              throw e;
+            }
+            lastError = e instanceof Error ? e : new Error(String(e));
+            // Network error — eligible for retry, continue loop
+          }
         }
+
+        if (!resp) {
+          // All retries exhausted (or aborted before getting a response)
+          if (!ctrl.signal.aborted) {
+            throw lastError ?? new Error('Request failed after retries');
+          }
+          return;
+        }
+
+        dispatch({ type: 'CONNECTED' });
 
         // Clear one-shot context now that the request has been accepted
         contextRef.current = undefined;
