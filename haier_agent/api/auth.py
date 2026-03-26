@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ..server.security import verify_local_token
+from ..server.security import verify_local_token, verify_local_token_ignore_expiry, generate_local_token
 from ..sync.cloud_client import CloudClient
 from ..sync.auth import (
     store_api_token,
@@ -94,3 +94,14 @@ async def auth_status(_=Depends(verify_local_token)):
     """Check if cloud auth token exists (without validating it)."""
     token = get_api_token()
     return {"authenticated": token is not None}
+
+
+@router.post("/token/refresh")
+async def refresh_local_token(_=Depends(verify_local_token_ignore_expiry)):
+    """Rotate the local Bearer token.
+
+    Accepts the current (possibly expired) token so that long-running clients
+    can obtain a fresh token without restarting the agent process.
+    """
+    new_token = generate_local_token()
+    return {"token": new_token}
