@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import { Sidebar } from './components/Sidebar';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Workspace } from './modules/Workspace/Workspace';
 import { SkillsHub } from './modules/SkillsHub/SkillsHub';
 import { Workflow } from './modules/Workflow/Workflow';
@@ -24,13 +25,15 @@ export default function App() {
         <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
 
         {/* Main Content Area */}
-        <main className="flex-1 flex flex-col overflow-hidden relative">
-          {activeModule === 'workspace' && <Workspace />}
-          {activeModule === 'skills' && <SkillsHub />}
-          {activeModule === 'workflow' && <Workflow />}
-          {activeModule === 'data' && <DataVFS />}
-          {activeModule === 'console' && <Console />}
-        </main>
+        <ErrorBoundary>
+          <main className="flex-1 flex flex-col overflow-hidden relative">
+            {activeModule === 'workspace' && <Workspace />}
+            {activeModule === 'skills' && <SkillsHub />}
+            {activeModule === 'workflow' && <Workflow />}
+            {activeModule === 'data' && <DataVFS />}
+            {activeModule === 'console' && <Console />}
+          </main>
+        </ErrorBoundary>
       </div>
     </TooltipProvider>
   );

@@ -7,6 +7,8 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
+from . import OkResponse
+
 from ..server.security import verify_local_token
 from ..config import get_settings
 from ..memory.manager import MemoryManager
@@ -27,6 +29,7 @@ class MemoryPutRequest(BaseModel):
     category: str = "general"
 
 
+
 def create_memory_router() -> APIRouter:
     router = APIRouter()
 
@@ -37,30 +40,30 @@ def create_memory_router() -> APIRouter:
     async def list_memory(
         category: Optional[str] = Query(None),
         _=Depends(verify_local_token),
-    ):
+    ) -> list[MemoryItem]:
         mgr = _mgr()
         items = mgr.list_long_term(category=category)
         return [MemoryItem(key=k, value=v, category=c) for k, v, c in items]
 
-    @router.put("/memory")
+    @router.put("/memory", response_model=OkResponse)
     async def upsert_memory(
         body: MemoryPutRequest,
         _=Depends(verify_local_token),
-    ):
+    ) -> OkResponse:
         mgr = _mgr()
         mgr.set_long_term(body.key, body.value, body.category)
         logger.info("memory_upsert", key=body.key)
-        return {"ok": True}
+        return OkResponse(ok=True)
 
-    @router.delete("/memory")
+    @router.delete("/memory", response_model=OkResponse)
     async def delete_memory(
         key: str = Query(...),
         _=Depends(verify_local_token),
-    ):
+    ) -> OkResponse:
         mgr = _mgr()
         deleted = mgr.delete_long_term(key)
         if not deleted:
             raise HTTPException(status_code=404, detail="记忆条目不存在")
-        return {"ok": True}
+        return OkResponse(ok=True)
 
     return router

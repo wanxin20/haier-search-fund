@@ -11,6 +11,8 @@
     { "$ref": "#/$defs/ToolResultEvent" },
     { "$ref": "#/$defs/ArtifactEvent" },
     { "$ref": "#/$defs/ErrorEvent" },
+    { "$ref": "#/$defs/SessionEvent" },
+    { "$ref": "#/$defs/UsageEvent" },
     { "$ref": "#/$defs/DoneEvent" }
   ],
 
@@ -124,6 +126,38 @@
       "additionalProperties": false
     },
 
+    "SessionEvent": {
+      "type": "object",
+      "description": "SDK 分配的真实 session_id。前端收到后应替换响应头中的 correlation_id，后续请求（续聊、中断）使用此 ID",
+      "required": ["type", "session_id"],
+      "properties": {
+        "type": { "const": "session" },
+        "session_id": {
+          "type": "string",
+          "description": "SDK 分配的真实会话 ID，用于 resume 和 interrupt"
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "UsageEvent": {
+      "type": "object",
+      "description": "本次推理的 token 用量统计，紧随 session 事件发送",
+      "required": ["type", "input_tokens", "output_tokens"],
+      "properties": {
+        "type": { "const": "usage" },
+        "input_tokens": {
+          "type": "integer",
+          "description": "输入 token 数"
+        },
+        "output_tokens": {
+          "type": "integer",
+          "description": "输出 token 数"
+        }
+      },
+      "additionalProperties": false
+    },
+
     "DoneEvent": {
       "type": "object",
       "description": "推理完成信号。收到此事件后前端应结束 SSE 读取、更新 UI 状态",
@@ -153,6 +187,8 @@
       "data: {\"type\":\"tool_call\",\"call_id\":\"toolu_01A\",\"tool\":\"generate_chart\",\"input\":{\"chart_type\":\"bar\",\"title\":\"营收对比\",\"labels\":[\"2022\",\"2023\",\"2024\"],\"datasets\":[{\"name\":\"营收(亿)\",\"data\":[8,10,12]}]}}\n\n",
       "data: {\"type\":\"tool_result\",\"call_id\":\"toolu_01A\",\"tool\":\"generate_chart\",\"output\":\"{\\\"_artifact\\\":\\\"echarts\\\",\\\"option\\\":{...}}\"}\n\n",
       "data: {\"type\":\"artifact\",\"artifact_type\":\"echarts\",\"data\":{\"option\":{\"title\":{\"text\":\"营收对比\"},\"xAxis\":{\"data\":[\"2022\",\"2023\",\"2024\"]},\"yAxis\":{},\"series\":[{\"name\":\"营收(亿)\",\"type\":\"bar\",\"data\":[8,10,12]}]}}}\n\n",
+      "data: {\"type\":\"session\",\"session_id\":\"sdk-session-abc123\"}\n\n",
+      "data: {\"type\":\"usage\",\"input_tokens\":1234,\"output_tokens\":567}\n\n",
       "data: {\"type\":\"done\"}\n\n"
     ]
   },

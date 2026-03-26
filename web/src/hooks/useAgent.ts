@@ -2,7 +2,7 @@
  * useAgent — SSE streaming hook for Agent chat.
  *
  * Consumes events conforming to shared/schemas/agent_event.schema.json:
- *   thinking, text, tool_call, tool_result, artifact, error, done
+ *   thinking, text, tool_call, tool_result, artifact, error, session, usage, done
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
@@ -46,6 +46,17 @@ export interface ErrorEvent {
   code: string;
 }
 
+export interface SessionEvent {
+  type: 'session';
+  session_id: string;
+}
+
+export interface UsageEvent {
+  type: 'usage';
+  input_tokens: number;
+  output_tokens: number;
+}
+
 export interface DoneEvent {
   type: 'done';
 }
@@ -57,6 +68,8 @@ export type AgentEvent =
   | ToolResultEvent
   | ArtifactEvent
   | ErrorEvent
+  | SessionEvent
+  | UsageEvent
   | DoneEvent;
 
 // ── Chat message model ──
@@ -77,11 +90,17 @@ export interface ChatMessage {
 
 // ── State ──
 
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
 interface AgentState {
   messages: ChatMessage[];
   isRunning: boolean;
   error: string | null;
   sessionId: string | null;
+  usage: TokenUsage | null;
 }
 
 type Action =
@@ -94,6 +113,7 @@ type Action =
   | { type: 'DONE' }
   | { type: 'ERROR'; message: string }
   | { type: 'SET_SESSION'; id: string }
+  | { type: 'SET_USAGE'; usage: TokenUsage }
   | { type: 'CLEAR' };
 
 function ensureAssistant(msgs: ChatMessage[]): ChatMessage[] {
@@ -188,8 +208,11 @@ function reducer(state: AgentState, action: Action): AgentState {
     case 'SET_SESSION':
       return { ...state, sessionId: action.id };
 
+    case 'SET_USAGE':
+      return { ...state, usage: action.usage };
+
     case 'CLEAR':
-      return { messages: [], isRunning: false, error: null, sessionId: null };
+      return { messages: [], isRunning: false, error: null, sessionId: null, usage: null };
 
     default:
       return state;
@@ -204,6 +227,7 @@ export function useAgent(projectId: string = 'default') {
     isRunning: false,
     error: null,
     sessionId: null,
+    usage: null,
   });
 
   const abortRef = useRef<AbortController>();
@@ -211,6 +235,7 @@ export function useAgent(projectId: string = 'default') {
   // without needing it in useCallback deps (avoids stale closure + re-creation).
   const sessionRef = useRef<string | null>(state.sessionId);
   sessionRef.current = state.sessionId;
+  const contextRef = useRef<Record<string, unknown> | undefined>();
 
   // Abort in-flight request on unmount
   useEffect(() => {
@@ -220,7 +245,7 @@ export function useAgent(projectId: string = 'default') {
   }, []);
 
   const send = useCallback(
-    async (input: string) => {
+    async (input: string, context?: Record<string, unknown>) => {
       dispatch({ type: 'SEND', text: input });
       const ctrl = new AbortController();
       abortRef.current = ctrl;
@@ -228,7 +253,7 @@ export function useAgent(projectId: string = 'default') {
       try {
         const resp = await postChat(
           input,
-          { projectId, sessionId: sessionRef.current ?? undefined },
+          { projectId, sessionId: sessionRef.current ?? undefined, context: context ?? contextRef.current },
           ctrl.signal,
         );
 
@@ -236,9 +261,12 @@ export function useAgent(projectId: string = 'default') {
           throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
         }
 
-        // Capture session ID from response header
-        const sid = resp.headers.get('X-Session-Id');
-        if (sid) dispatch({ type: 'SET_SESSION', id: sid });
+        // Read correlation_id from header immediately so stop() can interrupt
+        // the server-side SDK process during streaming (before session event arrives).
+        // The SSE 'session' event later overwrites this with the real SDK session_id
+        // for subsequent resume requests.
+        const correlationId = resp.headers.get('X-Session-Id');
+        if (correlationId) dispatch({ type: 'SET_SESSION', id: correlationId });
 
         const reader = resp.body!.getReader();
         const decoder = new TextDecoder();
@@ -277,11 +305,24 @@ export function useAgent(projectId: string = 'default') {
               case 'artifact':
                 dispatch({ type: 'ARTIFACT', event });
                 break;
+              case 'session':
+                dispatch({ type: 'SET_SESSION', id: event.session_id });
+                break;
+              case 'usage':
+                dispatch({
+                  type: 'SET_USAGE',
+                  usage: { inputTokens: event.input_tokens, outputTokens: event.output_tokens },
+                });
+                break;
               case 'done':
                 dispatch({ type: 'DONE' });
                 break;
               case 'error':
-                dispatch({ type: 'ERROR', message: event.message });
+                if (event.code === 'INTERRUPTED') {
+                  dispatch({ type: 'DONE' });
+                } else {
+                  dispatch({ type: 'ERROR', message: event.message });
+                }
                 break;
             }
           }
