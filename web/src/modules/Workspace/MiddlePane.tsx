@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { useAgent, type ChatMessage, type ToolCallEvent, type ToolResultEvent } from '../../hooks/useAgent';
 import { ArtifactRenderer } from '../../components/artifact/ArtifactRenderer';
+import { useClickOutside } from '../../hooks/useClickOutside';
 
 // ── Sub-components (pure presentation, unchanged UI) ──
 
@@ -124,6 +125,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const [showSessions, setShowSessions] = useState(false);
+  const sessionsDropdownRef = useClickOutside<HTMLDivElement>(() => setShowSessions(false), showSessions);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
 
@@ -207,7 +209,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile }: MiddlePanePro
           <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
           <span className="font-medium text-zinc-100">对话</span>
           <Badge variant="outline" className="text-zinc-400 border-zinc-700 bg-zinc-800/50">Claude Agent SDK</Badge>
-          <div className="relative">
+          <div className="relative" ref={sessionsDropdownRef}>
             <Button
               variant="ghost"
               size="icon"
