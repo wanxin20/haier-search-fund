@@ -10,7 +10,7 @@ from apps.server.schemas.role import MyPermissionsResponse
 router = APIRouter(prefix="/api/roles", tags=["roles"])
 
 
-@router.get("/")
+@router.get("")
 async def list_roles(_user: User = Depends(get_current_user)) -> dict[str, list[str]]:
     """Return all roles and their permissions."""
     return {

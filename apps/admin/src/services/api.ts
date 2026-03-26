@@ -8,6 +8,7 @@ const api = axios.create({
 // 请求拦截：自动附加 JWT
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("access_token");
+  console.log("token", token);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -43,7 +44,7 @@ api.interceptors.response.use(
       }
     }
     return Promise.reject(error);
-  }
+  },
 );
 
 export default api;

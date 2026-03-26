@@ -34,7 +34,7 @@ def _to_project_response(p: Project) -> ProjectResponse:
     )
 
 
-@router.get("/")
+@router.get("")
 async def list_projects(
     workspace_id: UUID | None = Query(None),
     offset: int = Query(0, ge=0),
@@ -51,7 +51,7 @@ async def list_projects(
     )
 
 
-@router.post("/")
+@router.post("")
 async def create_project(
     body: ProjectCreate,
     current_user: User = Depends(get_current_user),

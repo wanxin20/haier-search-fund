@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.models.user import User
-from apps.server.models.workspace import Workspace
+from apps.server.models.project import Workspace
 from apps.server.services.project_service import WorkspaceService
 from apps.server.schemas.workspace import (
     WorkspaceCreate, WorkspaceUpdate, WorkspaceResponse, WorkspaceListResponse,
@@ -29,7 +29,7 @@ def _to_workspace_response(ws: Workspace) -> WorkspaceResponse:
     )
 
 
-@router.get("/")
+@router.get("")
 async def list_workspaces(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
@@ -43,7 +43,7 @@ async def list_workspaces(
     )
 
 
-@router.post("/")
+@router.post("")
 async def create_workspace(
     body: WorkspaceCreate,
     current_user: User = Depends(get_current_user),

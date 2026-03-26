@@ -66,7 +66,7 @@ async def my_skills(
 
 # ── 标准 CRUD ────────────────────────────────────────────────
 
-@router.get("/")
+@router.get("")
 async def list_skills(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
@@ -78,7 +78,7 @@ async def list_skills(
     return SkillListResponse(items=[_to_skill_response(s) for s in items], total=total)
 
 
-@router.post("/")
+@router.post("")
 async def create_skill(
     body: SkillCreate,
     current_user: User = Depends(require_role(UserRole.DEVELOPER, UserRole.ADMIN, UserRole.SUPER_ADMIN)),

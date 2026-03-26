@@ -53,6 +53,7 @@ app = FastAPI(
     title="Haier Search Fund API",
     version="0.1.0",
     lifespan=lifespan,
+    redirect_slashes=False,
 )
 
 # ── Middleware (order matters: outermost first) ───────────────

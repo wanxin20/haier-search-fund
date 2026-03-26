@@ -13,7 +13,7 @@ from apps.server.schemas.config_api import ConfigKeyValue
 router = APIRouter(prefix="/api/config", tags=["config"])
 
 
-@router.get("/")
+@router.get("")
 async def get_client_config(db: AsyncSession = Depends(get_db)) -> dict[str, object]:
     """Return all system config entries tagged as client-facing.
 

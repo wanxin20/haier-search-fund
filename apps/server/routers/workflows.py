@@ -30,7 +30,7 @@ def _to_workflow_response(wf: Workflow) -> WorkflowResponse:
     )
 
 
-@router.get("/")
+@router.get("")
 async def list_workflows(
     project_id: UUID | None = Query(None),
     offset: int = Query(0, ge=0),
@@ -42,7 +42,7 @@ async def list_workflows(
     return WorkflowListResponse(items=[_to_workflow_response(w) for w in items], total=total)
 
 
-@router.post("/")
+@router.post("")
 async def create_workflow(
     body: WorkflowCreate,
     _user: User = Depends(get_current_user),

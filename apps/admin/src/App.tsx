@@ -46,28 +46,32 @@ function AdminLayout() {
   return (
     <Layout style={{ minHeight: "100vh" }}>
       <Sider width={220} theme="dark">
-        <div style={{ padding: "16px 24px", color: "#fff", fontSize: 16, fontWeight: 600 }}>
-          管理后台
-        </div>
-        <Menu
-          theme="dark"
-          mode="inline"
-          selectedKeys={[location.pathname]}
-          items={menuItems}
-        />
+        <div style={{ padding: "16px 24px", color: "#fff", fontSize: 16, fontWeight: 600 }}>管理后台</div>
+        <Menu theme="dark" mode="inline" selectedKeys={[location.pathname]} items={menuItems} />
       </Sider>
       <Layout>
-        <Header style={{ background: "#fff", padding: "0 24px", borderBottom: "1px solid #f0f0f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <Header
+          style={{
+            background: "#fff",
+            padding: "0 24px",
+            borderBottom: "1px solid #f0f0f0",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
           <span style={{ fontSize: 16, fontWeight: 500 }}>海尔搜索基金</span>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <span>{user?.display_name || user?.username}</span>
-            <Button type="text" icon={<LogoutOutlined />} onClick={logout}>退出</Button>
+            <Button type="text" icon={<LogoutOutlined />} onClick={logout}>
+              退出
+            </Button>
           </div>
         </Header>
         <Content style={{ margin: 24 }}>
           <Routes>
             <Route element={<AuthGuard />}>
-              <Route path="/" element={<Dashboard />} />
+              <Route path="" element={<Dashboard />} />
               <Route path="/users" element={<Users />} />
               <Route path="/projects" element={<Projects />} />
               <Route path="/skills" element={<Skills />} />

@@ -22,7 +22,7 @@ from apps.server.schemas.auth import UserResponse
 router = APIRouter(prefix="/api/users", tags=["users"])
 
 
-@router.get("/")
+@router.get("")
 async def list_users(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
