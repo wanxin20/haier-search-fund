@@ -44,11 +44,6 @@ class FileIndexResponse(BaseModel):
     chunks: int
 
 
-
-
-_safe_resolve = safe_resolve  # backward-compat alias used in this module
-
-
 def create_files_router() -> APIRouter:
     router = APIRouter()
 
@@ -62,7 +57,7 @@ def create_files_router() -> APIRouter:
     ):
         base = _data_dir()
         try:
-            target = _safe_resolve(base, path) if path else base
+            target = safe_resolve(base, path) if path else base
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         if not target.is_dir():
@@ -87,7 +82,7 @@ def create_files_router() -> APIRouter:
         _=Depends(verify_local_token),
     ):
         try:
-            target = _safe_resolve(_data_dir(), path)
+            target = safe_resolve(_data_dir(), path)
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         if not target.is_file():
@@ -116,7 +111,7 @@ def create_files_router() -> APIRouter:
             )
         base = _data_dir()
         try:
-            dest_dir = _safe_resolve(base, dest) if dest else base / "uploads"
+            dest_dir = safe_resolve(base, dest) if dest else base / "uploads"
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         dest_dir.mkdir(parents=True, exist_ok=True)
@@ -140,7 +135,7 @@ def create_files_router() -> APIRouter:
         """Index a file into the RAG knowledge base (ChromaDB)."""
         base = _data_dir()
         try:
-            target = _safe_resolve(base, path)
+            target = safe_resolve(base, path)
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         if not target.is_file():
@@ -160,7 +155,7 @@ def create_files_router() -> APIRouter:
         _=Depends(verify_local_token),
     ):
         try:
-            target = _safe_resolve(_data_dir(), path)
+            target = safe_resolve(_data_dir(), path)
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         if not target.exists():

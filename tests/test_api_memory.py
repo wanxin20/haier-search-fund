@@ -1,18 +1,7 @@
 """Tests for /agent/memory API endpoints."""
 
 import pytest
-from unittest.mock import patch
 from httpx import AsyncClient, ASGITransport
-
-from haier_agent.server.app import create_app
-
-
-@pytest.fixture
-def app_with_settings(mock_settings):
-    """Create app with mocked settings pointing to tmp directories."""
-    with patch("haier_agent.api.memory.get_settings", return_value=mock_settings):
-        with patch("haier_agent.server.security.get_settings", return_value=mock_settings):
-            yield create_app()
 
 
 @pytest.mark.asyncio

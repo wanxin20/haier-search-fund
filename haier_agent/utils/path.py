@@ -15,8 +15,8 @@ def safe_resolve(base: Path, rel: str) -> Path:
     Raises PathTraversalError if the resolved path escapes the base directory.
     Callers are responsible for converting this to an appropriate HTTP response.
     """
-    base_resolved = str(base.resolve())
+    base_resolved = base.resolve()
     resolved = (base / rel).resolve()
-    if not str(resolved).startswith(base_resolved):
+    if not resolved.is_relative_to(base_resolved):
         raise PathTraversalError("路径越界")
     return resolved

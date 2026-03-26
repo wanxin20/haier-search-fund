@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
-from . import OkResponse
+from . import OkResponse, error_response
 from ..server.security import verify_local_token
 from ..config import get_settings
 from ..engine.session import SessionMapper
@@ -45,15 +45,15 @@ def create_sessions_router() -> APIRouter:
             for r in rows
         ]
 
-    @router.delete("/sessions", response_model=OkResponse)
+    @router.delete("/sessions")
     async def delete_session(
         session_id: str = Query(...),
         _=Depends(verify_local_token),
-    ) -> OkResponse:
+    ):
         mapper = _mapper()
         deleted = mapper.delete(session_id)
         if not deleted:
-            raise HTTPException(status_code=404, detail="会话不存在")
+            return error_response(404, "RESOURCE_NOT_FOUND", "会话不存在")
         logger.info("session_deleted", session_id=session_id)
         return OkResponse(ok=True)
 
