@@ -5,6 +5,12 @@ export interface UserInfo {
   display_name: string | null;
   role: string;
   status?: string;
+  permissions: string[];
+}
+
+export interface MyPermissionsResponse {
+  role: string;
+  permissions: string[];
 }
 
 export interface LoginRequest {
