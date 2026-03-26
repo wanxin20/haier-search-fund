@@ -1,11 +1,12 @@
-"""Authentication routes: login, register, refresh, logout, me, change-password."""
+"""Authentication routes: login, register (admin only), refresh, logout, me, change-password."""
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
+from apps.server.middleware.rbac import require_role
 from apps.server.models.user import User
 from apps.server.models.enums import UserRole, UserStatus
 from apps.server.services.auth_service import AuthService
@@ -23,6 +24,7 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     display_name: str | None = None
+    role: UserRole = UserRole.USER
 
 
 class RefreshRequest(BaseModel):
@@ -32,18 +34,6 @@ class RefreshRequest(BaseModel):
 class ChangePasswordRequest(BaseModel):
     old_password: str
     new_password: str
-
-
-class UserResponse(BaseModel):
-    id: str
-    username: str
-    email: str
-    display_name: str | None
-    role: UserRole
-    status: UserStatus
-
-    class Config:
-        from_attributes = True
 
 
 def _user_response(user: User) -> dict:
@@ -63,9 +53,14 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/register")
-async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+async def register(
+    body: RegisterRequest,
+    _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """创建用户（仅管理员可操作）"""
     user = await AuthService.register(
-        db, body.username, body.email, body.password, body.display_name
+        db, body.username, body.email, body.password, body.display_name, body.role
     )
     return _user_response(user)
 
@@ -86,11 +81,13 @@ async def me(current_user: User = Depends(get_current_user)):
     return _user_response(current_user)
 
 
-@router.post("/change-password")
+@router.put("/password")
 async def change_password(
     body: ChangePasswordRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await AuthService.change_password(db, current_user, body.old_password, body.new_password)
+    await AuthService.change_password(
+        db, current_user, body.old_password, body.new_password
+    )
     return {"detail": "Password changed"}

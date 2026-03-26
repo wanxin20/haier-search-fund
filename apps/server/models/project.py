@@ -37,7 +37,8 @@ class Project(UUIDMixin, TimestampMixin, Base):
     owner_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    stage: Mapped[str] = mapped_column(String(32), nullable=False, default=ProjectStage.DRAFT)
+    stage: Mapped[str] = mapped_column(String(32), nullable=False, default=ProjectStage.RESEARCH)
+    priority: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")
     settings: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
     workspace = relationship("Workspace", back_populates="projects")
@@ -52,6 +53,11 @@ class Conversation(UUIDMixin, TimestampMixin, Base):
         UUID(as_uuid=True),
         ForeignKey("projects.id", ondelete="CASCADE"),
         nullable=False,
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
     )
     title: Mapped[str | None] = mapped_column(String(256), nullable=True)
     messages: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

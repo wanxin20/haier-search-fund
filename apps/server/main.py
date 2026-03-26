@@ -18,6 +18,7 @@ from apps.server.routers import (
     auth,
     config_api,
     files,
+    knowledge,
     memory,
     projects,
     roles,
@@ -79,6 +80,7 @@ app.include_router(projects.router)
 app.include_router(files.router)
 app.include_router(skills.router)
 app.include_router(memory.router)
+app.include_router(knowledge.router)
 app.include_router(workflows.router)
 app.include_router(sync.router)
 app.include_router(admin.router)

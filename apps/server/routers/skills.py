@@ -57,6 +57,41 @@ def _skill_dict(s) -> dict:
     }
 
 
+# ── 列表类接口（放在参数化路由之前，避免路由冲突） ──────────
+
+@router.get("/categories")
+async def skill_categories(
+    _user: User = Depends(get_current_user),
+):
+    """技能分类列表（暂为硬编码，后续可改为数据库驱动）"""
+    return {
+        "categories": [
+            {"code": "analysis", "label": "数据分析"},
+            {"code": "research", "label": "行业研究"},
+            {"code": "document", "label": "文档处理"},
+            {"code": "visualization", "label": "可视化"},
+            {"code": "workflow", "label": "工作流"},
+            {"code": "other", "label": "其他"},
+        ]
+    }
+
+
+@router.get("/my")
+async def my_skills(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=200),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """当前用户创建的技能列表"""
+    items, total = await SkillService.list_skills(
+        db, offset=offset, limit=limit, author_id=current_user.id
+    )
+    return {"items": [_skill_dict(s) for s in items], "total": total}
+
+
+# ── 标准 CRUD ────────────────────────────────────────────────
+
 @router.get("/")
 async def list_skills(
     offset: int = Query(0, ge=0),
@@ -72,7 +107,7 @@ async def list_skills(
 @router.post("/")
 async def create_skill(
     body: SkillCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(UserRole.DEVELOPER, UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     s = await SkillService.create_skill(
@@ -98,12 +133,16 @@ async def get_skill(
 async def update_skill(
     skill_id: UUID,
     body: SkillUpdate,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    s = await SkillService.update_skill(db, skill_id, **body.model_dump(exclude_none=True))
+    s = await SkillService.update_skill(
+        db, skill_id, current_user, **body.model_dump(exclude_none=True)
+    )
     return _skill_dict(s)
 
+
+# ── 生命周期操作 ──────────────────────────────────────────────
 
 @router.post("/{skill_id}/submit")
 async def submit_skill(
@@ -119,7 +158,7 @@ async def submit_skill(
 async def review_skill(
     skill_id: UUID,
     body: ReviewRequest,
-    reviewer: User = Depends(require_role(UserRole.ADMIN, UserRole.REVIEWER)),
+    reviewer: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     review = await SkillService.review_skill(
@@ -128,10 +167,21 @@ async def review_skill(
     return {"review_id": str(review.id), "status": review.status}
 
 
+@router.post("/{skill_id}/publish")
+async def publish_skill(
+    skill_id: UUID,
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    """发布/重新上架技能"""
+    s = await SkillService.publish_skill(db, skill_id)
+    return _skill_dict(s)
+
+
 @router.post("/{skill_id}/archive")
 async def archive_skill(
     skill_id: UUID,
-    _user: User = Depends(require_role(UserRole.ADMIN)),
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ):
     s = await SkillService.archive_skill(db, skill_id)

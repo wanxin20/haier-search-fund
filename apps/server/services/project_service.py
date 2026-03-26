@@ -5,9 +5,21 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.server.middleware.errors import AppError, NotFoundError
+from apps.server.middleware.errors import AppError, NotFoundError, ForbiddenError, BusinessError
 from apps.server.models.project import Conversation, Project, Workspace
-from apps.server.models.enums import ProjectStage
+from apps.server.models.user import User
+from apps.server.models.enums import ProjectStage, UserRole
+
+
+# 合法的阶段转换路径（与 project_stages.json x-allowed-transitions 一致）
+ALLOWED_TRANSITIONS: dict[str, list[str]] = {
+    ProjectStage.RESEARCH: [ProjectStage.SCREENING],
+    ProjectStage.SCREENING: [ProjectStage.DUE_DILIGENCE, ProjectStage.RESEARCH],
+    ProjectStage.DUE_DILIGENCE: [ProjectStage.INVESTMENT_REVIEW, ProjectStage.SCREENING],
+    ProjectStage.INVESTMENT_REVIEW: [ProjectStage.SIGNING, ProjectStage.DUE_DILIGENCE],
+    ProjectStage.SIGNING: [ProjectStage.POST_INVESTMENT, ProjectStage.INVESTMENT_REVIEW],
+    ProjectStage.POST_INVESTMENT: [],  # 终态
+}
 
 
 # ── Workspaces ────────────────────────────────────────────────
@@ -15,10 +27,15 @@ from apps.server.models.enums import ProjectStage
 class WorkspaceService:
     @staticmethod
     async def list_workspaces(
-        db: AsyncSession, owner_id: UUID, offset: int = 0, limit: int = 50
+        db: AsyncSession, current_user: User, offset: int = 0, limit: int = 50
     ) -> tuple[list[Workspace], int]:
-        q = select(Workspace).where(Workspace.owner_id == owner_id)
-        count_q = select(func.count()).select_from(Workspace).where(Workspace.owner_id == owner_id)
+        # admin/super_admin 可查看全部
+        if current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            q = select(Workspace)
+            count_q = select(func.count()).select_from(Workspace)
+        else:
+            q = select(Workspace).where(Workspace.owner_id == current_user.id)
+            count_q = select(func.count()).select_from(Workspace).where(Workspace.owner_id == current_user.id)
         total = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(q.offset(offset).limit(limit).order_by(Workspace.created_at.desc()))
         return list(result.scalars().all()), total
@@ -37,12 +54,16 @@ class WorkspaceService:
         result = await db.execute(select(Workspace).where(Workspace.id == workspace_id))
         ws = result.scalar_one_or_none()
         if not ws:
-            raise NotFoundError("Workspace not found")
+            raise NotFoundError("工作空间不存在")
         return ws
 
     @staticmethod
-    async def update_workspace(db: AsyncSession, workspace_id: UUID, **kwargs) -> Workspace:
+    async def update_workspace(
+        db: AsyncSession, workspace_id: UUID, current_user: User, **kwargs
+    ) -> Workspace:
         ws = await WorkspaceService.get_workspace(db, workspace_id)
+        if ws.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
         for k, v in kwargs.items():
             if v is not None and hasattr(ws, k):
                 setattr(ws, k, v)
@@ -50,27 +71,35 @@ class WorkspaceService:
         return ws
 
     @staticmethod
-    async def delete_workspace(db: AsyncSession, workspace_id: UUID) -> None:
+    async def delete_workspace(
+        db: AsyncSession, workspace_id: UUID, current_user: User
+    ) -> None:
         ws = await WorkspaceService.get_workspace(db, workspace_id)
+        if ws.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
         await db.delete(ws)
         await db.flush()
 
 
 # ── Projects ──────────────────────────────────────────────────
 
-VALID_STAGES = set(ProjectStage)
-
-
 class ProjectService:
     @staticmethod
     async def list_projects(
         db: AsyncSession,
-        workspace_id: UUID,
+        workspace_id: UUID | None = None,
         offset: int = 0,
         limit: int = 50,
+        current_user: User | None = None,
     ) -> tuple[list[Project], int]:
-        q = select(Project).where(Project.workspace_id == workspace_id)
-        count_q = select(func.count()).select_from(Project).where(Project.workspace_id == workspace_id)
+        q = select(Project)
+        count_q = select(func.count()).select_from(Project)
+        if workspace_id:
+            q = q.where(Project.workspace_id == workspace_id)
+            count_q = count_q.where(Project.workspace_id == workspace_id)
+        elif current_user and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            q = q.where(Project.owner_id == current_user.id)
+            count_q = count_q.where(Project.owner_id == current_user.id)
         total = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(q.offset(offset).limit(limit).order_by(Project.created_at.desc()))
         return list(result.scalars().all()), total
@@ -98,14 +127,18 @@ class ProjectService:
         result = await db.execute(select(Project).where(Project.id == project_id))
         project = result.scalar_one_or_none()
         if not project:
-            raise NotFoundError("Project not found")
+            raise NotFoundError("项目不存在")
         return project
 
     @staticmethod
-    async def update_project(db: AsyncSession, project_id: UUID, **kwargs) -> Project:
+    async def update_project(
+        db: AsyncSession, project_id: UUID, current_user: User, **kwargs
+    ) -> Project:
         project = await ProjectService.get_project(db, project_id)
-        if "stage" in kwargs and kwargs["stage"] not in VALID_STAGES:
-            raise AppError(status_code=400, detail=f"Invalid stage. Valid: {VALID_STAGES}")
+        if project.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
+        # 不允许通过通用 update 修改 stage，需走专用 change_stage 接口
+        kwargs.pop("stage", None)
         for k, v in kwargs.items():
             if v is not None and hasattr(project, k):
                 setattr(project, k, v)
@@ -113,8 +146,32 @@ class ProjectService:
         return project
 
     @staticmethod
-    async def delete_project(db: AsyncSession, project_id: UUID) -> None:
+    async def change_stage(
+        db: AsyncSession, project_id: UUID, new_stage: str, current_user: User
+    ) -> Project:
         project = await ProjectService.get_project(db, project_id)
+        if project.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
+
+        current = project.stage
+        allowed = ALLOWED_TRANSITIONS.get(current, [])
+        if new_stage not in allowed:
+            raise BusinessError(
+                code="INVALID_STAGE_TRANSITION",
+                message=f"不允许从「{current}」变更到「{new_stage}」",
+                detail={"current": current, "target": new_stage, "allowed": allowed},
+            )
+        project.stage = new_stage
+        await db.flush()
+        return project
+
+    @staticmethod
+    async def delete_project(
+        db: AsyncSession, project_id: UUID, current_user: User
+    ) -> None:
+        project = await ProjectService.get_project(db, project_id)
+        if project.owner_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
         await db.delete(project)
         await db.flush()
 

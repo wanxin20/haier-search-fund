@@ -1,5 +1,9 @@
-"""File management routes: upload, download, tree, mkdir, delete."""
+"""File management routes: upload, download, tree, directory, delete.
 
+路径风格与 03-服务端接口与数据库.md 保持一致。
+"""
+
+import os
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -10,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.config import settings
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
+from apps.server.middleware.errors import AppError
 from apps.server.models.user import User
 from apps.server.services.file_service import FileService
 from apps.server.storage.local import LocalFileStorage
@@ -20,19 +25,27 @@ router = APIRouter(prefix="/api/files", tags=["files"])
 _storage = LocalFileStorage(settings.file_storage_path)
 _file_service = FileService(_storage)
 
+# 文件上传白名单（与 conventions.json x-file-type-whitelist 一致）
+ALLOWED_EXTENSIONS = {
+    ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt",
+    ".txt", ".csv", ".md",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp",
+}
 
-class MkdirRequest(BaseModel):
+
+class DirectoryCreate(BaseModel):
     project_id: UUID
     name: str
     parent_id: UUID | None = None
 
 
-@router.post("/mkdir")
-async def mkdir(
-    body: MkdirRequest,
+@router.post("/directory")
+async def create_directory(
+    body: DirectoryCreate,
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """创建文件夹"""
     d = await _file_service.mkdir(db, body.project_id, body.name, body.parent_id)
     return {"id": str(d.id), "name": d.name, "path": d.path}
 
@@ -45,8 +58,25 @@ async def upload(
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """文件上传（分块）"""
+    filename = file.filename or "untitled"
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise AppError(
+            code="INVALID_FILE_TYPE",
+            message=f"不支持的文件类型: {ext}",
+            status_code=400,
+            detail={"allowed": sorted(ALLOWED_EXTENSIONS)},
+        )
+    if file.size and file.size > settings.max_upload_size_mb * 1024 * 1024:
+        raise AppError(
+            code="FILE_TOO_LARGE",
+            message=f"文件过大，最大 {settings.max_upload_size_mb}MB",
+            status_code=400,
+        )
+
     f = await _file_service.upload(
-        db, project_id, directory_id, file.filename or "untitled", file.file, file.content_type
+        db, project_id, directory_id, filename, file.file, file.content_type
     )
     return {
         "id": str(f.id),
@@ -57,12 +87,13 @@ async def upload(
     }
 
 
-@router.get("/download/{file_id}")
+@router.get("/{file_id}/download")
 async def download(
     file_id: UUID,
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """文件下载"""
     file_record, content = await _file_service.download(db, file_id)
     return Response(
         content=content,
@@ -71,12 +102,13 @@ async def download(
     )
 
 
-@router.get("/tree")
+@router.get("/tree/{project_id}")
 async def tree(
-    project_id: UUID = Query(...),
+    project_id: UUID,
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """目录树"""
     return await _file_service.get_tree(db, project_id)
 
 
@@ -86,5 +118,6 @@ async def delete_file(
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """删除文件"""
     await _file_service.delete_file(db, file_id)
     return {"detail": "Deleted"}

@@ -1,4 +1,8 @@
-"""Global exception handlers for the FastAPI application."""
+"""Global exception handlers for the FastAPI application.
+
+错误响应格式与 shared/schemas/error_codes.json 保持一致：
+{"code": "ERROR_CODE", "message": "人类可读消息", "detail": {...}}
+"""
 
 import logging
 
@@ -10,21 +14,51 @@ logger = logging.getLogger(__name__)
 
 
 class AppError(Exception):
-    """Application-level error with HTTP status."""
+    """Application-level error with structured response."""
 
-    def __init__(self, status_code: int = 400, detail: str = "Bad request"):
+    def __init__(
+        self,
+        code: str = "BAD_REQUEST",
+        message: str = "Bad request",
+        status_code: int = 400,
+        detail: dict | None = None,
+    ):
+        self.code = code
+        self.message = message
         self.status_code = status_code
         self.detail = detail
+        super().__init__(message)
 
 
 class NotFoundError(AppError):
-    def __init__(self, detail: str = "Resource not found"):
-        super().__init__(status_code=404, detail=detail)
+    def __init__(self, message: str = "资源不存在", detail: dict | None = None):
+        super().__init__(
+            code="RESOURCE_NOT_FOUND", message=message, status_code=404, detail=detail
+        )
 
 
 class ForbiddenError(AppError):
-    def __init__(self, detail: str = "Forbidden"):
-        super().__init__(status_code=403, detail=detail)
+    def __init__(self, code: str = "PERMISSION_DENIED", message: str = "没有操作权限", detail: dict | None = None):
+        super().__init__(code=code, message=message, status_code=403, detail=detail)
+
+
+class ConflictError(AppError):
+    def __init__(self, message: str = "资源冲突", detail: dict | None = None):
+        super().__init__(
+            code="RESOURCE_CONFLICT", message=message, status_code=409, detail=detail
+        )
+
+
+class BusinessError(AppError):
+    def __init__(self, code: str = "BUSINESS_RULE_VIOLATION", message: str = "业务规则校验失败", detail: dict | None = None):
+        super().__init__(code=code, message=message, status_code=422, detail=detail)
+
+
+def _error_body(code: str, message: str, detail: dict | None = None) -> dict:
+    body: dict = {"code": code, "message": message}
+    if detail is not None:
+        body["detail"] = detail
+    return body
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -34,14 +68,14 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
-            content={"detail": exc.detail},
+            content=_error_body(exc.code, exc.message, exc.detail),
         )
 
     @app.exception_handler(NoResultFound)
     async def not_found_handler(_request: Request, _exc: NoResultFound) -> JSONResponse:
         return JSONResponse(
             status_code=status.HTTP_404_NOT_FOUND,
-            content={"detail": "Resource not found"},
+            content=_error_body("RESOURCE_NOT_FOUND", "资源不存在"),
         )
 
     @app.exception_handler(IntegrityError)
@@ -49,7 +83,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.warning("Integrity error: %s", exc)
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
-            content={"detail": "Duplicate or constraint violation"},
+            content=_error_body("DUPLICATE_ENTRY", "数据重复"),
         )
 
     @app.exception_handler(Exception)
@@ -57,5 +91,5 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.exception("Unhandled exception")
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"detail": "Internal server error"},
+            content=_error_body("INTERNAL_ERROR", "服务端内部错误"),
         )

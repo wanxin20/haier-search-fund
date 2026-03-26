@@ -10,11 +10,11 @@ from enum import StrEnum
 # ── 用户相关 ──────────────────────────────────────────────────
 
 class UserRole(StrEnum):
-    """用户角色，权限从高到低：admin > reviewer > user > viewer"""
-    ADMIN = "admin"         # 超级管理员，拥有所有权限
-    REVIEWER = "reviewer"   # 审核员，可审核技能等内容
-    USER = "user"           # 普通用户，可读写自己的资源
-    VIEWER = "viewer"       # 只读用户，仅查看权限
+    """用户角色，权限从高到低：super_admin > admin > developer > user（与 conventions.json 一致）"""
+    SUPER_ADMIN = "super_admin"  # 系统最高权限，可管理全局配置
+    ADMIN = "admin"              # 管理员，用户管理、技能审核、系统监控
+    DEVELOPER = "developer"      # 开发者，可上传和管理技能
+    USER = "user"                # 普通用户，使用 Agent、管理项目和文件
 
 
 class UserStatus(StrEnum):
@@ -26,12 +26,13 @@ class UserStatus(StrEnum):
 # ── 项目相关 ──────────────────────────────────────────────────
 
 class ProjectStage(StrEnum):
-    """项目阶段，表示项目生命周期"""
-    DRAFT = "draft"         # 草稿，初始状态
-    ACTIVE = "active"       # 进行中
-    REVIEW = "review"       # 审核中
-    COMPLETED = "completed" # 已完成
-    ARCHIVED = "archived"   # 已归档
+    """搜索基金项目生命周期阶段（与 project_stages.json 一致）"""
+    RESEARCH = "research"                    # 立项调研
+    SCREENING = "screening"                  # 初筛通过
+    DUE_DILIGENCE = "due_diligence"          # 深度尽调
+    INVESTMENT_REVIEW = "investment_review"   # 投决会审
+    SIGNING = "signing"                      # 签约交割
+    POST_INVESTMENT = "post_investment"       # 投后管理
 
 
 # ── 技能商店相关 ──────────────────────────────────────────────

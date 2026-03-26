@@ -30,6 +30,12 @@ class AnalyticsService:
         )
         skills_by_status = {row[0]: row[1] for row in skill_status_rows.all()}
 
+        # Projects by stage
+        stage_rows = await db.execute(
+            select(Project.stage, func.count()).group_by(Project.stage)
+        )
+        projects_by_stage = {row[0]: row[1] for row in stage_rows.all()}
+
         # Recent audit entries
         recent_audits = await db.execute(
             select(AuditLog).order_by(AuditLog.created_at.desc()).limit(20)
@@ -39,6 +45,7 @@ class AnalyticsService:
             "users": users,
             "workspaces": workspaces,
             "projects": projects,
+            "projects_by_stage": projects_by_stage,
             "files": files,
             "skills": skills,
             "skills_by_status": skills_by_status,
@@ -58,11 +65,22 @@ class AnalyticsService:
 
     @staticmethod
     async def audit_logs(
-        db: AsyncSession, offset: int = 0, limit: int = 50
+        db: AsyncSession,
+        offset: int = 0,
+        limit: int = 50,
+        action: str | None = None,
+        resource_type: str | None = None,
     ) -> tuple[list[AuditLog], int]:
+        q = select(AuditLog)
         count_q = select(func.count()).select_from(AuditLog)
+        if action:
+            q = q.where(AuditLog.action == action)
+            count_q = count_q.where(AuditLog.action == action)
+        if resource_type:
+            q = q.where(AuditLog.resource_type == resource_type)
+            count_q = count_q.where(AuditLog.resource_type == resource_type)
         total = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(
-            select(AuditLog).order_by(AuditLog.created_at.desc()).offset(offset).limit(limit)
+            q.order_by(AuditLog.created_at.desc()).offset(offset).limit(limit)
         )
         return list(result.scalars().all()), total

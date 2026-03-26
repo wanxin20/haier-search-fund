@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
-from apps.server.middleware.errors import AppError
+from apps.server.middleware.errors import NotFoundError
 from apps.server.models.memory import Memory
 from apps.server.models.user import User
 from apps.server.models.enums import MemoryCategory
@@ -129,7 +129,7 @@ async def sync_resolve(
     )
     existing = result.scalar_one_or_none()
     if not existing:
-        raise AppError(status_code=404, detail="Memory key not found on server")
+        raise NotFoundError("Memory key not found on server")
 
     existing.content = body.content
     existing.version = body.version

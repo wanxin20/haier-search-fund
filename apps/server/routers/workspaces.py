@@ -42,7 +42,7 @@ async def list_workspaces(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    items, total = await WorkspaceService.list_workspaces(db, current_user.id, offset, limit)
+    items, total = await WorkspaceService.list_workspaces(db, current_user, offset, limit)
     return {"items": [_ws_dict(w) for w in items], "total": total}
 
 
@@ -70,18 +70,20 @@ async def get_workspace(
 async def update_workspace(
     workspace_id: UUID,
     body: WorkspaceUpdate,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    ws = await WorkspaceService.update_workspace(db, workspace_id, **body.model_dump(exclude_none=True))
+    ws = await WorkspaceService.update_workspace(
+        db, workspace_id, current_user, **body.model_dump(exclude_none=True)
+    )
     return _ws_dict(ws)
 
 
 @router.delete("/{workspace_id}")
 async def delete_workspace(
     workspace_id: UUID,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await WorkspaceService.delete_workspace(db, workspace_id)
+    await WorkspaceService.delete_workspace(db, workspace_id, current_user)
     return {"detail": "Deleted"}

@@ -49,7 +49,7 @@ def _wf_dict(wf) -> dict:
 
 @router.get("/")
 async def list_workflows(
-    project_id: UUID = Query(...),
+    project_id: UUID | None = Query(None),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     _user: User = Depends(get_current_user),
@@ -85,24 +85,26 @@ async def get_workflow(
     return d
 
 
-@router.patch("/{workflow_id}")
+@router.put("/{workflow_id}")
 async def update_workflow(
     workflow_id: UUID,
     body: WorkflowUpdate,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    wf = await WorkflowService.update_workflow(db, workflow_id, **body.model_dump(exclude_none=True))
+    wf = await WorkflowService.update_workflow(
+        db, workflow_id, current_user, **body.model_dump(exclude_none=True)
+    )
     return _wf_dict(wf)
 
 
 @router.delete("/{workflow_id}")
 async def delete_workflow(
     workflow_id: UUID,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await WorkflowService.delete_workflow(db, workflow_id)
+    await WorkflowService.delete_workflow(db, workflow_id, current_user)
     return {"detail": "Deleted"}
 
 

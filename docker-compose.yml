@@ -14,9 +14,9 @@ services:
   server:
     build: ./apps/server
     environment:
-      - DATABASE_URL=postgresql+asyncpg://haier:xxx@postgres:5432/haier
-      - JWT_SECRET=${JWT_SECRET}
-      - FILE_STORAGE_PATH=/data/files
+      - HAIER_DATABASE_URL=postgresql+asyncpg://haier:${DB_PASSWORD}@postgres:5432/haier
+      - HAIER_JWT_SECRET=${JWT_SECRET}
+      - HAIER_FILE_STORAGE_PATH=/data/files
     volumes:
       - file_data:/data/files
     depends_on:

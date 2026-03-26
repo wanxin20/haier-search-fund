@@ -88,6 +88,14 @@ class MemoryService:
         return mem
 
     @staticmethod
+    async def get_by_id(db: AsyncSession, memory_id: UUID) -> Memory:
+        result = await db.execute(select(Memory).where(Memory.id == memory_id))
+        mem = result.scalar_one_or_none()
+        if not mem:
+            raise NotFoundError("记忆不存在")
+        return mem
+
+    @staticmethod
     async def delete(db: AsyncSession, memory_id: UUID) -> None:
         result = await db.execute(select(Memory).where(Memory.id == memory_id))
         mem = result.scalar_one_or_none()

@@ -6,17 +6,26 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.server.middleware.errors import NotFoundError
+from apps.server.middleware.errors import ForbiddenError, NotFoundError
+from apps.server.models.project import Project
+from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
+from apps.server.models.enums import UserRole
 
 
 class WorkflowService:
     @staticmethod
     async def list_workflows(
-        db: AsyncSession, project_id: UUID, offset: int = 0, limit: int = 50
+        db: AsyncSession,
+        project_id: UUID | None = None,
+        offset: int = 0,
+        limit: int = 50,
     ) -> tuple[list[Workflow], int]:
-        q = select(Workflow).where(Workflow.project_id == project_id)
-        count_q = select(func.count()).select_from(Workflow).where(Workflow.project_id == project_id)
+        q = select(Workflow)
+        count_q = select(func.count()).select_from(Workflow)
+        if project_id:
+            q = q.where(Workflow.project_id == project_id)
+            count_q = count_q.where(Workflow.project_id == project_id)
         total = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(q.offset(offset).limit(limit).order_by(Workflow.created_at.desc()))
         return list(result.scalars().all()), total
@@ -48,12 +57,25 @@ class WorkflowService:
         result = await db.execute(select(Workflow).where(Workflow.id == workflow_id))
         wf = result.scalar_one_or_none()
         if not wf:
-            raise NotFoundError("Workflow not found")
+            raise NotFoundError("工作流不存在")
         return wf
 
     @staticmethod
-    async def update_workflow(db: AsyncSession, workflow_id: UUID, **kwargs) -> Workflow:
+    async def _check_ownership(db: AsyncSession, wf: Workflow, current_user: User) -> None:
+        """校验当前用户是否为工作流所属项目的 owner 或 admin"""
+        if current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+            return
+        result = await db.execute(select(Project).where(Project.id == wf.project_id))
+        project = result.scalar_one_or_none()
+        if not project or project.owner_id != current_user.id:
+            raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
+
+    @staticmethod
+    async def update_workflow(
+        db: AsyncSession, workflow_id: UUID, current_user: User, **kwargs
+    ) -> Workflow:
         wf = await WorkflowService.get_workflow(db, workflow_id)
+        await WorkflowService._check_ownership(db, wf, current_user)
         for k, v in kwargs.items():
             if v is not None and hasattr(wf, k):
                 setattr(wf, k, v)
@@ -61,8 +83,11 @@ class WorkflowService:
         return wf
 
     @staticmethod
-    async def delete_workflow(db: AsyncSession, workflow_id: UUID) -> None:
+    async def delete_workflow(
+        db: AsyncSession, workflow_id: UUID, current_user: User
+    ) -> None:
         wf = await WorkflowService.get_workflow(db, workflow_id)
+        await WorkflowService._check_ownership(db, wf, current_user)
         await db.delete(wf)
         await db.flush()
 
