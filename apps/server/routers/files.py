@@ -1,19 +1,21 @@
-"""File management routes: upload, download, tree, directory, delete.
+"""File management routes: upload, download, tree, directory, delete, thumbnail.
 
 路径风格与 03-服务端接口与数据库.md 保持一致。
+上传后根据 system_config.knowledge_index.index_on_upload 自动触发知识库索引。
 """
 
+import logging
 import os
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, UploadFile, File as FastAPIFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File as FastAPIFile
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.config import settings
-from apps.server.db.session import get_db
+from apps.server.db.session import get_db, async_session_factory
 from apps.server.middleware.auth import get_current_user
-from apps.server.middleware.errors import AppError
+from apps.server.middleware.errors import AppError, NotFoundError
 from apps.server.models.user import User
 from apps.server.services.file_service import FileService
 from apps.server.storage.local import LocalFileStorage
@@ -22,17 +24,25 @@ from apps.server.schemas.file import (
 )
 from apps.server.schemas.common import MessageResponse
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/files", tags=["files"])
 
 # Initialise the file service with the configured storage backend
 _storage = LocalFileStorage(settings.file_storage_path)
 _file_service = FileService(_storage)
 
-# 文件上传白名单（与 conventions.json x-file-type-whitelist 一致）
+# 文件上传白名单 — 支持文档、图片、视频、音频
 ALLOWED_EXTENSIONS = {
+    # 文档
     ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt",
     ".txt", ".csv", ".md",
+    # 图片
     ".png", ".jpg", ".jpeg", ".gif", ".webp",
+    # 视频
+    ".mp4", ".avi", ".mov", ".webm", ".mkv",
+    # 音频（预留）
+    ".mp3", ".wav", ".flac",
 }
 
 
@@ -52,10 +62,11 @@ async def upload(
     project_id: UUID = Query(...),
     directory_id: UUID | None = Query(None),
     file: UploadFile = FastAPIFile(...),
-    _user: User = Depends(get_current_user),
+    background_tasks: BackgroundTasks = BackgroundTasks(),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> FileUploadResponse:
-    """文件上传（分块）"""
+    """文件上传 — 上传后自动触发知识库索引（可通过 system_config 关闭）。"""
     filename = file.filename or "untitled"
     ext = os.path.splitext(filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
@@ -75,6 +86,14 @@ async def upload(
     f = await _file_service.upload(
         db, project_id, directory_id, filename, file.file, file.content_type
     )
+
+    # 自动索引：读取 system_config 中的 knowledge_index 配置
+    index_on_upload = await _should_index_on_upload(db)
+    if index_on_upload:
+        background_tasks.add_task(
+            _auto_index_file, str(f.id), str(project_id), str(user.id),
+        )
+
     return FileUploadResponse(
         id=str(f.id), name=f.name, path=f.path, size=f.size, mime_type=f.mime_type,
     )
@@ -95,6 +114,23 @@ async def download(
     )
 
 
+@router.get("/thumbnail/{path:path}")
+async def get_thumbnail(
+    path: str,
+    _user: User = Depends(get_current_user),
+) -> Response:
+    """缩略图访问（知识库图片/视频帧预览）。"""
+    try:
+        content = await _storage.load(path)
+    except FileNotFoundError:
+        raise NotFoundError("缩略图不存在")
+    return Response(
+        content=content,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @router.get("/tree/{project_id}")
 async def tree(
     project_id: UUID,
@@ -111,6 +147,29 @@ async def delete_file(
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    """删除文件"""
+    """删除文件（知识库索引通过 ON DELETE CASCADE 自动清除）。"""
     await _file_service.delete_file(db, file_id)
     return MessageResponse(detail="Deleted")
+
+
+# ── 内部辅助 ──────────────────────────────────────────────────
+
+
+async def _should_index_on_upload(db: AsyncSession) -> bool:
+    """复用 knowledge_service 的缓存配置读取。"""
+    from apps.server.services.knowledge_service import load_index_config
+    cfg = await load_index_config(db)
+    return cfg.get("index_on_upload", True)
+
+
+async def _auto_index_file(file_id: str, project_id: str, user_id: str) -> None:
+    """后台任务：自动索引文件到知识库。使用独立 DB session。"""
+    from apps.server.services.knowledge_service import KnowledgeService
+
+    try:
+        async with async_session_factory() as db:
+            await KnowledgeService.index_file(
+                db, UUID(file_id), UUID(project_id), UUID(user_id),
+            )
+    except Exception as exc:
+        logger.error("自动索引失败 file_id=%s: %s", file_id, exc)

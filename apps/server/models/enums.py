@@ -74,6 +74,24 @@ class TriggerType(StrEnum):
 class MemoryCategory(StrEnum):
     """记忆分类"""
     GENERAL = "general"     # 通用记忆
+    KNOWLEDGE = "knowledge" # 知识库索引锚点
+
+
+class ContentType(StrEnum):
+    """知识库内容类型"""
+    TEXT = "text"                        # 文本分块
+    IMAGE = "image"                      # 图片
+    VIDEO = "video"                      # 视频整体
+    VIDEO_FRAME = "video_frame"          # 视频关键帧
+    AUDIO_TRANSCRIPT = "audio_transcript"  # 音频转写
+
+
+class IndexStatus(StrEnum):
+    """文件索引状态"""
+    PENDING = "pending"         # 等待索引
+    PROCESSING = "processing"   # 索引中
+    COMPLETED = "completed"     # 索引完成
+    FAILED = "failed"           # 索引失败
 
 
 # ── 系统管理相关 ──────────────────────────────────────────────
