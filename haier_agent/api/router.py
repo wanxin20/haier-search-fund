@@ -10,6 +10,7 @@ from .skills import create_skills_router
 from .health import create_health_router
 from .proxy import create_proxy_router
 from .sessions import create_sessions_router
+from .parse import create_parse_router
 
 
 def register_routes(app: FastAPI) -> None:
@@ -22,3 +23,4 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(create_skills_router(), prefix="/agent", tags=["skills"])
     app.include_router(create_proxy_router(), prefix="/api/proxy", tags=["proxy"])
     app.include_router(create_sessions_router(), prefix="/agent", tags=["sessions"])
+    app.include_router(create_parse_router(), prefix="/agent", tags=["files"])
