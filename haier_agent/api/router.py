@@ -11,10 +11,12 @@ from .health import create_health_router
 from .proxy import create_proxy_router
 from .sessions import create_sessions_router
 from .parse import create_parse_router
+from .auth import router as auth_router
 
 
 def register_routes(app: FastAPI) -> None:
     """Mount all sub-routers onto the application."""
+    app.include_router(auth_router, tags=["auth"])
     app.include_router(create_health_router(), tags=["health"])
     app.include_router(create_chat_router(), prefix="/agent", tags=["chat"])
     app.include_router(create_interrupt_router(), prefix="/agent", tags=["interrupt"])

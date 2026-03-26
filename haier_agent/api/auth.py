@@ -1,0 +1,96 @@
+"""Authentication endpoints -- login, logout, me."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from ..server.security import verify_local_token
+from ..sync.cloud_client import CloudClient
+from ..sync.auth import (
+    store_api_token,
+    store_refresh_token,
+    delete_api_token,
+    get_api_token,
+)
+from ..config import get_settings
+from ..utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+router = APIRouter(prefix="/agent/auth", tags=["auth"])
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class LoginResponse(BaseModel):
+    ok: bool
+    user: dict | None = None
+    error: str | None = None
+
+
+@router.post("/login", response_model=LoginResponse)
+async def login(req: LoginRequest, _=Depends(verify_local_token)):
+    """Login to the cloud server and store tokens locally."""
+    settings = get_settings()
+    client = CloudClient(settings)
+    try:
+        data = await client.post(
+            "/api/auth/login",
+            {"username": req.username, "password": req.password},
+        )
+        token = data.get("access_token", "")
+        refresh = data.get("refresh_token", "")
+        if not token:
+            return LoginResponse(ok=False, error="No token in response")
+
+        store_api_token(token)
+        if refresh:
+            store_refresh_token(refresh)
+
+        # TokenResponse already includes user object
+        user_data = data.get("user")
+        if not user_data:
+            user_data = await client.get("/api/auth/me")
+        return LoginResponse(ok=True, user=user_data)
+    except Exception as exc:
+        logger.warning("login_failed", error=str(exc))
+        return LoginResponse(ok=False, error=str(exc))
+    finally:
+        await client.close()
+
+
+@router.post("/logout")
+async def logout(_=Depends(verify_local_token)):
+    """Clear stored cloud tokens."""
+    delete_api_token()
+    return {"ok": True}
+
+
+@router.get("/me")
+async def me(_=Depends(verify_local_token)):
+    """Get current user info from cloud server."""
+    token = get_api_token()
+    if not token:
+        raise HTTPException(status_code=401, detail="Not logged in to cloud")
+
+    settings = get_settings()
+    client = CloudClient(settings)
+    try:
+        user_data = await client.get("/api/auth/me")
+        return {"ok": True, "user": user_data}
+    except Exception as exc:
+        logger.warning("me_failed", error=str(exc))
+        raise HTTPException(status_code=401, detail=str(exc))
+    finally:
+        await client.close()
+
+
+@router.get("/status")
+async def auth_status(_=Depends(verify_local_token)):
+    """Check if cloud auth token exists (without validating it)."""
+    token = get_api_token()
+    return {"authenticated": token is not None}
