@@ -11,6 +11,7 @@ from claude_agent_sdk.types import (
     ClaudeAgentOptions,
     ResultMessage,
 )
+from .client_pool import get_client
 try:
     from claude_agent_sdk.exceptions import InterruptedError as SDKInterruptedError
 except ImportError:
@@ -111,49 +112,51 @@ class AgentEngine:
             model=model,
         )
 
-        client = ClaudeSDKClient(options=options)
-        _active_clients[correlation_id] = client
-
         try:
-            await client.connect()
-            await client.query(user_message, session_id=self.session_id)
+            async with get_client(options) as client:
+                _active_clients[correlation_id] = client
+                try:
+                    await client.query(user_message, session_id=self.session_id)
 
-            response_parts: list[str] = []
+                    response_parts: list[str] = []
 
-            async for message in client.receive_response():
-                sse_events = message_to_sse_events(message)
-                for event in sse_events:
-                    if event.get("type") == "text":
-                        response_parts.append(event.get("content", ""))
-                    yield event
+                    async for message in client.receive_response():
+                        sse_events = message_to_sse_events(message)
+                        for event in sse_events:
+                            if event.get("type") == "text":
+                                response_parts.append(event.get("content", ""))
+                            yield event
 
-                if isinstance(message, ResultMessage):
-                    actual_session_id = message.session_id
-                    self.session_id = actual_session_id
-                    self.session_mapper.register(
-                        actual_session_id, self.project_id,
-                        title=self._session_title,
-                    )
-                    # Register real session_id so cancel() works with either key
-                    if actual_session_id != correlation_id:
-                        _active_clients[actual_session_id] = client
-                    yield {
-                        "type": "session",
-                        "session_id": actual_session_id,
-                    }
-                    usage = getattr(message, "usage", None)
-                    if usage:
-                        yield {
-                            "type": "usage",
-                            "input_tokens": getattr(usage, "input_tokens", 0),
-                            "output_tokens": getattr(usage, "output_tokens", 0),
-                        }
+                        if isinstance(message, ResultMessage):
+                            actual_session_id = message.session_id
+                            self.session_id = actual_session_id
+                            self.session_mapper.register(
+                                actual_session_id, self.project_id,
+                                title=self._session_title,
+                            )
+                            # Register real session_id so cancel() works with either key
+                            if actual_session_id != correlation_id:
+                                _active_clients[actual_session_id] = client
+                            yield {
+                                "type": "session",
+                                "session_id": actual_session_id,
+                            }
+                            usage = getattr(message, "usage", None)
+                            if usage:
+                                yield {
+                                    "type": "usage",
+                                    "input_tokens": getattr(usage, "input_tokens", 0),
+                                    "output_tokens": getattr(usage, "output_tokens", 0),
+                                }
 
-                    # Fire-and-forget memory sync for real projects
-                    if self.project_id and self.project_id != "default":
-                        full_text = "".join(response_parts)
-                        self._schedule_memory_sync(user_message, full_text, self.project_id)
-
+                            # Fire-and-forget memory sync for real projects
+                            if self.project_id and self.project_id != "default":
+                                full_text = "".join(response_parts)
+                                self._schedule_memory_sync(user_message, full_text, self.project_id)
+                finally:
+                    _active_clients.pop(correlation_id, None)
+                    if self.session_id != correlation_id:
+                        _active_clients.pop(self.session_id, None)
         except SDKInterruptedError if SDKInterruptedError is not None else _NeverError:
             logger.info("agent_interrupted", session_id=correlation_id)
             yield {"type": "error", "message": "用户中断推理", "code": "INTERRUPTED"}
@@ -162,15 +165,6 @@ class AgentEngine:
             logger.error("agent_run_error", error=error_msg)
             code = getattr(exc, "code", "UNKNOWN") if isinstance(exc, AgentError) else "UNKNOWN"
             yield {"type": "error", "message": error_msg, "code": code}
-        finally:
-            try:
-                await client.disconnect()
-            except Exception:
-                logger.warning("disconnect_failed", session_id=correlation_id)
-            finally:
-                _active_clients.pop(correlation_id, None)
-                if self.session_id != correlation_id:
-                    _active_clients.pop(self.session_id, None)
 
     @classmethod
     async def cancel(cls, session_id: str) -> bool:
