@@ -1,12 +1,21 @@
 """GET /health — lightweight liveness check."""
 
+import time
+import os
+
 from fastapi import APIRouter
 from pydantic import BaseModel
+
+
+_start_time = time.time()
 
 
 class HealthResponse(BaseModel):
     status: str
     version: str
+    uptime_seconds: int
+    memory_mb: float
+    cpu_percent: float
 
 
 def create_health_router() -> APIRouter:
@@ -16,6 +25,21 @@ def create_health_router() -> APIRouter:
     async def health():
         from .. import __version__
 
-        return HealthResponse(status="ok", version=__version__)
+        try:
+            import psutil
+            proc = psutil.Process()
+            memory_mb = round(proc.memory_info().rss / 1024 / 1024, 1)
+            cpu_percent = psutil.cpu_percent(interval=0)
+        except ImportError:
+            memory_mb = 0.0
+            cpu_percent = 0.0
+
+        return HealthResponse(
+            status="ok",
+            version=__version__,
+            uptime_seconds=int(time.time() - _start_time),
+            memory_mb=memory_mb,
+            cpu_percent=cpu_percent,
+        )
 
     return router

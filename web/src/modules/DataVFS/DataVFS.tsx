@@ -1,12 +1,85 @@
-import { useState } from 'react';
-import { Database, BrainCircuit, BookOpen, Link, Search, CheckCircle2, XCircle, AlertCircle, Trash2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Database, BrainCircuit, BookOpen, Link, Search, AlertCircle, Trash2, Plus, X } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import { getMemory, putMemory, deleteMemory, type MemoryItem } from '../../lib/api';
 
 export function DataVFS() {
+  // ── Cortex state ──
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [memLoading, setMemLoading] = useState(true);
+  const [cortexSearch, setCortexSearch] = useState('');
+
+  // ── Wiki state ──
+  const [wikiEntries, setWikiEntries] = useState<MemoryItem[]>([]);
+  const [wikiLoading, setWikiLoading] = useState(true);
+  const [wikiSearch, setWikiSearch] = useState('');
+  const [showCreate, setShowCreate] = useState(false);
+  const [newKey, setNewKey] = useState('');
+  const [newValue, setNewValue] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  function loadMemories() {
+    setMemLoading(true);
+    getMemory()
+      .then(data => setMemories(data.filter(m => m.category !== 'wiki')))
+      .catch(() => setMemories([]))
+      .finally(() => setMemLoading(false));
+  }
+
+  function loadWiki() {
+    setWikiLoading(true);
+    getMemory('wiki')
+      .then(data => setWikiEntries(data))
+      .catch(() => setWikiEntries([]))
+      .finally(() => setWikiLoading(false));
+  }
+
+  useEffect(() => {
+    loadMemories();
+    loadWiki();
+  }, []);
+
+  const filteredMemories = memories.filter(
+    m =>
+      m.key.toLowerCase().includes(cortexSearch.toLowerCase()) ||
+      m.value.toLowerCase().includes(cortexSearch.toLowerCase()),
+  );
+
+  const filteredWiki = wikiEntries.filter(
+    m =>
+      m.key.toLowerCase().includes(wikiSearch.toLowerCase()) ||
+      m.value.toLowerCase().includes(wikiSearch.toLowerCase()),
+  );
+
+  async function handleCreateWiki() {
+    if (!newKey.trim() || !newValue.trim()) return;
+    setSaving(true);
+    try {
+      await putMemory(newKey.trim(), newValue.trim(), 'wiki');
+      setNewKey('');
+      setNewValue('');
+      setShowCreate(false);
+      loadWiki();
+    } catch {
+      // silently ignore; user can retry
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeleteMemory(key: string) {
+    try {
+      await deleteMemory(key);
+      loadMemories();
+    } catch {
+      // silently ignore
+    }
+  }
+
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 overflow-hidden">
       {/* Header */}
@@ -26,117 +99,195 @@ export function DataVFS() {
           </TabsList>
         </div>
 
+        {/* ── Cortex Tab ── */}
         <TabsContent value="cortex" className="flex-1 overflow-hidden flex flex-col mt-0 p-8">
-          <div className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900/30 flex flex-col overflow-hidden relative">
+          <div className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900/30 flex flex-col overflow-hidden">
             <div className="p-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/50">
               <div className="flex items-center gap-2">
                 <BrainCircuit className="w-5 h-5 text-indigo-400" />
                 <h2 className="font-semibold text-zinc-200">记忆图谱</h2>
               </div>
-              <Badge variant="outline" className="bg-zinc-950 border-zinc-800 text-zinc-400">142 个节点</Badge>
-            </div>
-            
-            {/* Simulated Knowledge Graph */}
-            <div className="flex-1 relative overflow-hidden flex items-center justify-center">
-              <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(#4f46e5 1px, transparent 1px)', backgroundSize: '20px 20px' }}></div>
-              
-              {/* Central Node */}
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-indigo-600/20 border-2 border-indigo-500 flex items-center justify-center z-10 shadow-[0_0_30px_rgba(99,102,241,0.3)]">
-                <span className="text-xs font-bold text-indigo-300">你</span>
-              </div>
-
-              {/* Connected Nodes */}
-              <MemoryNode x="-120px" y="-80px" label="Python 偏好" type="code" />
-              <MemoryNode x="140px" y="-60px" label="财务格式" type="data" />
-              <MemoryNode x="-80px" y="100px" label="语气：专业" type="style" />
-              <MemoryNode x="100px" y="120px" label="Alpha 项目" type="context" />
-
-              {/* Lines (Simulated) */}
-              <svg className="absolute inset-0 w-full h-full pointer-events-none z-0">
-                <line x1="50%" y1="50%" x2="calc(50% - 120px)" y2="calc(50% - 80px)" stroke="#4f46e5" strokeWidth="1" strokeOpacity="0.3" />
-                <line x1="50%" y1="50%" x2="calc(50% + 140px)" y2="calc(50% - 60px)" stroke="#4f46e5" strokeWidth="1" strokeOpacity="0.3" />
-                <line x1="50%" y1="50%" x2="calc(50% - 80px)" y2="calc(50% + 100px)" stroke="#4f46e5" strokeWidth="1" strokeOpacity="0.3" />
-                <line x1="50%" y1="50%" x2="calc(50% + 100px)" y2="calc(50% + 120px)" stroke="#4f46e5" strokeWidth="1" strokeOpacity="0.3" />
-              </svg>
-            </div>
-
-            {/* Detail Drawer (Simulated) */}
-            <div className="h-48 border-t border-zinc-800 bg-zinc-950 p-4 shrink-0">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="text-lg font-semibold text-zinc-100 mb-1">财务格式</h3>
-                  <p className="text-sm text-zinc-400 max-w-2xl">
-                    "始终将货币格式化为带有两位小数的美元。使用红色表示负差异，绿色表示正差异。首选 ECharts 绘制条形图。"
-                  </p>
-                  <div className="text-xs text-zinc-400 mt-4">学习于：2025 年 10 月 12 日 • 来源：会话 #A-7721</div>
+              <div className="flex items-center gap-3">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-400" />
+                  <Input
+                    placeholder="搜索记忆..."
+                    value={cortexSearch}
+                    onChange={e => setCortexSearch(e.target.value)}
+                    className="pl-9 bg-zinc-950 border-zinc-800 h-9 w-48"
+                  />
                 </div>
-                <Button variant="destructive" size="sm" className="bg-red-900/50 hover:bg-red-900 text-red-400 border border-red-900">
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  遗忘记忆
-                </Button>
+                {!memLoading && (
+                  <Badge variant="outline" className="bg-zinc-950 border-zinc-800 text-zinc-400">
+                    {filteredMemories.length} 个节点
+                  </Badge>
+                )}
               </div>
             </div>
+
+            <ScrollArea className="flex-1">
+              {memLoading ? (
+                <div className="flex items-center justify-center h-48 text-zinc-500 text-sm">加载中…</div>
+              ) : filteredMemories.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-48 gap-3">
+                  <BrainCircuit className="w-10 h-10 text-zinc-700" />
+                  <p className="text-zinc-500 text-sm">
+                    {cortexSearch ? '未找到匹配的记忆' : '暂无记忆条目'}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 p-4">
+                  {filteredMemories.map(m => (
+                    <div
+                      key={m.key}
+                      className="p-3 rounded-lg bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-colors group"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-indigo-400 font-medium text-sm break-all">{m.key}</span>
+                        <button
+                          onClick={() => handleDeleteMemory(m.key)}
+                          className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity text-zinc-600 hover:text-red-400"
+                          title="遗忘记忆"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-zinc-400 text-sm mt-1 line-clamp-3">{m.value}</p>
+                      <span className="text-xs text-zinc-600 mt-2 block">{m.category}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ScrollArea>
           </div>
         </TabsContent>
 
+        {/* ── Wiki Tab ── */}
         <TabsContent value="wiki" className="flex-1 overflow-hidden flex flex-col mt-0 p-8">
           <div className="flex items-center justify-between mb-6">
             <div className="relative w-64">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-400" />
-              <Input placeholder="搜索知识库..." className="pl-9 bg-zinc-900 border-zinc-800 h-9" />
+              <Input
+                placeholder="搜索知识库..."
+                value={wikiSearch}
+                onChange={e => setWikiSearch(e.target.value)}
+                className="pl-9 bg-zinc-900 border-zinc-800 h-9"
+              />
             </div>
-            <Button className="bg-indigo-600 hover:bg-indigo-700 text-white h-9">
+            <Button
+              className="bg-indigo-600 hover:bg-indigo-700 text-white h-9"
+              onClick={() => setShowCreate(true)}
+            >
+              <Plus className="w-4 h-4 mr-1" />
               创建条目
             </Button>
           </div>
-          <ScrollArea className="flex-1">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pb-20">
-              {[1, 2, 3, 4, 5].map((i) => (
-                <div key={i} className="p-5 rounded-xl border border-zinc-800 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-8 h-8 rounded bg-indigo-500/10 flex items-center justify-center">
-                      <BookOpen className="w-4 h-4 text-indigo-400" />
-                    </div>
-                    <h3 className="font-medium text-zinc-200">2026 审计指南</h3>
+
+          {/* Create Dialog */}
+          {showCreate && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+              <div className="bg-zinc-900 border border-zinc-700 rounded-xl p-6 w-full max-w-md shadow-2xl">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-zinc-100">新建 Wiki 条目</h3>
+                  <button onClick={() => setShowCreate(false)} className="text-zinc-400 hover:text-white">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">标题 / Key</label>
+                    <Input
+                      placeholder="例如：2026 审计指南"
+                      value={newKey}
+                      onChange={e => setNewKey(e.target.value)}
+                      className="bg-zinc-950 border-zinc-700"
+                    />
                   </div>
-                  <p className="text-sm text-zinc-400 line-clamp-2 mb-4">
-                    第一至第四季度财务审计的官方企业指南，包括所需文件和合规性检查清单。
-                  </p>
-                  <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <span>3天前更新</span>
-                    <Badge variant="outline" className="bg-zinc-950 border-zinc-800">财务</Badge>
+                  <div>
+                    <label className="text-xs text-zinc-400 mb-1 block">内容</label>
+                    <textarea
+                      placeholder="条目内容..."
+                      value={newValue}
+                      onChange={e => setNewValue(e.target.value)}
+                      rows={4}
+                      className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-500 resize-none focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    />
                   </div>
                 </div>
-              ))}
+                <div className="flex justify-end gap-3 mt-6">
+                  <Button variant="outline" className="border-zinc-700 text-zinc-300" onClick={() => setShowCreate(false)}>
+                    取消
+                  </Button>
+                  <Button
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white"
+                    onClick={handleCreateWiki}
+                    disabled={saving || !newKey.trim() || !newValue.trim()}
+                  >
+                    {saving ? '保存中…' : '保存'}
+                  </Button>
+                </div>
+              </div>
             </div>
+          )}
+
+          <ScrollArea className="flex-1">
+            {wikiLoading ? (
+              <div className="flex items-center justify-center h-48 text-zinc-500 text-sm">加载中…</div>
+            ) : filteredWiki.length === 0 ? (
+              <div className="flex flex-col items-center justify-center h-48 gap-3">
+                <BookOpen className="w-10 h-10 text-zinc-700" />
+                <p className="text-zinc-500 text-sm">
+                  {wikiSearch ? '未找到匹配的条目' : '暂无 Wiki 条目，点击「创建条目」开始'}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pb-20">
+                {filteredWiki.map(m => (
+                  <div key={m.key} className="p-5 rounded-xl border border-zinc-800 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="w-8 h-8 rounded bg-indigo-500/10 flex items-center justify-center">
+                        <BookOpen className="w-4 h-4 text-indigo-400" />
+                      </div>
+                      <h3 className="font-medium text-zinc-200 truncate">{m.key}</h3>
+                    </div>
+                    <p className="text-sm text-zinc-400 line-clamp-2 mb-4">{m.value}</p>
+                    <div className="flex items-center justify-between text-xs text-zinc-400">
+                      <span>&nbsp;</span>
+                      <Badge variant="outline" className="bg-zinc-950 border-zinc-800">{m.category}</Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </ScrollArea>
         </TabsContent>
 
+        {/* ── MCP Tab (unchanged) ── */}
         <TabsContent value="mcp" className="flex-1 overflow-hidden flex flex-col mt-0 p-8">
           <div className="max-w-4xl mx-auto w-full">
             <h2 className="text-2xl font-bold text-zinc-100 mb-2">企业连接器 (MCP)</h2>
             <p className="text-zinc-400 mb-8">管理外部系统的 OAuth SSO 授权。这些授权允许您的智能体代表您安全地访问企业数据。</p>
 
             <div className="space-y-4">
-              <ConnectorCard 
-                name="企业 ERP" 
+              <ConnectorCard
+                name="企业 ERP"
                 desc="SAP S/4HANA - 读取财务分类账和库存的权限。"
                 status="connected"
                 lastSync="10 分钟前"
               />
-              <ConnectorCard 
-                name="Jira Cloud" 
+              <ConnectorCard
+                name="Jira Cloud"
                 desc="Atlassian - 对项目问题和冲刺的读/写权限。"
                 status="connected"
                 lastSync="1 小时前"
               />
-              <ConnectorCard 
-                name="Salesforce CRM" 
+              <ConnectorCard
+                name="Salesforce CRM"
                 desc="客户数据、潜在客户和机会管道。"
                 status="unauthorized"
               />
-              <ConnectorCard 
-                name="Workday HR" 
+              <ConnectorCard
+                name="Workday HR"
                 desc="员工目录、组织结构图和休假余额。"
                 status="error"
                 errorMsg="Token 已过期。请重新授权。"
@@ -149,36 +300,18 @@ export function DataVFS() {
   );
 }
 
-function MemoryNode({ x, y, label, type }: { x: string, y: string, label: string, type: string }) {
-  const colors: Record<string, string> = {
-    code: 'bg-emerald-500/20 border-emerald-500 text-emerald-300',
-    data: 'bg-blue-500/20 border-blue-500 text-blue-300',
-    style: 'bg-pink-500/20 border-pink-500 text-pink-300',
-    context: 'bg-amber-500/20 border-amber-500 text-amber-300',
-  };
-
-  return (
-    <div 
-      className={`absolute top-1/2 left-1/2 px-3 py-1.5 rounded-full border text-xs font-medium cursor-pointer hover:scale-105 transition-transform z-10 ${colors[type]}`}
-      style={{ transform: `translate(calc(-50% + ${x}), calc(-50% + ${y}))` }}
-    >
-      {label}
-    </div>
-  );
-}
-
 function ConnectorCard({ name, desc, status, lastSync, errorMsg }: { name: string, desc: string, status: 'connected' | 'unauthorized' | 'error', lastSync?: string, errorMsg?: string }) {
   return (
     <div className="p-5 rounded-xl border border-zinc-800 bg-zinc-900/50 flex items-center justify-between">
       <div className="flex items-start gap-4">
         <div className={`w-12 h-12 rounded-lg flex items-center justify-center shrink-0 ${
-          status === 'connected' ? 'bg-emerald-500/10 border border-emerald-500/20' : 
-          status === 'error' ? 'bg-red-500/10 border border-red-500/20' : 
+          status === 'connected' ? 'bg-emerald-500/10 border border-emerald-500/20' :
+          status === 'error' ? 'bg-red-500/10 border border-red-500/20' :
           'bg-zinc-800 border border-zinc-700'
         }`}>
           <Link className={`w-6 h-6 ${
-            status === 'connected' ? 'text-emerald-400' : 
-            status === 'error' ? 'text-red-400' : 
+            status === 'connected' ? 'text-emerald-400' :
+            status === 'error' ? 'text-red-400' :
             'text-zinc-400'
           }`} />
         </div>

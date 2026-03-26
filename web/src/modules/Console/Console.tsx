@@ -1,8 +1,25 @@
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Terminal, Activity, Server, Shield, Cpu, HardDrive, Network, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { getHealth } from '../../lib/api';
+
+type HealthData = {
+  status: string;
+  version: string;
+  uptime_seconds: number;
+  memory_mb: number;
+  cpu_percent: number;
+};
+
+function formatUptime(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
 
 function SandboxGrid() {
   const cells = useMemo(() =>
@@ -25,6 +42,25 @@ function SandboxGrid() {
 }
 
 export function Console() {
+  const [health, setHealth] = useState<HealthData | null>(null);
+
+  useEffect(() => {
+    const poll = async () => {
+      try {
+        const data = await getHealth();
+        setHealth(data);
+      } catch { /* silent */ }
+    };
+    poll();
+    const id = setInterval(poll, 10_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const healthStatus = health ? (health.status === 'ok' ? '正常' : '异常') : '--';
+  const uptimeValue = health ? formatUptime(health.uptime_seconds) : '--';
+  const memoryValue = health ? `${health.memory_mb} MB` : '--';
+  const cpuValue = health ? `${health.cpu_percent}%` : '--';
+
   return (
     <div className="flex-1 flex h-full bg-zinc-950 overflow-hidden">
       {/* Sidebar */}
@@ -42,7 +78,7 @@ export function Console() {
           <NavItem icon={Shield} label="安全与审计" />
         </nav>
         <div className="p-4 border-t border-zinc-800 text-xs text-zinc-400 font-mono text-center">
-          Enterprise v2.4.0
+          {health ? `v${health.version}` : 'Enterprise v2.4.0'}
         </div>
       </div>
 
@@ -52,17 +88,19 @@ export function Console() {
           <div className="flex items-center justify-between">
             <h1 className="text-2xl font-bold text-zinc-100">系统概览</h1>
             <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-              <span className="text-sm font-medium text-emerald-400">所有系统运行正常</span>
+              <div className={`w-2 h-2 rounded-full ${health?.status === 'ok' ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-500'}`}></div>
+              <span className={`text-sm font-medium ${health?.status === 'ok' ? 'text-emerald-400' : 'text-zinc-400'}`}>
+                {health ? (health.status === 'ok' ? '所有系统运行正常' : '系统异常') : '连接中...'}
+              </span>
             </div>
           </div>
 
           {/* KPI Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <KPICard title="系统健康度" value="99.9%" trend="+0.1%" icon={Activity} color="emerald" />
-            <KPICard title="活跃智能体" value="1,245" trend="+12%" icon={Server} color="indigo" />
-            <KPICard title="每日 Token 数" value="45.2M" trend="-2.4%" icon={Cpu} color="amber" />
-            <KPICard title="平均延迟" value="240ms" trend="-15ms" icon={Network} color="blue" />
+            <KPICard title="健康状态" value={healthStatus} subtitle="Agent 运行状态" icon={Activity} color="emerald" />
+            <KPICard title="运行时长" value={uptimeValue} subtitle="自上次启动" icon={Server} color="indigo" />
+            <KPICard title="内存占用" value={memoryValue} subtitle="进程 RSS" icon={HardDrive} color="amber" />
+            <KPICard title="CPU 使用率" value={cpuValue} subtitle="当前时刻" icon={Cpu} color="blue" />
           </div>
 
           {/* Resource Monitoring */}
@@ -73,10 +111,10 @@ export function Console() {
                 计算集群负载
               </h3>
               <div className="space-y-6">
-                <ResourceBar label="CPU 使用率" value={78} color="bg-amber-500" />
-                <ResourceBar label="内存 (RAM)" value={64} color="bg-indigo-500" />
-                <ResourceBar label="GPU VRAM" value={92} color="bg-red-500" />
-                <ResourceBar label="存储 I/O" value={45} color="bg-emerald-500" />
+                <ResourceBar label="CPU 使用率" value={health?.cpu_percent ?? 0} color="bg-amber-500" live={!!health} />
+                <ResourceBar label="内存 (RAM)" value={78} color="bg-indigo-500" live={false} />
+                <ResourceBar label="GPU VRAM" value={92} color="bg-red-500" live={false} />
+                <ResourceBar label="存储 I/O" value={45} color="bg-emerald-500" live={false} />
               </div>
             </div>
 
@@ -106,33 +144,33 @@ export function Console() {
               近期审计事件
             </h3>
             <div className="space-y-4">
-              <AuditRow 
-                time="10:42:05" 
-                user="admin@company.com" 
-                action="更新全局模型路由" 
-                target="Gemini 3.1 Pro -> 默认" 
-                status="success" 
+              <AuditRow
+                time="10:42:05"
+                user="admin@company.com"
+                action="更新全局模型路由"
+                target="Gemini 3.1 Pro -> 默认"
+                status="success"
               />
-              <AuditRow 
-                time="10:15:22" 
-                user="system" 
-                action="自动扩展沙盒集群" 
-                target="节点: 12 -> 16" 
-                status="success" 
+              <AuditRow
+                time="10:15:22"
+                user="system"
+                action="自动扩展沙盒集群"
+                target="节点: 12 -> 16"
+                status="success"
               />
-              <AuditRow 
-                time="09:58:11" 
-                user="j.doe@company.com" 
-                action="HITL 审批被拒绝" 
-                target="操作: 发送邮件 (市场部)" 
-                status="warning" 
+              <AuditRow
+                time="09:58:11"
+                user="j.doe@company.com"
+                action="HITL 审批被拒绝"
+                target="操作: 发送邮件 (市场部)"
+                status="warning"
               />
-              <AuditRow 
-                time="09:12:45" 
-                user="system" 
-                action="MCP 连接器授权失败" 
-                target="Workday HR (Token 已过期)" 
-                status="error" 
+              <AuditRow
+                time="09:12:45"
+                user="system"
+                action="MCP 连接器授权失败"
+                target="Workday HR (Token 已过期)"
+                status="error"
               />
             </div>
           </div>
@@ -153,15 +191,13 @@ function NavItem({ icon: Icon, label, active }: { icon: any, label: string, acti
   );
 }
 
-function KPICard({ title, value, trend, icon: Icon, color }: { title: string, value: string, trend: string, icon: any, color: 'emerald' | 'indigo' | 'amber' | 'blue' }) {
+function KPICard({ title, value, subtitle, icon: Icon, color }: { title: string, value: string, subtitle: string, icon: any, color: 'emerald' | 'indigo' | 'amber' | 'blue' }) {
   const colors = {
     emerald: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
     indigo: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
     amber: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
     blue: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
   };
-
-  const isPositive = trend.startsWith('+');
 
   return (
     <div className="p-6 rounded-xl border border-zinc-800 bg-zinc-900/50 flex flex-col">
@@ -172,18 +208,21 @@ function KPICard({ title, value, trend, icon: Icon, color }: { title: string, va
         </div>
       </div>
       <div className="text-3xl font-bold text-zinc-100 mb-2">{value}</div>
-      <div className={`text-xs font-medium ${isPositive ? 'text-emerald-400' : 'text-red-400'}`}>
-        较上周 {trend}
+      <div className="text-xs font-medium text-zinc-500">
+        {subtitle}
       </div>
     </div>
   );
 }
 
-function ResourceBar({ label, value, color }: { label: string, value: number, color: string }) {
+function ResourceBar({ label, value, color, live }: { label: string, value: number, color: string, live?: boolean }) {
   return (
     <div>
       <div className="flex justify-between mb-2 text-sm">
-        <span className="text-zinc-300">{label}</span>
+        <span className="text-zinc-300 flex items-center gap-1">
+          {label}
+          {live === false && <span className="text-xs text-zinc-600 font-normal">(模拟)</span>}
+        </span>
         <span className="text-zinc-400 font-mono">{value}%</span>
       </div>
       <div className="h-2 bg-zinc-800 rounded-full overflow-hidden">
