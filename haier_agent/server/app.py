@@ -47,10 +47,18 @@ def create_app() -> FastAPI:
             f'<script>window.__AGENT_TOKEN__="{token}"</script>',
         )
     else:
-        index_html = (
-            "<html><body><h1>Haier Agent</h1>"
-            f'<script>window.__AGENT_TOKEN__=\'{token}\'</script>'
-            "</body></html>"
+        FALLBACK_HTML = """<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>Haier Agent</title>
+<style>body{font-family:system-ui;display:flex;justify-content:center;align-items:center;min-height:100vh;background:#09090b;color:#a1a1aa;margin:0}
+.box{text-align:center;padding:2rem}.status{color:#22c55e;font-size:0.875rem;margin-top:1rem}code{background:#27272a;padding:2px 6px;border-radius:4px}</style></head>
+<body><div class="box"><h1 style="color:#e4e4e7">Haier Agent</h1>
+<p>API 服务运行中，前端尚未构建。</p>
+<p class="status">✓ /health OK · /docs API 文档</p>
+<p style="font-size:0.75rem;margin-top:2rem">运行 <code>cd web && npm run build</code> 构建前端</p>
+</div></body></html>"""
+        index_html = FALLBACK_HTML.replace(
+            "</div></body>",
+            f'<script>window.__AGENT_TOKEN__="{token}"</script></div></body>',
         )
 
     @app.get("/", response_class=HTMLResponse)
