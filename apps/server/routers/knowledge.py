@@ -1,4 +1,9 @@
-"""Knowledge search routes: 多模态混合搜索 + 索引管理。"""
+"""Knowledge search routes: 多模态混合搜索 + 索引管理。
+
+所有涉及 project_id 的接口均校验用户是否为该项目所属工作空间的成员。
+"""
+
+from __future__ import annotations
 
 import asyncio
 import logging
@@ -20,6 +25,7 @@ from apps.server.schemas.knowledge import (
     IndexStatusItem,
 )
 from apps.server.services.knowledge_service import KnowledgeService
+from apps.server.dependencies.project_access import check_project_access, require_project_access
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +38,10 @@ router = APIRouter(prefix="/api/knowledge", tags=["knowledge"])
 @router.post("/search")
 async def search(
     body: KnowledgeSearchRequest,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> KnowledgeSearchResponse:
-    """多模态混合搜索：向量语义 + 全文检索 + RRF 融合排序。
+    """多模态混合搜索（需为 project_id 所属工作空间的成员）。
 
     - 传 query(文本)：文本语义搜索 + 全文关键词搜索
     - 传 image(图片URL/Base64)：以图搜图、以图搜文
@@ -49,6 +55,10 @@ async def search(
             message="query、image、query_embedding 至少需要提供一个",
             status_code=400,
         )
+
+    # 指定了 project_id 时校验工作空间成员身份
+    if body.project_id:
+        await check_project_access(db, UUID(body.project_id), current_user)
 
     results = await KnowledgeService.search(
         db,
@@ -95,7 +105,8 @@ async def index_file(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    """手动触发单个文件索引到知识库。"""
+    """手动触发单个文件索引（需为该项目所属工作空间的成员）。"""
+    await check_project_access(db, project_id, user)
     count = await KnowledgeService.index_file(db, file_id, project_id, user.id)
     return MessageResponse(detail=f"已索引 {count} 个片段")
 
@@ -106,9 +117,10 @@ async def index_batch(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    """批量索引文件到知识库。"""
+    """批量索引文件（需为该项目所属工作空间的成员）。"""
     file_ids = body.file_ids or []
     pid = UUID(body.project_id)
+    await check_project_access(db, pid, user)
 
     async def _index_one(fid: str) -> int:
         try:
@@ -124,10 +136,20 @@ async def index_batch(
 @router.delete("/index/{file_id}")
 async def remove_index(
     file_id: UUID,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    """删除文件的知识库索引。"""
+    """删除文件的知识库索引（需为该文件所属项目的工作空间成员）。"""
+    # 通过 file_id 查询所属 project_id
+    from sqlalchemy import select
+    from apps.server.models.file import File
+    from apps.server.middleware.errors import NotFoundError
+    file_result = await db.execute(select(File).where(File.id == file_id))
+    file_obj = file_result.scalar_one_or_none()
+    if not file_obj:
+        raise NotFoundError("文件不存在")
+    await check_project_access(db, file_obj.project_id, current_user)
+
     await KnowledgeService.delete_file_index(db, file_id)
     return MessageResponse(detail="索引已删除")
 
@@ -135,10 +157,11 @@ async def remove_index(
 @router.get("/index/status/{project_id}")
 async def index_status(
     project_id: UUID,
-    _user: User = Depends(get_current_user),
+    # project_id 是路径参数，直接使用依赖
+    _user: User = Depends(require_project_access()),
     db: AsyncSession = Depends(get_db),
 ) -> list[IndexStatusItem]:
-    """查看项目下所有文件的索引状态。"""
+    """查看项目下所有文件的索引状态（需为该项目所属工作空间的成员）。"""
     rows = await KnowledgeService.get_index_status(db, project_id)
     return [
         IndexStatusItem(

@@ -1,7 +1,10 @@
 """Memory routes: sync, pull, list, update, delete.
 
 路径风格与 03-服务端接口与数据库.md 保持一致。
+所有涉及 project_id 的接口均校验用户是否为该项目所属工作空间的成员。
 """
+
+from __future__ import annotations
 
 from uuid import UUID
 
@@ -20,6 +23,7 @@ from apps.server.schemas.memory import (
 )
 from apps.server.schemas.common import MessageResponse
 from apps.server.services.memory_service import MemoryService
+from apps.server.dependencies.project_access import check_project_access, require_project_access
 
 router = APIRouter(prefix="/api/memory", tags=["memory"])
 
@@ -39,7 +43,8 @@ async def sync_memory(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MemoryResponse:
-    """客户端推送记忆（幂等）"""
+    """客户端推送记忆（幂等）。需为该项目所属工作空间的成员。"""
+    await check_project_access(db, UUID(body.project_id), current_user)
     m = await MemoryService.push(
         db, UUID(body.project_id), current_user.id, body.key, body.content, body.category, body.metadata
     )
@@ -52,10 +57,12 @@ async def list_memories(
     category: str | None = None,
     offset: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
+    # project_id 是路径参数，直接使用依赖
+    _user: User = Depends(require_project_access()),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MemoryListResponse:
-    """拉取项目长期记忆"""
+    """拉取项目长期记忆（需为该项目所属工作空间的成员）。"""
     items, total = await MemoryService.list_memories(
         db, project_id, current_user.id, category, offset, limit
     )
@@ -68,6 +75,8 @@ async def pull(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MemoryResponse:
+    """拉取单条记忆（需为该项目所属工作空间的成员）。"""
+    await check_project_access(db, UUID(body.project_id), current_user)
     m = await MemoryService.pull(db, UUID(body.project_id), current_user.id, body.key)
     return _to_memory_response(m)
 
@@ -79,7 +88,8 @@ async def update_memory(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MemoryResponse:
-    """手动修正记忆"""
+    """手动修正记忆（需为该项目所属工作空间的成员）。"""
+    await check_project_access(db, UUID(body.project_id), current_user)
     m = await MemoryService.push(
         db, UUID(body.project_id), current_user.id, body.key, body.content, body.category, body.metadata
     )
@@ -92,9 +102,9 @@ async def delete_memory(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    """删除记忆"""
+    """删除记忆（记忆所有者或 admin 可删除）。"""
     mem = await MemoryService.get_by_id(db, memory_id)
     if mem.user_id != current_user.id and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
         raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非记忆所有者")
     await MemoryService.delete(db, memory_id)
-    return MessageResponse(detail="Deleted")
+    return MessageResponse(detail="已删除")

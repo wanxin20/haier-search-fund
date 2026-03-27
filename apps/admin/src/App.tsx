@@ -20,6 +20,7 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Users from "./pages/Users";
 import Projects from "./pages/Projects";
+import ProjectDetail from "./pages/ProjectDetail";
 import Skills from "./pages/Skills";
 import SkillCreate from "./pages/SkillCreate";
 import SkillDetail from "./pages/SkillDetail";
@@ -103,6 +104,7 @@ function AdminLayout() {
               <Route path="" element={hasPermission("admin:dashboard") ? <Dashboard /> : <Navigate to={defaultPath} replace />} />
               <Route path="/users" element={<Users />} />
               <Route path="/projects" element={<Projects />} />
+              <Route path="/projects/:id" element={<ProjectDetail />} />
               <Route path="/skills" element={<Skills />} />
               <Route path="/skills/create" element={<SkillCreate />} />
               <Route path="/skills/:id" element={<SkillDetail />} />

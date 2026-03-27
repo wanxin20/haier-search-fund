@@ -2,10 +2,10 @@ from .base import Base, UUIDMixin, TimestampMixin
 from .enums import (
     UserRole, UserStatus, ProjectStage, SkillStatus, ReviewStatus,
     WorkflowStatus, TriggerType, MemoryCategory, AnnouncementCategory,
-    ConfigCategory, ContentType, IndexStatus, SkillFileType,
+    ConfigCategory, ContentType, IndexStatus, SkillFileType, WorkspaceMemberRole,
 )
 from .user import User
-from .project import Workspace, Project, Conversation
+from .project import Workspace, WorkspaceMember, Project, Conversation
 from .file import Directory, File
 from .skill import Skill, SkillFile, SkillReview, SkillInstallation
 from .memory import Memory, KnowledgeEmbedding
@@ -30,8 +30,10 @@ __all__ = [
     "ContentType",
     "IndexStatus",
     "SkillFileType",
+    "WorkspaceMemberRole",
     "User",
     "Workspace",
+    "WorkspaceMember",
     "Project",
     "Conversation",
     "Directory",

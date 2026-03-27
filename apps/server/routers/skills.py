@@ -20,6 +20,7 @@ from apps.server.models.enums import SkillFileType, SkillStatus, UserRole
 from apps.server.models.skill import Skill, SkillFile
 from apps.server.models.user import User
 from apps.server.schemas.common import MessageResponse
+from apps.server.dependencies.project_access import check_project_access
 from apps.server.schemas.skill import (
     InstallRequest,
     InstallResponse,
@@ -285,10 +286,11 @@ async def archive_skill(
 async def install_skill(
     skill_id: UUID,
     body: InstallRequest,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> InstallResponse:
-    """安装技能到项目"""
+    """安装技能到项目（需为该项目所属工作空间的成员）。"""
+    await check_project_access(db, UUID(body.project_id), current_user)
     inst = await SkillService.install_skill(db, skill_id, UUID(body.project_id))
     return InstallResponse(
         installation_id=str(inst.id), installed_version=inst.installed_version,

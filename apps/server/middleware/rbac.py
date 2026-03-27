@@ -1,7 +1,7 @@
 """Role-Based Access Control (RBAC) dependency factory.
 
 权限映射与 shared/schemas/conventions.json 保持一致。
-角色层级：super_admin > admin > developer > user
+角色层级：super_admin > admin > group_leader > developer > user
 """
 
 from collections.abc import Callable, Coroutine
@@ -20,14 +20,23 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "user:read", "user:write", "user:manage",
         "skill:read", "skill:write", "skill:install", "skill:submit", "skill:review", "skill:publish", "skill:archive",
         "admin:dashboard", "admin:audit", "admin:config",
-        "workspace:read", "workspace:write",
+        "workspace:read", "workspace:write", "workspace:manage_members",
         "project:read", "project:write",
         "file:read", "file:write",
         "memory:read", "memory:write",
         "workflow:read", "workflow:write",
     },
+    UserRole.GROUP_LEADER: {
+        # 组长：可创建工作空间、管理成员、在自己的工作空间下创建和管理项目
+        "workspace:read", "workspace:write", "workspace:manage_members",
+        "project:read", "project:write",
+        "file:read", "file:write",
+        "memory:read", "memory:write",
+        "workflow:read", "workflow:write",
+        "skill:read", "skill:install",
+    },
     UserRole.DEVELOPER: {
-        "workspace:read", "workspace:write",
+        "workspace:read",
         "project:read", "project:write",
         "file:read", "file:write",
         "memory:read", "memory:write",
@@ -35,7 +44,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "skill:read", "skill:write", "skill:install", "skill:submit",
     },
     UserRole.USER: {
-        "workspace:read", "workspace:write",
+        "workspace:read",
         "project:read", "project:write",
         "file:read", "file:write",
         "memory:read", "memory:write",

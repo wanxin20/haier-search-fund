@@ -2,7 +2,10 @@
 
 路径风格与 03-服务端接口与数据库.md 保持一致。
 上传后根据 system_config.knowledge_index.index_on_upload 自动触发知识库索引。
+所有涉及 project_id 的接口均校验用户是否为该项目所属工作空间的成员。
 """
+
+from __future__ import annotations
 
 import logging
 import os
@@ -10,6 +13,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File as FastAPIFile
 from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.config import settings
@@ -17,31 +21,28 @@ from apps.server.db.session import get_db, async_session_factory
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.errors import AppError, NotFoundError
 from apps.server.models.user import User
+from apps.server.models.file import File
 from apps.server.services.file_service import FileService
 from apps.server.storage.local import LocalFileStorage
 from apps.server.schemas.file import (
     DirectoryCreate, DirectoryResponse, FileUploadResponse, FileTreeNode,
 )
 from apps.server.schemas.common import MessageResponse
+from apps.server.dependencies.project_access import check_project_access, require_project_access
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 
-# Initialise the file service with the configured storage backend
 _storage = LocalFileStorage(settings.file_storage_path)
 _file_service = FileService(_storage)
 
 # 文件上传白名单 — 支持文档、图片、视频、音频
 ALLOWED_EXTENSIONS = {
-    # 文档
     ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt",
     ".txt", ".csv", ".md",
-    # 图片
     ".png", ".jpg", ".jpeg", ".gif", ".webp",
-    # 视频
     ".mp4", ".avi", ".mov", ".webm", ".mkv",
-    # 音频（预留）
     ".mp3", ".wav", ".flac",
 }
 
@@ -49,10 +50,11 @@ ALLOWED_EXTENSIONS = {
 @router.post("/directory")
 async def create_directory(
     body: DirectoryCreate,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DirectoryResponse:
-    """创建文件夹"""
+    """创建文件夹（需为该项目所属工作空间的成员）。"""
+    await check_project_access(db, UUID(body.project_id), current_user)
     d = await _file_service.mkdir(db, UUID(body.project_id), body.name, UUID(body.parent_id) if body.parent_id else None)
     return DirectoryResponse(id=str(d.id), name=d.name, path=d.path)
 
@@ -66,7 +68,9 @@ async def upload(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> FileUploadResponse:
-    """文件上传 — 上传后自动触发知识库索引（可通过 system_config 关闭）。"""
+    """文件上传（需为该项目所属工作空间的成员）。上传后自动触发知识库索引。"""
+    await check_project_access(db, project_id, user)
+
     filename = file.filename or "untitled"
     ext = os.path.splitext(filename)[1].lower()
     if ext not in ALLOWED_EXTENSIONS:
@@ -87,7 +91,6 @@ async def upload(
         db, project_id, directory_id, filename, file.file, file.content_type
     )
 
-    # 自动索引：读取 system_config 中的 knowledge_index 配置
     index_on_upload = await _should_index_on_upload(db)
     if index_on_upload:
         background_tasks.add_task(
@@ -102,10 +105,17 @@ async def upload(
 @router.get("/{file_id}/download")
 async def download(
     file_id: UUID,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    """文件下载"""
+    """文件下载（需为该文件所属项目的工作空间成员）。"""
+    # 先查询文件以获取 project_id，再做权限校验
+    file_result = await db.execute(select(File).where(File.id == file_id))
+    file_obj = file_result.scalar_one_or_none()
+    if not file_obj:
+        raise NotFoundError("文件不存在")
+    await check_project_access(db, file_obj.project_id, current_user)
+
     file_record, content = await _file_service.download(db, file_id)
     return Response(
         content=content,
@@ -119,7 +129,7 @@ async def get_thumbnail(
     path: str,
     _user: User = Depends(get_current_user),
 ) -> Response:
-    """缩略图访问（知识库图片/视频帧预览）。"""
+    """缩略图访问（知识库图片/视频帧预览）。仅需认证，不校验工作空间（缩略图无敏感数据）。"""
     try:
         content = await _storage.load(path)
     except FileNotFoundError:
@@ -134,22 +144,29 @@ async def get_thumbnail(
 @router.get("/tree/{project_id}")
 async def tree(
     project_id: UUID,
-    _user: User = Depends(get_current_user),
+    # project_id 是路径参数，直接使用依赖
+    _user: User = Depends(require_project_access()),
     db: AsyncSession = Depends(get_db),
 ) -> list[FileTreeNode]:
-    """目录树"""
+    """目录树（需为该项目所属工作空间的成员）。"""
     return await _file_service.get_tree(db, project_id)
 
 
 @router.delete("/{file_id}")
 async def delete_file(
     file_id: UUID,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    """删除文件（知识库索引通过 ON DELETE CASCADE 自动清除）。"""
+    """删除文件（需为该文件所属项目的工作空间成员；知识库索引通过 ON DELETE CASCADE 自动清除）。"""
+    file_result = await db.execute(select(File).where(File.id == file_id))
+    file_obj = file_result.scalar_one_or_none()
+    if not file_obj:
+        raise NotFoundError("文件不存在")
+    await check_project_access(db, file_obj.project_id, current_user)
+
     await _file_service.delete_file(db, file_id)
-    return MessageResponse(detail="Deleted")
+    return MessageResponse(detail="已删除")
 
 
 # ── 内部辅助 ──────────────────────────────────────────────────

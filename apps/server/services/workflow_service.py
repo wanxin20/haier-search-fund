@@ -10,8 +10,9 @@ from apps.server.middleware.errors import ForbiddenError, NotFoundError
 from apps.server.models.project import Project
 from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
-from apps.server.models.enums import TriggerType, UserRole, WorkflowStatus
+from apps.server.models.enums import TriggerType, WorkflowStatus
 from apps.server.schemas.workflow import TriggerConfig, WorkflowStep
+from apps.server.dependencies.project_access import _is_admin, _is_workspace_member
 
 
 class WorkflowService:
@@ -63,13 +64,15 @@ class WorkflowService:
 
     @staticmethod
     async def _check_ownership(db: AsyncSession, wf: Workflow, current_user: User) -> None:
-        """校验当前用户是否为工作流所属项目的 owner 或 admin"""
-        if current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+        """校验当前用户是否有权限操作工作流：admin 或工作空间成员均可。"""
+        if _is_admin(current_user):
             return
         result = await db.execute(select(Project).where(Project.id == wf.project_id))
         project = result.scalar_one_or_none()
-        if not project or project.owner_id != current_user.id:
-            raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非资源所有者")
+        if not project:
+            raise NotFoundError("工作流关联的项目不存在")
+        if not await _is_workspace_member(db, project.workspace_id, current_user.id):
+            raise ForbiddenError(code="NOT_WORKSPACE_MEMBER", message="您不是该工作流所属工作空间的成员")
 
     @staticmethod
     async def update_workflow(
@@ -98,6 +101,7 @@ class WorkflowService:
         if status is not None:
             wf.status = status
         await db.flush()
+        await db.refresh(wf)
         return wf
 
     @staticmethod
@@ -115,4 +119,5 @@ class WorkflowService:
         wf.run_count += 1
         wf.last_run_at = datetime.now(timezone.utc).isoformat()
         await db.flush()
+        await db.refresh(wf)
         return wf

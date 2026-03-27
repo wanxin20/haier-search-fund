@@ -8,7 +8,7 @@ import { listUsers, updateUserStatus, deleteUser as deleteUserApi } from "../ser
 import { register } from "../services/auth";
 
 const ROLE_COLORS: Record<string, string> = {
-  super_admin: "red", admin: "blue", developer: "green", user: "default",
+  super_admin: "red", admin: "blue", group_leader: "purple", developer: "green", user: "default",
 };
 
 export default function Users() {
@@ -104,6 +104,7 @@ export default function Users() {
             <Select options={[
               { value: "user", label: "普通用户" },
               { value: "developer", label: "开发者" },
+              { value: "group_leader", label: "组长" },
               { value: "admin", label: "管理员" },
             ]} />
           </Form.Item>
