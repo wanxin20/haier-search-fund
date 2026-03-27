@@ -1,9 +1,9 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Terminal, Activity, Server, Shield, Cpu, HardDrive, Network, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getHealth, type HealthData } from '../../lib/api';
+import { getHealth, getSessions, type HealthData, type SessionInfo } from '../../lib/api';
 
 function formatUptime(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -13,28 +13,19 @@ function formatUptime(seconds: number): string {
   return `${m}m`;
 }
 
-function SandboxGrid() {
-  const cells = useMemo(() =>
-    Array.from({ length: 64 }, () => {
-      const status = Math.random();
-      let color = 'bg-emerald-500/20 border-emerald-500/50';
-      if (status > 0.8) color = 'bg-amber-500/20 border-amber-500/50';
-      if (status > 0.95) color = 'bg-red-500/20 border-red-500/50 animate-pulse';
-      if (status < 0.1) color = 'bg-zinc-800 border-zinc-700';
-      return color;
-    }), []);
-
+function SandboxPlaceholder() {
   return (
-    <div className="grid grid-cols-8 gap-2 mb-4">
-      {cells.map((color, i) => (
-        <div key={i} className={`aspect-square rounded border ${color} transition-colors`} title={`Sandbox #${i}`} />
-      ))}
+    <div className="flex flex-col items-center justify-center py-8 text-zinc-500">
+      <Server className="w-8 h-8 mb-3 text-zinc-600" />
+      <p className="text-sm">沙盒监控即将推出</p>
+      <p className="text-xs text-zinc-600 mt-1">技能执行时将实时显示沙盒状态</p>
     </div>
   );
 }
 
 export function Console() {
   const [health, setHealth] = useState<HealthData | null>(null);
+  const [recentSessions, setRecentSessions] = useState<SessionInfo[]>([]);
 
   useEffect(() => {
     const poll = async () => {
@@ -53,6 +44,11 @@ export function Console() {
     poll();
     const id = setInterval(poll, 10_000);
     return () => clearInterval(id);
+  }, []);
+
+  // Load recent sessions as audit trail
+  useEffect(() => {
+    getSessions().then(s => setRecentSessions(s.slice(0, 5))).catch(() => {});
   }, []);
 
   const healthStatus = health ? (health.status === 'ok' ? '正常' : '异常') : '--';
@@ -110,10 +106,8 @@ export function Console() {
                 计算集群负载
               </h3>
               <div className="space-y-6">
-                <ResourceBar label="CPU 使用率" value={health?.cpu_percent ?? 0} color="bg-amber-500" live={!!health} />
-                <ResourceBar label="内存 (RAM)" value={78} color="bg-indigo-500" live={false} />
-                <ResourceBar label="GPU VRAM" value={92} color="bg-red-500" live={false} />
-                <ResourceBar label="存储 I/O" value={45} color="bg-emerald-500" live={false} />
+                <ResourceBar label="CPU 使用率" value={health?.cpu_percent ?? 0} color="bg-amber-500" />
+                <ResourceBar label="内存 (RSS)" value={health ? Math.min(100, Math.round(health.memory_mb / 10.24)) : 0} color="bg-indigo-500" />
               </div>
             </div>
 
@@ -122,17 +116,7 @@ export function Console() {
                 <HardDrive className="w-5 h-5 text-indigo-400" />
                 Podman 沙盒矩阵
               </h3>
-              <SandboxGrid />
-              <div className="flex items-center justify-between text-xs text-zinc-400 mt-4">
-                <div className="flex items-center gap-4">
-                  <span className="flex items-center gap-1"><div className="w-2 h-2 rounded bg-emerald-500/50"></div> 健康</span>
-                  <span className="flex items-center gap-1"><div className="w-2 h-2 rounded bg-amber-500/50"></div> 高负载</span>
-                  <span className="flex items-center gap-1"><div className="w-2 h-2 rounded bg-red-500/50"></div> 超时</span>
-                </div>
-                <Button variant="outline" size="sm" className="h-7 text-xs border-zinc-700 text-zinc-300 hover:bg-zinc-800">
-                  清理僵尸进程
-                </Button>
-              </div>
+              <SandboxPlaceholder />
             </div>
           </div>
 
@@ -142,36 +126,22 @@ export function Console() {
               <Shield className="w-5 h-5 text-indigo-400" />
               近期审计事件
             </h3>
-            <div className="space-y-4">
-              <AuditRow
-                time="10:42:05"
-                user="admin@company.com"
-                action="更新全局模型路由"
-                target="Gemini 3.1 Pro -> 默认"
-                status="success"
-              />
-              <AuditRow
-                time="10:15:22"
-                user="system"
-                action="自动扩展沙盒集群"
-                target="节点: 12 -> 16"
-                status="success"
-              />
-              <AuditRow
-                time="09:58:11"
-                user="j.doe@company.com"
-                action="HITL 审批被拒绝"
-                target="操作: 发送邮件 (市场部)"
-                status="warning"
-              />
-              <AuditRow
-                time="09:12:45"
-                user="system"
-                action="MCP 连接器授权失败"
-                target="Workday HR (Token 已过期)"
-                status="error"
-              />
-            </div>
+            {recentSessions.length === 0 ? (
+              <p className="text-sm text-zinc-500">暂无会话记录</p>
+            ) : (
+              <div className="space-y-4">
+                {recentSessions.map(s => (
+                  <AuditRow
+                    key={s.session_id}
+                    time={s.created_at?.slice(11, 19) || '--:--:--'}
+                    user={s.project_id}
+                    action={s.title || '未命名会话'}
+                    target={s.session_id.slice(0, 8)}
+                    status="success"
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </ScrollArea>
@@ -214,14 +184,11 @@ function KPICard({ title, value, subtitle, icon: Icon, color }: { title: string,
   );
 }
 
-function ResourceBar({ label, value, color, live }: { label: string, value: number, color: string, live?: boolean }) {
+function ResourceBar({ label, value, color }: { label: string, value: number, color: string }) {
   return (
     <div>
       <div className="flex justify-between mb-2 text-sm">
-        <span className="text-zinc-300 flex items-center gap-1">
-          {label}
-          {live === false && <span className="text-xs text-zinc-600 font-normal">(模拟)</span>}
-        </span>
+        <span className="text-zinc-300">{label}</span>
         <span className="text-zinc-400 font-mono">{value}%</span>
       </div>
       <div className="h-2 bg-zinc-800 rounded-full overflow-hidden">

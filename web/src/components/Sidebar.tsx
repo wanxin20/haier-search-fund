@@ -4,6 +4,7 @@ import { ModuleType } from '../App';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
 import { ThemeSelector } from './ThemeSelector';
+import { useAuthContext } from '../contexts/AuthContext';
 
 interface SidebarProps {
   activeModule: ModuleType;
@@ -12,6 +13,7 @@ interface SidebarProps {
 
 export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const { user } = useAuthContext();
 
   const navItems: { id: ModuleType; icon: any; label: string }[] = [
     { id: 'workspace', icon: LayoutDashboard, label: '工作区' },
@@ -89,12 +91,11 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
 
           <div className="flex items-center w-full p-2 mt-2 border-t border-zinc-800 pt-4">
             <Avatar className="w-8 h-8 shrink-0 mx-1">
-              <AvatarImage src="https://github.com/shadcn.png" />
-              <AvatarFallback>U</AvatarFallback>
+              <AvatarFallback>{user?.display_name?.[0] ?? 'U'}</AvatarFallback>
             </Avatar>
             <div className="ml-3 flex flex-col opacity-0 group-hover:opacity-100 transition-opacity duration-300 overflow-hidden">
-              <span className="text-sm font-medium text-zinc-200 truncate">管理员用户</span>
-              <span className="text-xs text-zinc-400 truncate">IT 部门</span>
+              <span className="text-sm font-medium text-zinc-200 truncate">{user?.display_name ?? '未登录'}</span>
+              <span className="text-xs text-zinc-400 truncate">{user?.role ?? ''}</span>
             </div>
           </div>
         </div>

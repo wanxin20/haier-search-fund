@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Database, BrainCircuit, BookOpen, Link, Search, AlertCircle, Trash2, Plus, X } from 'lucide-react';
+import { Database, BrainCircuit, BookOpen, Link, Search, AlertCircle, Trash2, Plus, X, Network } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
@@ -276,36 +276,18 @@ export function DataVFS() {
           </ScrollArea>
         </TabsContent>
 
-        {/* ── MCP Tab (unchanged) ── */}
+        {/* ── MCP Tab ── */}
         <TabsContent value="mcp" className="flex-1 overflow-hidden flex flex-col mt-0 p-8">
           <div className="max-w-4xl mx-auto w-full">
             <h2 className="text-2xl font-bold text-zinc-100 mb-2">企业连接器 (MCP)</h2>
             <p className="text-zinc-400 mb-8">管理外部系统的 OAuth SSO 授权。这些授权允许您的智能体代表您安全地访问企业数据。</p>
 
-            <div className="space-y-4">
-              <ConnectorCard
-                name="企业 ERP"
-                desc="SAP S/4HANA - 读取财务分类账和库存的权限。"
-                status="connected"
-                lastSync="10 分钟前"
-              />
-              <ConnectorCard
-                name="Jira Cloud"
-                desc="Atlassian - 对项目问题和冲刺的读/写权限。"
-                status="connected"
-                lastSync="1 小时前"
-              />
-              <ConnectorCard
-                name="Salesforce CRM"
-                desc="客户数据、潜在客户和机会管道。"
-                status="unauthorized"
-              />
-              <ConnectorCard
-                name="Workday HR"
-                desc="员工目录、组织结构图和休假余额。"
-                status="error"
-                errorMsg="Token 已过期。请重新授权。"
-              />
+            <div className="flex flex-col items-center justify-center py-16 text-zinc-500">
+              <Network className="w-12 h-12 mb-4 text-zinc-600" />
+              <p className="text-lg font-medium text-zinc-300 mb-2">即将推出</p>
+              <p className="text-sm text-zinc-500 text-center max-w-md">
+                MCP 连接器管理功能正在开发中。届时您可以在此配置 ERP、CRM 等企业系统的 OAuth 授权。
+              </p>
             </div>
           </div>
         </TabsContent>
@@ -314,44 +296,3 @@ export function DataVFS() {
   );
 }
 
-function ConnectorCard({ name, desc, status, lastSync, errorMsg }: { name: string, desc: string, status: 'connected' | 'unauthorized' | 'error', lastSync?: string, errorMsg?: string }) {
-  return (
-    <div className="p-5 rounded-xl border border-zinc-800 bg-zinc-900/50 flex items-center justify-between">
-      <div className="flex items-start gap-4">
-        <div className={`w-12 h-12 rounded-lg flex items-center justify-center shrink-0 ${
-          status === 'connected' ? 'bg-emerald-500/10 border border-emerald-500/20' :
-          status === 'error' ? 'bg-red-500/10 border border-red-500/20' :
-          'bg-zinc-800 border border-zinc-700'
-        }`}>
-          <Link className={`w-6 h-6 ${
-            status === 'connected' ? 'text-emerald-400' :
-            status === 'error' ? 'text-red-400' :
-            'text-zinc-400'
-          }`} />
-        </div>
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <h3 className="text-lg font-semibold text-zinc-100">{name}</h3>
-            {status === 'connected' && <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20">已连接</Badge>}
-            {status === 'unauthorized' && <Badge variant="outline" className="text-zinc-400 border-zinc-700 bg-zinc-900">未授权</Badge>}
-            {status === 'error' && <Badge variant="destructive" className="bg-red-500/20 text-red-400 border-red-500/30 hover:bg-red-500/20">错误</Badge>}
-          </div>
-          <p className="text-sm text-zinc-400 mb-2">{desc}</p>
-          {status === 'connected' && <p className="text-xs text-zinc-400">上次同步：{lastSync}</p>}
-          {status === 'error' && <p className="text-xs text-red-400 flex items-center gap-1"><AlertCircle className="w-3 h-3" /> {errorMsg}</p>}
-        </div>
-      </div>
-      <div>
-        {status === 'connected' ? (
-          <Button variant="outline" className="border-zinc-700 text-zinc-300 hover:bg-zinc-800 hover:text-white">
-            管理
-          </Button>
-        ) : (
-          <Button className="bg-indigo-600 hover:bg-indigo-700 text-white">
-            OAuth SSO 登录
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}

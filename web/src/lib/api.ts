@@ -211,6 +211,16 @@ export async function getSkills(): Promise<SkillInfo[]> {
   return jsonGet('/agent/skills');
 }
 
+export async function installLocalSkill(source: string, name?: string): Promise<{ ok: boolean; name: string }> {
+  const res = await apiFetch('/agent/skills/install', {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ source, name }),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
 // ── Sessions ──
 
 export interface SessionInfo {

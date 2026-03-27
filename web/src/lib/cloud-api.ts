@@ -180,6 +180,7 @@ export interface CloudMemory {
   version: number;
 }
 
-export async function getCloudMemories(projectId: string): Promise<CloudMemory[]> {
-  return jsonGetList(`/api/proxy/api/memory/${projectId}`);
-}
+// Cloud memory sync endpoint — will be used in DataVFS Phase 2
+// export async function getCloudMemories(projectId: string): Promise<CloudMemory[]> {
+//   return jsonGetList(`/api/proxy/api/memory/${projectId}`);
+// }

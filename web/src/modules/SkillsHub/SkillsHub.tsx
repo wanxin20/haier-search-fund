@@ -6,8 +6,9 @@ import { Badge } from '../../components/ui/badge';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { getCloudSkills, installSkill, type CloudSkill } from '../../lib/cloud-api';
-import { getSkills, type SkillInfo } from '../../lib/api';
+import { getSkills, installLocalSkill, type SkillInfo } from '../../lib/api';
 import { useProjectContext } from '../../contexts/ProjectContext';
+import { useToast } from '../../hooks/useToast';
 
 export function SkillsHub() {
   const [view, setView] = useState<'discover' | 'builder'>('discover');
@@ -111,14 +112,29 @@ function DiscoverView({ selectedSkill, setSelectedSkill }: {
     fetchSkills();
   }, [fetchSkills]);
 
+  const toast = useToast();
+
   const handleInstall = async (skill: CloudSkill) => {
     if (!activeProject) return;
     setInstallingId(skill.id);
     try {
+      // 1. Register on cloud
       await installSkill(skill.id, activeProject.id);
+      // 2. Trigger local registry scan so the skill is available to Agent
+      try {
+        await installLocalSkill(skill.slug || skill.name);
+      } catch {
+        // Local install may fail if skill has no downloadable package — still mark as installed
+      }
       setInstalledIds(prev => new Set(prev).add(skill.id));
+      // 3. Refresh local skills list
+      try {
+        const updated = await getSkills();
+        setLocalSkills(updated);
+      } catch { /* non-critical */ }
+      toast.show(`技能「${skill.name}」已安装`);
     } catch {
-      // Silently fail - could show toast in future
+      toast.show('安装失败，请重试');
     } finally {
       setInstallingId(null);
     }
