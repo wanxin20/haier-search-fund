@@ -17,7 +17,7 @@ export default function AuthGuard() {
     return <Navigate to="/login" replace />;
   }
 
-  if (user.role !== "admin" && user.role !== "super_admin") {
+  if (!user.permissions || user.permissions.length === 0) {
     return (
       <Result
         status="403"

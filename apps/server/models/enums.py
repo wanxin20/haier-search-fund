@@ -74,6 +74,24 @@ class TriggerType(StrEnum):
 class MemoryCategory(StrEnum):
     """记忆分类"""
     GENERAL = "general"     # 通用记忆
+    KNOWLEDGE = "knowledge" # 知识库索引锚点
+
+
+class ContentType(StrEnum):
+    """知识库内容类型"""
+    TEXT = "text"                        # 文本分块
+    IMAGE = "image"                      # 图片
+    VIDEO = "video"                      # 视频整体
+    VIDEO_FRAME = "video_frame"          # 视频关键帧
+    AUDIO_TRANSCRIPT = "audio_transcript"  # 音频转写
+
+
+class IndexStatus(StrEnum):
+    """文件索引状态"""
+    PENDING = "pending"         # 等待索引
+    PROCESSING = "processing"   # 索引中
+    COMPLETED = "completed"     # 索引完成
+    FAILED = "failed"           # 索引失败
 
 
 # ── 系统管理相关 ──────────────────────────────────────────────
@@ -91,18 +109,10 @@ class ConfigCategory(StrEnum):
     CLIENT = "client"       # 客户端配置（无需登录即可获取）
 
 
-# ── 安全扫描相关 ──────────────────────────────────────────────
+# ── 技能附件相关 ──────────────────────────────────────────────
 
-class ScanSeverity(StrEnum):
-    """代码安全扫描问题严重等级"""
-    WARNING = "warning"     # 警告，可能存在风险
-    ERROR = "error"         # 错误，存在安全隐患
-    CRITICAL = "critical"   # 严重，存在高危漏洞
-
-
-class RiskLevel(StrEnum):
-    """代码扫描整体风险等级"""
-    NONE = "none"           # 无风险
-    WARNING = "warning"     # 低风险
-    ERROR = "error"         # 中风险
-    CRITICAL = "critical"   # 高风险，禁止发布
+class SkillFileType(StrEnum):
+    """技能附件类型（对应 Agent Skills 标准目录结构）"""
+    SCRIPT = "script"         # 可执行脚本（scripts/ 目录）
+    REFERENCE = "reference"   # 参考文档（references/ 目录）
+    ASSET = "asset"           # 模板/配置资源（assets/ 目录）

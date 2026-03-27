@@ -45,6 +45,20 @@ class KnowledgeEmbedding(UUIDMixin, TimestampMixin, Base):
     chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
     # pgvector column is defined via raw SQL in migration; SQLAlchemy sees it as a generic column
     # embedding: vector(1024) - handled at migration level
+    # tsv: tsvector - handled at migration level (trigger auto-maintained)
+
+    # ── 多模态扩展字段（003 迁移添加）──
+    content_type: Mapped[str | None] = mapped_column(
+        String(16), default="text", server_default="text"
+    )
+    thumbnail_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("files.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    source_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     metadata_: Mapped[dict[str, Any] | None] = mapped_column(
         "metadata", JSONB, nullable=True
     )

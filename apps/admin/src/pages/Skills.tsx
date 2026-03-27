@@ -1,82 +1,179 @@
 import { useEffect, useState } from "react";
-import { Table, Tag, Button, Space, Tabs, Modal, Input, message } from "antd";
+import { useNavigate } from "react-router-dom";
+import { Table, Tag, Button, Space, Tabs, Select, Popconfirm, message } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
-import type { SkillRecord, ApiErrorResponse } from "../types";
-import { listSkills, reviewSkill, publishSkill, archiveSkill } from "../services/skills";
+import type { SkillRecord, SkillCategoryItem, ApiErrorResponse } from "../types";
+import { useAuth } from "../contexts/AuthContext";
+import {
+  listSkills,
+  getCategories,
+  submitSkill,
+  publishSkill,
+  archiveSkill,
+  deleteSkill,
+} from "../services/skills";
 
+/** 状态颜色映射 */
 const STATUS_COLORS: Record<string, string> = {
-  draft: "default", submitted: "orange", published: "green", archived: "red",
+  draft: "default",
+  submitted: "orange",
+  published: "green",
+  archived: "red",
 };
+
+/** 状态中文标签 */
 const STATUS_LABELS: Record<string, string> = {
-  draft: "草稿", submitted: "待审核", published: "已发布", archived: "已下架",
+  draft: "草稿",
+  submitted: "待审核",
+  published: "已发布",
+  archived: "已下架",
 };
 
 export default function Skills() {
+  const navigate = useNavigate();
+  const { hasPermission } = useAuth();
   const [data, setData] = useState<SkillRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [tab, setTab] = useState<string | undefined>(undefined);
-  const [reviewModal, setReviewModal] = useState<{ open: boolean; skillId: string }>({ open: false, skillId: "" });
-  const [comment, setComment] = useState("");
+  const [category, setCategory] = useState<string | undefined>(undefined);
+  const [categories, setCategories] = useState<SkillCategoryItem[]>([]);
 
-  const fetchSkills = (status?: string) => {
+  /** 加载技能列表 */
+  const fetchSkills = (status?: string, cat?: string) => {
     setLoading(true);
-    listSkills({ status, limit: 100 })
-      .then((res) => { setData(res.data.items); setTotal(res.data.total); })
+    listSkills({ status, category: cat, limit: 100 })
+      .then((res) => {
+        setData(res.data.items);
+        setTotal(res.data.total);
+      })
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchSkills(tab); }, [tab]);
+  /** 加载分类列表 */
+  useEffect(() => {
+    getCategories().then((res) => setCategories(res.data.categories));
+  }, []);
 
-  const handleReview = async (approved: boolean) => {
+  useEffect(() => {
+    fetchSkills(tab, category);
+  }, [tab, category]);
+
+  /** 提交审核 */
+  const handleSubmit = async (id: string) => {
     try {
-      await reviewSkill(reviewModal.skillId, { approved, comment });
-      message.success(approved ? "审核通过" : "已拒绝");
-      setReviewModal({ open: false, skillId: "" });
-      setComment("");
-      fetchSkills(tab);
+      await submitSkill(id);
+      message.success("已提交审核");
+      fetchSkills(tab, category);
     } catch (err) {
-      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败");
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "提交失败",
+      );
     }
   };
 
+  /** 发布/重新上架 */
   const handlePublish = async (id: string) => {
     await publishSkill(id);
     message.success("已发布");
-    fetchSkills(tab);
+    fetchSkills(tab, category);
   };
 
+  /** 下架 */
   const handleArchive = async (id: string) => {
     await archiveSkill(id);
     message.success("已下架");
-    fetchSkills(tab);
+    fetchSkills(tab, category);
+  };
+
+  /** 删除 */
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteSkill(id);
+      message.success("已删除");
+      fetchSkills(tab, category);
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败",
+      );
+    }
   };
 
   const columns: ColumnsType<SkillRecord> = [
-    { title: "名称", dataIndex: "name", key: "name" },
-    { title: "标识", dataIndex: "slug", key: "slug" },
+    {
+      title: "名称",
+      dataIndex: "name",
+      key: "name",
+      render: (name: string, record) => (
+        <a onClick={() => navigate(`/skills/${record.id}`)}>{name}</a>
+      ),
+    },
+    { title: "标识", dataIndex: "slug", key: "slug", width: 150 },
+    { title: "分类", dataIndex: "category", key: "category", width: 100 },
     { title: "版本", dataIndex: "version", key: "version", width: 80 },
     {
-      title: "状态", dataIndex: "status", key: "status",
-      render: (s: string) => <Tag color={STATUS_COLORS[s]}>{STATUS_LABELS[s] || s}</Tag>,
+      title: "状态",
+      dataIndex: "status",
+      key: "status",
+      width: 100,
+      render: (s: string) => (
+        <Tag color={STATUS_COLORS[s]}>{STATUS_LABELS[s] || s}</Tag>
+      ),
     },
     { title: "下载量", dataIndex: "downloads", key: "downloads", width: 80 },
     {
-      title: "操作", key: "actions",
+      title: "操作",
+      key: "actions",
+      width: 240,
       render: (_, record) => (
         <Space>
-          {record.status === "submitted" && (
-            <Button size="small" type="primary" onClick={() => setReviewModal({ open: true, skillId: record.id })}>
+          <Button
+            size="small"
+            onClick={() => navigate(`/skills/${record.id}`)}
+          >
+            详情
+          </Button>
+          {/* 草稿 → 提交审核（需要 skill:submit 权限） */}
+          {record.status === "draft" && hasPermission("skill:submit") && (
+            <Popconfirm title="确认提交审核？" onConfirm={() => handleSubmit(record.id)}>
+              <Button size="small" type="primary">
+                提交审核
+              </Button>
+            </Popconfirm>
+          )}
+          {/* 待审核 → 跳转详情页审核 */}
+          {record.status === "submitted" && hasPermission("skill:review") && (
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => navigate(`/skills/${record.id}`)}
+            >
               审核
             </Button>
           )}
-          {record.status === "archived" && (
-            <Button size="small" onClick={() => handlePublish(record.id)}>重新上架</Button>
+          {/* 已下架 → 重新上架 */}
+          {record.status === "archived" && hasPermission("skill:publish") && (
+            <Button size="small" onClick={() => handlePublish(record.id)}>
+              重新上架
+            </Button>
           )}
-          {record.status === "published" && (
-            <Button size="small" danger onClick={() => handleArchive(record.id)}>下架</Button>
+          {/* 已发布 → 下架 */}
+          {record.status === "published" && hasPermission("skill:archive") && (
+            <Button size="small" danger onClick={() => handleArchive(record.id)}>
+              下架
+            </Button>
           )}
+          {/* 草稿/已下架 → 删除 */}
+          {(record.status === "draft" || record.status === "archived") &&
+            hasPermission("skill:write") && (
+              <Popconfirm title="确认删除？不可恢复" onConfirm={() => handleDelete(record.id)}>
+                <Button size="small" danger>
+                  删除
+                </Button>
+              </Popconfirm>
+            )}
         </Space>
       ),
     },
@@ -84,29 +181,49 @@ export default function Skills() {
 
   return (
     <div>
-      <h2 style={{ marginBottom: 16 }}>技能管理</h2>
-      <Tabs
-        activeKey={tab || "all"}
-        onChange={(k) => setTab(k === "all" ? undefined : k)}
-        items={[
-          { key: "all", label: "全部" },
-          { key: "submitted", label: "待审核" },
-          { key: "published", label: "已发布" },
-          { key: "draft", label: "草稿" },
-          { key: "archived", label: "已下架" },
-        ]}
+      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
+        <h2 style={{ margin: 0 }}>技能管理</h2>
+        {hasPermission("skill:write") && (
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => navigate("/skills/create")}
+          >
+            创建技能
+          </Button>
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>
+        <Tabs
+          activeKey={tab || "all"}
+          onChange={(k) => setTab(k === "all" ? undefined : k)}
+          items={[
+            { key: "all", label: "全部" },
+            { key: "submitted", label: "待审核" },
+            { key: "published", label: "已发布" },
+            { key: "draft", label: "草稿" },
+            { key: "archived", label: "已下架" },
+          ]}
+          style={{ flex: 1 }}
+        />
+        <Select
+          placeholder="分类筛选"
+          allowClear
+          style={{ width: 150 }}
+          value={category}
+          onChange={(v) => setCategory(v)}
+          options={categories.map((c) => ({ label: c.label, value: c.code }))}
+        />
+      </div>
+
+      <Table
+        columns={columns}
+        dataSource={data}
+        rowKey="id"
+        loading={loading}
+        pagination={{ total, pageSize: 100 }}
       />
-      <Table columns={columns} dataSource={data} rowKey="id" loading={loading} pagination={{ total, pageSize: 100 }} />
-      <Modal
-        title="技能审核" open={reviewModal.open}
-        onCancel={() => { setReviewModal({ open: false, skillId: "" }); setComment(""); }}
-        footer={[
-          <Button key="reject" danger onClick={() => handleReview(false)}>拒绝</Button>,
-          <Button key="approve" type="primary" onClick={() => handleReview(true)}>通过</Button>,
-        ]}
-      >
-        <Input.TextArea rows={3} placeholder="审核意见（可选）" value={comment} onChange={(e) => setComment(e.target.value)} />
-      </Modal>
     </div>
   );
 }

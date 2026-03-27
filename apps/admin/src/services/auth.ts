@@ -1,6 +1,6 @@
 import api from "./api";
 import type { AxiosResponse } from "axios";
-import type { UserInfo, TokenResponse, LoginRequest } from "../types";
+import type { UserInfo, TokenResponse, LoginRequest, MyPermissionsResponse } from "../types";
 
 export function login(data: LoginRequest): Promise<AxiosResponse<TokenResponse>> {
   return api.post("/auth/login", data);
@@ -8,6 +8,10 @@ export function login(data: LoginRequest): Promise<AxiosResponse<TokenResponse>>
 
 export function getMe(): Promise<AxiosResponse<UserInfo>> {
   return api.get("/auth/me");
+}
+
+export function getMyPermissions(): Promise<AxiosResponse<MyPermissionsResponse>> {
+  return api.get("/roles/me");
 }
 
 export function register(data: {

@@ -6,7 +6,6 @@ from .skill_service import SkillService
 from .memory_service import MemoryService
 from .workflow_service import WorkflowService
 from .analytics_service import AnalyticsService
-from .skill_scanner import SkillScanner
 from .task_runner import task_runner
 
 __all__ = [
@@ -18,6 +17,5 @@ __all__ = [
     "MemoryService",
     "WorkflowService",
     "AnalyticsService",
-    "SkillScanner",
     "task_runner",
 ]

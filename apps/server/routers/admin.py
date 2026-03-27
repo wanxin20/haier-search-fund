@@ -114,6 +114,15 @@ async def update_config(
     if body.description is not None:
         cfg.description = body.description
     await db.flush()
+
+    # 配置变更后清除对应的服务层缓存，使其热更新
+    if cfg.key == "embedding_model":
+        from apps.server.services.embedding_service import invalidate_embedding_config_cache
+        invalidate_embedding_config_cache()
+    elif cfg.key == "knowledge_index":
+        from apps.server.services.knowledge_service import invalidate_index_config_cache
+        invalidate_index_config_cache()
+
     return IdResponse(id=str(cfg.id), detail="Updated")
 
 

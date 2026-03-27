@@ -1,12 +1,13 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
-import type { UserInfo, TokenResponse } from "../types";
-import { getMe, login as loginApi } from "../services/auth";
+import type { UserInfo } from "../types";
+import { getMe, login as loginApi, getMyPermissions } from "../services/auth";
 
 interface AuthState {
   user: UserInfo | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
+  hasPermission: (perm: string) => boolean;
 }
 
 const AuthContext = createContext<AuthState>({
@@ -14,7 +15,17 @@ const AuthContext = createContext<AuthState>({
   loading: true,
   login: async () => {},
   logout: () => {},
+  hasPermission: () => false,
 });
+
+async function fetchPermissions(): Promise<string[]> {
+  try {
+    const res = await getMyPermissions();
+    return res.data.permissions;
+  } catch {
+    return [];
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null);
@@ -27,21 +38,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
-    getMe()
-      .then((res) => setUser(res.data))
-      .catch(() => {
+    (async () => {
+      try {
+        const [meRes, perms] = await Promise.all([getMe(), fetchPermissions()]);
+        setUser({ ...meRes.data, permissions: perms });
+      } catch {
         localStorage.removeItem("access_token");
         localStorage.removeItem("refresh_token");
         localStorage.removeItem("user");
-      })
-      .finally(() => setLoading(false));
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
 
   const login = useCallback(async (username: string, password: string) => {
     const res = await loginApi({ username, password });
     localStorage.setItem("access_token", res.data.access_token);
     localStorage.setItem("refresh_token", res.data.refresh_token);
-    setUser(res.data.user ?? null);
+    const perms = await fetchPermissions();
+    const loginUser = res.data.user;
+    if (loginUser) {
+      setUser({ ...loginUser, permissions: perms });
+    }
   }, []);
 
   const logout = useCallback(() => {
@@ -51,8 +70,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const hasPermission = useCallback(
+    (perm: string): boolean => {
+      if (!user) return false;
+      return user.permissions.includes("*") || user.permissions.includes(perm);
+    },
+    [user],
+  );
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );
