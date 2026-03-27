@@ -72,4 +72,9 @@ def create_app() -> FastAPI:
     # --- API routes ---
     register_routes(app)
 
+    # SPA fallback — serve index.html for any path not matched by API or assets
+    @app.get("/{full_path:path}", response_class=HTMLResponse, include_in_schema=False)
+    async def spa_fallback(full_path: str):
+        return index_html
+
     return app

@@ -12,7 +12,7 @@ def load_external_skills(skills_dir: Path) -> list[dict]:
     for f in sorted(ext_dir.glob("*.json")):
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
-            if data.get("type") == "external" and data.get("url"):
+            if data.get("type") == "external" and data.get("url") and data.get("name"):
                 manifests.append(data)
         except (json.JSONDecodeError, KeyError):
             continue

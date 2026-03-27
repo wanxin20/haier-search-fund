@@ -9,6 +9,13 @@ from pydantic import BaseModel
 
 _start_time = time.time()
 
+# Bootstrap psutil CPU sampling so the first call returns a meaningful value
+try:
+    import psutil as _psutil
+    _psutil.cpu_percent(interval=None)
+except ImportError:
+    pass
+
 
 class HealthResponse(BaseModel):
     status: str

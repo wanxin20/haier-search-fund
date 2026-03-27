@@ -196,6 +196,16 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
     isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < threshold;
   }, []);
 
+  // Attach scroll listener to the actual viewport element (Radix ScrollArea
+  // doesn't forward onScroll from the outer wrapper to the internal viewport).
+  useEffect(() => {
+    const el = getViewport();
+    if (!el) return;
+    const handler = handleScroll;
+    el.addEventListener('scroll', handler, { passive: true });
+    return () => el.removeEventListener('scroll', handler);
+  }, [handleScroll]);
+
   useEffect(() => {
     const el = getViewport();
     if (isNearBottomRef.current && el) {
@@ -265,10 +275,13 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
                   <div className="px-3 py-2 text-xs text-zinc-500">暂无历史会话</div>
                 )}
                 {sessions.map((s) => (
-                  <button
+                  <div
+                    role="button"
+                    tabIndex={0}
                     key={s.session_id}
                     onClick={() => handleSelectSession(s.session_id)}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-zinc-800 group ${
+                    onKeyDown={(e) => e.key === 'Enter' && handleSelectSession(s.session_id)}
+                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-zinc-800 group cursor-pointer ${
                       agent.sessionId === s.session_id ? 'text-indigo-400' : 'text-zinc-300'
                     }`}
                   >
@@ -278,11 +291,11 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
                     </div>
                     <button
                       onClick={(e) => handleDeleteSession(s.session_id, e)}
-                      className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-red-400"
+                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-zinc-500 hover:text-red-400"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
-                  </button>
+                  </div>
                 ))}
               </div>
             )}
@@ -304,7 +317,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
       </div>
 
       {/* Chat Area */}
-      <ScrollArea className="flex-1 p-6" ref={scrollContainerRef} onScroll={handleScroll}>
+      <ScrollArea className="flex-1 p-6" ref={scrollContainerRef}>
         <div className="max-w-3xl mx-auto space-y-8 pb-20" role="log" aria-label="对话消息" aria-live="polite">
           {!online && (
             <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 text-amber-400 text-xs flex items-center gap-2">

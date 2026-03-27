@@ -96,15 +96,25 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     setUploading(true);
     setError(null);
     try {
+      let succeeded = 0;
+      const errors: string[] = [];
       for (let i = 0; i < fileList.length; i++) {
         setUploadProgress(0);
         try {
           await uploadFileWithProgress(fileList[i], currentPath, (pct) => setUploadProgress(pct));
+          succeeded++;
+        } catch (e: unknown) {
+          errors.push(fileList[i].name);
         } finally {
           setUploadProgress(null);
         }
       }
-      showToast(`${fileList.length} 个文件上传成功`);
+      if (errors.length > 0) {
+        setError(`${errors.length} 个文件上传失败: ${errors.join(', ')}`);
+        if (succeeded > 0) showToast(`${succeeded}/${fileList.length} 个文件上传成功`);
+      } else {
+        showToast(`${fileList.length} 个文件上传成功`);
+      }
       await load(currentPath);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '上传失败');

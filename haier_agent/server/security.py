@@ -48,10 +48,10 @@ def verify_local_token(request: Request) -> None:
     if not auth.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Unauthorized")
     presented = auth[7:]
-    if _is_token_expired():
-        raise HTTPException(status_code=401, detail="Token expired")
     if not secrets.compare_digest(presented, _local_token):
         raise HTTPException(status_code=401, detail="Unauthorized")
+    if _is_token_expired():
+        raise HTTPException(status_code=401, detail="Token expired")
 
 
 def verify_local_token_ignore_expiry(request: Request) -> None:

@@ -210,7 +210,7 @@ function reducer(state: AgentState, action: Action): AgentState {
     }
 
     case 'DONE':
-      return { ...state, isRunning: false };
+      return { ...state, isRunning: false, connectionStatus: 'idle' };
 
     case 'ERROR':
       return { ...state, isRunning: false, error: action.message, connectionStatus: 'error' };
@@ -267,6 +267,7 @@ export function useAgent(projectId: string = 'default') {
   const send = useCallback(
     async (input: string, context?: Record<string, unknown>) => {
       dispatch({ type: 'SEND', text: input });
+      abortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
 

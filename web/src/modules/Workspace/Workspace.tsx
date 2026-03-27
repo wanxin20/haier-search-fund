@@ -28,8 +28,8 @@ export function Workspace() {
   }, [activeProject, agent.setContext]);
 
   const [injectedFiles, setInjectedFiles] = useState<InjectedFile[]>([]);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [leftOpen, setLeftOpen] = useState(() => window.innerWidth >= 1024);
+  const [rightOpen, setRightOpen] = useState(() => window.innerWidth >= 1280);
 
   useKeyboardShortcuts({
     'ctrl+n': () => agent.clear(),

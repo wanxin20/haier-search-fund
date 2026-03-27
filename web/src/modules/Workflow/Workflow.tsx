@@ -306,7 +306,7 @@ function WorkflowExecutionView() {
               onChange={(e) => setFollowUpInput(e.target.value)}
               placeholder={!isStarted ? '请先启动工作流...' : '针对分析结果继续提问...'}
               className="bg-zinc-950 border-zinc-800 pr-10"
-              onKeyDown={(e) => e.key === 'Enter' && handleFollowUp()}
+              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleFollowUp()}
             />
             <Button
               size="icon"

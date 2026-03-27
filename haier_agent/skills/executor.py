@@ -23,8 +23,23 @@ class SkillExecutor:
 
     async def execute(self, skill_name: str, input_data: dict[str, Any]) -> str:
         """Execute a skill and return its text result."""
+        # Try standard layout first: skills_dir/{skill_name}/skill.json
         skill_dir = Path(self.skills_dir) / skill_name
         manifest = load_skill_manifest(skill_dir)
+
+        # Fallback: external skills live in skills_dir/external/{skill_name}.json
+        if manifest is None:
+            ext_path = Path(self.skills_dir) / "external" / f"{skill_name}.json"
+            if ext_path.is_file():
+                try:
+                    import json
+                    data = json.loads(ext_path.read_text(encoding="utf-8"))
+                    if data.get("type") == "external":
+                        data["_dir"] = str(ext_path.parent)
+                        manifest = data
+                except (json.JSONDecodeError, OSError):
+                    pass
+
         if manifest is None:
             raise SkillExecutionError(skill_name, "技能清单不存在或无效")
 
