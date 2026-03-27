@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { LayoutDashboard, Wrench, GitMerge, Database, Terminal, Settings, X } from 'lucide-react';
 import { ModuleType } from '../App';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
-import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar';
+import { Avatar, AvatarFallback } from './ui/avatar';
 import { ThemeSelector } from './ThemeSelector';
 import { useAuthContext } from '../contexts/AuthContext';
 

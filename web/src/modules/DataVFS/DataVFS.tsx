@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Database, BrainCircuit, BookOpen, Link, Search, AlertCircle, Trash2, Plus, X, Network } from 'lucide-react';
+import { Database, BrainCircuit, BookOpen, Search, AlertCircle, Trash2, Plus, X, Network } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';

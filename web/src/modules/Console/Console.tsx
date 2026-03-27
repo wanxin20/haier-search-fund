@@ -13,6 +13,8 @@ function formatUptime(seconds: number): string {
   return `${m}m`;
 }
 
+const MAX_MEMORY_MB = 1024; // 1 GB ceiling for progress bar
+
 function SandboxPlaceholder() {
   return (
     <div className="flex flex-col items-center justify-center py-8 text-zinc-500">
@@ -107,7 +109,7 @@ export function Console() {
               </h3>
               <div className="space-y-6">
                 <ResourceBar label="CPU 使用率" value={health?.cpu_percent ?? 0} color="bg-amber-500" />
-                <ResourceBar label="内存 (RSS)" value={health ? Math.min(100, Math.round(health.memory_mb / 10.24)) : 0} color="bg-indigo-500" />
+                <ResourceBar label="内存 (RSS)" value={health ? Math.min(100, Math.round(health.memory_mb / MAX_MEMORY_MB * 100)) : 0} color="bg-indigo-500" />
               </div>
             </div>
 
