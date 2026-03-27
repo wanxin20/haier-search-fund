@@ -18,7 +18,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
     UserRole.SUPER_ADMIN: {"*"},  # 通配，拥有所有权限
     UserRole.ADMIN: {
         "user:read", "user:write", "user:manage",
-        "skill:read", "skill:write", "skill:install", "skill:review", "skill:publish", "skill:archive",
+        "skill:read", "skill:write", "skill:install", "skill:submit", "skill:review", "skill:publish", "skill:archive",
         "admin:dashboard", "admin:audit", "admin:config",
         "workspace:read", "workspace:write",
         "project:read", "project:write",

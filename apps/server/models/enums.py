@@ -109,18 +109,10 @@ class ConfigCategory(StrEnum):
     CLIENT = "client"       # 客户端配置（无需登录即可获取）
 
 
-# ── 安全扫描相关 ──────────────────────────────────────────────
+# ── 技能附件相关 ──────────────────────────────────────────────
 
-class ScanSeverity(StrEnum):
-    """代码安全扫描问题严重等级"""
-    WARNING = "warning"     # 警告，可能存在风险
-    ERROR = "error"         # 错误，存在安全隐患
-    CRITICAL = "critical"   # 严重，存在高危漏洞
-
-
-class RiskLevel(StrEnum):
-    """代码扫描整体风险等级"""
-    NONE = "none"           # 无风险
-    WARNING = "warning"     # 低风险
-    ERROR = "error"         # 中风险
-    CRITICAL = "critical"   # 高风险，禁止发布
+class SkillFileType(StrEnum):
+    """技能附件类型（对应 Agent Skills 标准目录结构）"""
+    SCRIPT = "script"         # 可执行脚本（scripts/ 目录）
+    REFERENCE = "reference"   # 参考文档（references/ 目录）
+    ASSET = "asset"           # 模板/配置资源（assets/ 目录）

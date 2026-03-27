@@ -21,6 +21,8 @@ import Dashboard from "./pages/Dashboard";
 import Users from "./pages/Users";
 import Projects from "./pages/Projects";
 import Skills from "./pages/Skills";
+import SkillCreate from "./pages/SkillCreate";
+import SkillDetail from "./pages/SkillDetail";
 import Workspaces from "./pages/Workspaces";
 import Workflows from "./pages/Workflows";
 import Announcements from "./pages/Announcements";
@@ -40,7 +42,7 @@ const allMenuItems: MenuItem[] = [
   { key: "/", icon: <DashboardOutlined />, label: "仪表盘", permission: "admin:dashboard" },
   { key: "/users", icon: <UserOutlined />, label: "用户管理", permission: "user:manage" },
   { key: "/projects", icon: <ProjectOutlined />, label: "项目管理", permission: "project:read" },
-  { key: "/skills", icon: <ThunderboltOutlined />, label: "技能管理", permission: "skill:review" },
+  { key: "/skills", icon: <ThunderboltOutlined />, label: "技能管理", permission: "skill:read" },
   { key: "/workspaces", icon: <AppstoreOutlined />, label: "工作空间", permission: "workspace:read" },
   { key: "/workflows", icon: <BranchesOutlined />, label: "工作流", permission: "workflow:read" },
   { key: "/announcements", icon: <NotificationOutlined />, label: "公告管理", permission: "admin:dashboard" },
@@ -102,6 +104,9 @@ function AdminLayout() {
               <Route path="/users" element={<Users />} />
               <Route path="/projects" element={<Projects />} />
               <Route path="/skills" element={<Skills />} />
+              <Route path="/skills/create" element={<SkillCreate />} />
+              <Route path="/skills/:id" element={<SkillDetail />} />
+              <Route path="/skills/:id/edit" element={<SkillCreate />} />
               <Route path="/workspaces" element={<Workspaces />} />
               <Route path="/workflows" element={<Workflows />} />
               <Route path="/announcements" element={<Announcements />} />

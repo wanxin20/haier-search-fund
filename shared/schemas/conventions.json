@@ -36,7 +36,7 @@
       "super_admin": ["*"],
       "admin": [
         "user:read", "user:write", "user:manage",
-        "skill:review", "skill:publish", "skill:archive",
+        "skill:submit", "skill:review", "skill:publish", "skill:archive",
         "admin:dashboard", "admin:audit", "admin:config",
         "workspace:read", "workspace:write",
         "project:read", "project:write",
