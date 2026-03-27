@@ -204,7 +204,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
     const handler = handleScroll;
     el.addEventListener('scroll', handler, { passive: true });
     return () => el.removeEventListener('scroll', handler);
-  }, [handleScroll]);
+  }, [handleScroll, messages.length]);
 
   useEffect(() => {
     const el = getViewport();

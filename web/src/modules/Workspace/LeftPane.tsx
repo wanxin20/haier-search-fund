@@ -115,7 +115,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
       } else {
         showToast(`${fileList.length} 个文件上传成功`);
       }
-      await load(currentPath);
+      try { await load(currentPath); } catch { /* refresh failed — uploads already reported */ }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '上传失败');
     } finally {

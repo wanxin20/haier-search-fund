@@ -61,12 +61,12 @@ export async function apiFetch(
     // Attempt token refresh before forcing logout
     const refreshed = await tryRefreshToken();
     if (refreshed) {
-      // Retry the original request with the new token
-      const retryInit = { ...fetchInit };
-      if (retryInit.headers && typeof retryInit.headers === 'object' && 'Authorization' in retryInit.headers) {
-        (retryInit.headers as Record<string, string>).Authorization = `Bearer ${window.__AGENT_TOKEN__ ?? ''}`;
-      }
-      return fetch(input, { ...retryInit, signal: combinedSignal });
+      // Retry with updated token and a fresh timeout
+      const retryHeaders = new Headers(fetchInit.headers);
+      retryHeaders.set('Authorization', `Bearer ${window.__AGENT_TOKEN__ ?? ''}`);
+      const retrySignals: AbortSignal[] = [AbortSignal.timeout(timeoutMs)];
+      if (fetchInit.signal) retrySignals.push(fetchInit.signal);
+      return fetch(input, { ...fetchInit, headers: retryHeaders, signal: AbortSignal.any(retrySignals) });
     }
     window.dispatchEvent(new CustomEvent('auth:expired'));
   }

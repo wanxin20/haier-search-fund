@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
 from .loader import load_skill_manifest
+from .external_config import load_external_manifest
 from .sandbox import run_in_sandbox
 from .http_caller import call_external_skill
 from ..errors import SkillExecutionError
@@ -29,16 +29,9 @@ class SkillExecutor:
 
         # Fallback: external skills live in skills_dir/external/{skill_name}.json
         if manifest is None:
-            ext_path = Path(self.skills_dir) / "external" / f"{skill_name}.json"
-            if ext_path.is_file():
-                try:
-                    import json
-                    data = json.loads(ext_path.read_text(encoding="utf-8"))
-                    if data.get("type") == "external":
-                        data["_dir"] = str(ext_path.parent)
-                        manifest = data
-                except (json.JSONDecodeError, OSError):
-                    pass
+            manifest = load_external_manifest(
+                Path(self.skills_dir) / "external", skill_name
+            )
 
         if manifest is None:
             raise SkillExecutionError(skill_name, "技能清单不存在或无效")
