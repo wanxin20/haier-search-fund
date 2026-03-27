@@ -6,8 +6,10 @@ import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { getMemory, putMemory, deleteMemory, type MemoryItem } from '../../lib/api';
+import { useConfirm } from '../../components/ConfirmDialog';
 
 export function DataVFS() {
+  const confirm = useConfirm();
   // ── Cortex state ──
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [memLoading, setMemLoading] = useState(true);
@@ -73,6 +75,13 @@ export function DataVFS() {
   }
 
   async function handleDeleteMemory(key: string) {
+    const ok = await confirm({
+      title: '删除记忆',
+      description: `确定要删除记忆「${key}」吗？此操作不可撤销。`,
+      confirmLabel: '删除',
+      variant: 'destructive',
+    });
+    if (!ok) return;
     try {
       await deleteMemory(key);
       loadMemories();

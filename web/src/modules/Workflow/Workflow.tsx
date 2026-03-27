@@ -1,14 +1,16 @@
-import { useState } from 'react';
-import { Play, Search, GitMerge, ArrowRight, TrendingUp, Bot, User, Send, LayoutDashboard, Download } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Play, Search, GitMerge, ArrowRight, TrendingUp, Bot, User, Send, LayoutDashboard, Download, CheckCircle2, XCircle, Loader2, Circle, Pause, Square } from 'lucide-react';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { ScrollArea } from '../../components/ui/scroll-area';
-import type { WorkflowDefinition } from './types';
+import { getWorkflows, executeWorkflow } from '../../lib/api';
+import type { WorkflowDefinition, WorkflowStepStatus } from './types';
 
 export function Workflow() {
   const [view, setView] = useState<'list' | 'detail' | 'execution'>('list');
   const [selectedWorkflow, setSelectedWorkflow] = useState<WorkflowDefinition | null>(null);
+  const [wfSearch, setWfSearch] = useState('');
 
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 overflow-hidden">
@@ -32,7 +34,12 @@ export function Workflow() {
         {view === 'list' && (
           <div className="relative w-64">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-400" />
-            <Input placeholder="搜索工作流..." className="pl-9 bg-zinc-900 border-zinc-800 h-9" />
+            <Input
+              placeholder="搜索工作流..."
+              value={wfSearch}
+              onChange={(e) => setWfSearch(e.target.value)}
+              className="pl-9 bg-zinc-900 border-zinc-800 h-9"
+            />
           </div>
         )}
       </div>
@@ -41,6 +48,7 @@ export function Workflow() {
       <div className="flex-1 overflow-hidden relative">
         {view === 'list' && (
           <WorkflowList
+            searchQuery={wfSearch}
             onSelect={(wf) => {
               setSelectedWorkflow(wf);
               setView('detail');
@@ -48,20 +56,40 @@ export function Workflow() {
           />
         )}
         {view === 'detail' && <WorkflowDetail workflow={selectedWorkflow} onRun={() => setView('execution')} />}
-        {view === 'execution' && <WorkflowExecutionView />}
+        {view === 'execution' && selectedWorkflow && (
+          <WorkflowExecutionView workflow={selectedWorkflow} />
+        )}
       </div>
     </div>
   );
 }
 
-function WorkflowList({ onSelect }: { onSelect: (wf: WorkflowDefinition) => void }) {
-  const [workflows] = useState<WorkflowDefinition[]>([]);
-  const loading = false;
+function WorkflowList({ onSelect, searchQuery }: { onSelect: (wf: WorkflowDefinition) => void; searchQuery: string }) {
+  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    getWorkflows()
+      .then((list) => { if (!cancelled) setWorkflows(list); })
+      .catch((e) => { if (!cancelled) setError(e.message); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
+
+  const filtered = searchQuery
+    ? workflows.filter((wf) => {
+        const q = searchQuery.toLowerCase();
+        return wf.name.toLowerCase().includes(q) || wf.description.toLowerCase().includes(q) || wf.category.toLowerCase().includes(q);
+      })
+    : workflows;
 
   return (
-    <ScrollArea className="h-full p-8">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-20">
-        {workflows.map((wf) => (
+    <ScrollArea className="h-full">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-20 p-8">
+        {filtered.map((wf) => (
           <div
             key={wf.id}
             onClick={() => onSelect(wf)}
@@ -88,11 +116,24 @@ function WorkflowList({ onSelect }: { onSelect: (wf: WorkflowDefinition) => void
           </div>
         ))}
 
-        {!loading && workflows.length === 0 && (
+        {loading && (
+          <div className="col-span-full text-center py-16 text-zinc-500">
+            <Loader2 className="w-8 h-8 mx-auto mb-4 text-indigo-400 animate-spin" />
+            <p className="text-sm">加载工作流...</p>
+          </div>
+        )}
+
+        {error && (
+          <div className="col-span-full text-center py-16 text-red-400">
+            <XCircle className="w-8 h-8 mx-auto mb-4" />
+            <p className="text-sm">加载失败: {error}</p>
+          </div>
+        )}
+
+        {!loading && !error && workflows.length === 0 && (
           <div className="col-span-full text-center py-16 text-zinc-500">
             <GitMerge className="w-12 h-12 mx-auto mb-4 text-zinc-700" />
-            <p className="text-lg">工作流功能开发中</p>
-            <p className="text-sm mt-1">敬请期待</p>
+            <p className="text-lg">暂无工作流</p>
           </div>
         )}
       </div>
@@ -128,8 +169,8 @@ function WorkflowDetail({ workflow, onRun }: { workflow: WorkflowDefinition | nu
         </div>
       </div>
 
-      <ScrollArea className="flex-1 p-8 bg-zinc-950">
-        <div className="max-w-4xl mx-auto">
+      <ScrollArea className="flex-1 bg-zinc-950">
+        <div className="max-w-4xl mx-auto p-8">
           <div className="grid grid-cols-2 gap-12">
             <div>
               <h3 className="text-lg font-semibold text-zinc-200 mb-6">工作流编排 (Orchestration)</h3>
@@ -201,34 +242,167 @@ function WorkflowDetail({ workflow, onRun }: { workflow: WorkflowDefinition | nu
 }
 
 interface ChatMessage {
-  role: 'user' | 'assistant';
+  role: 'user' | 'assistant' | 'system';
   content: string;
 }
 
-function WorkflowExecutionView() {
+const STEP_ICON: Record<WorkflowStepStatus['status'], React.ReactNode> = {
+  pending: <Circle className="w-4 h-4 text-zinc-600" />,
+  running: <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />,
+  completed: <CheckCircle2 className="w-4 h-4 text-emerald-400" />,
+  failed: <XCircle className="w-4 h-4 text-red-400" />,
+  paused: <Pause className="w-4 h-4 text-amber-400" />,
+};
+
+function WorkflowExecutionView({ workflow }: { workflow: WorkflowDefinition }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [followUpInput, setFollowUpInput] = useState('');
-  const [isStarted, setIsStarted] = useState(false);
+  const [executionStatus, setExecutionStatus] = useState<'idle' | 'running' | 'completed' | 'failed'>('idle');
+  const [stepStatuses, setStepStatuses] = useState<WorkflowStepStatus[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  const scrollRafRef = useRef(0);
 
-  const handleStart = (input: string) => {
-    if (!input.trim()) return;
-    setIsStarted(true);
-    setMessages([
-      { role: 'user', content: `开始执行工作流：${input}` },
-      { role: 'assistant', content: '工作流功能正在接入后端 API，敬请期待。' },
-    ]);
-  };
+  const isStarted = executionStatus !== 'idle';
+  const isRunning = executionStatus === 'running';
 
-  const handleFollowUp = () => {
-    if (!followUpInput.trim()) return;
-    const userMsg = followUpInput;
-    setFollowUpInput('');
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', content: userMsg },
-      { role: 'assistant', content: '工作流 API 尚未接入，无法处理该请求。' },
-    ]);
-  };
+  // Throttled auto-scroll via rAF
+  useEffect(() => {
+    cancelAnimationFrame(scrollRafRef.current);
+    scrollRafRef.current = requestAnimationFrame(() => {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    });
+    return () => cancelAnimationFrame(scrollRafRef.current);
+  }, [messages]);
+
+  // Initialize step statuses from workflow definition
+  const initSteps = useCallback((): WorkflowStepStatus[] => {
+    return workflow.steps.map((s, i) => ({
+      step_index: i,
+      step_id: s.id,
+      step_name: s.name,
+      status: 'pending' as const,
+    }));
+  }, [workflow]);
+
+  const appendMsg = useCallback((msg: ChatMessage) => {
+    setMessages((prev) => [...prev, msg]);
+  }, []);
+
+  const updateLastAssistant = useCallback((text: string) => {
+    setMessages((prev) => {
+      const copy = [...prev];
+      for (let i = copy.length - 1; i >= 0; i--) {
+        if (copy[i].role === 'assistant') {
+          copy[i] = { ...copy[i], content: copy[i].content + text };
+          break;
+        }
+      }
+      return copy;
+    });
+  }, []);
+
+  const updateStep = useCallback((index: number, patch: Partial<WorkflowStepStatus>) => {
+    setStepStatuses((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  }, []);
+
+  const handleStart = useCallback(async (input: string) => {
+    if (!input.trim() || executionStatus === 'running') return;
+
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setExecutionStatus('running');
+    const steps = initSteps();
+    setStepStatuses(steps);
+    setMessages([{ role: 'user', content: input }]);
+
+    try {
+      const resp = await executeWorkflow(workflow.id, input, {}, ctrl.signal);
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}: ${resp.statusText}`);
+      }
+
+      const reader = resp.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop() ?? '';
+
+        for (const frame of frames) {
+          if (!frame.startsWith('data: ')) continue;
+          let event: Record<string, unknown>;
+          try {
+            event = JSON.parse(frame.slice(6));
+          } catch {
+            continue;
+          }
+
+          switch (event.type) {
+            case 'workflow_start':
+              appendMsg({ role: 'system', content: `工作流启动，共 ${event.total_steps} 个步骤` });
+              break;
+
+            case 'workflow_step_start': {
+              const idx = event.step_index as number;
+              updateStep(idx, { status: 'running' });
+              setMessages((prev) => [
+                ...prev,
+                { role: 'system', content: `▶ 步骤 ${idx + 1}/${steps.length}: ${event.step_name}` },
+                { role: 'assistant', content: '' },
+              ]);
+              break;
+            }
+
+            case 'text':
+              updateLastAssistant(event.content as string);
+              break;
+
+            case 'workflow_step_complete': {
+              const idx = event.step_index as number;
+              const status = event.status as WorkflowStepStatus['status'];
+              updateStep(idx, { status, result: event.result as string });
+              if (status === 'failed') {
+                appendMsg({ role: 'system', content: `✗ 步骤 ${idx + 1} 失败` });
+              }
+              break;
+            }
+
+            case 'workflow_complete': {
+              const finalStatus = event.status as 'completed' | 'failed';
+              setExecutionStatus(finalStatus);
+              appendMsg({
+                role: 'system',
+                content: finalStatus === 'completed' ? '✓ 工作流执行完成' : '✗ 工作流执行失败',
+              });
+              break;
+            }
+
+            case 'done':
+              break;
+          }
+        }
+      }
+    } catch (e: unknown) {
+      if (e instanceof Error && e.name !== 'AbortError') {
+        setExecutionStatus('failed');
+        appendMsg({ role: 'system', content: `错误: ${e.message}` });
+      }
+    } finally {
+      setExecutionStatus((s) => (s === 'running' ? 'failed' : s));
+    }
+  }, [workflow, executionStatus, initSteps, appendMsg, updateLastAssistant, updateStep]);
+
+  const handleCancel = useCallback(() => {
+    abortRef.current?.abort();
+    setExecutionStatus('failed');
+    appendMsg({ role: 'system', content: '工作流已取消' });
+  }, [appendMsg]);
 
   return (
     <div className="flex h-full bg-zinc-950 overflow-hidden">
@@ -237,83 +411,100 @@ function WorkflowExecutionView() {
         <div className="p-4 border-b border-zinc-800 bg-zinc-900/50 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Bot className="w-4 h-4 text-indigo-400" />
-            <span className="text-sm font-medium text-zinc-200">工作流助手</span>
+            <span className="text-sm font-medium text-zinc-200">{workflow.name}</span>
           </div>
-          <Badge variant="outline" className="text-[10px] border-zinc-700 text-zinc-500">
-            {isStarted ? 'ACTIVE' : 'IDLE'}
-          </Badge>
+          <div className="flex items-center gap-2">
+            {isRunning && (
+              <Button variant="ghost" size="sm" onClick={handleCancel} className="text-red-400 hover:text-red-300 h-7 px-2 text-xs">
+                <Square className="w-3 h-3 mr-1" /> 停止
+              </Button>
+            )}
+            <Badge variant="outline" className={`text-[10px] border-zinc-700 ${
+              isRunning ? 'text-indigo-400 border-indigo-500/30' :
+              executionStatus === 'completed' ? 'text-emerald-400 border-emerald-500/30' :
+              executionStatus === 'failed' ? 'text-red-400 border-red-500/30' :
+              'text-zinc-500'
+            }`}>
+              {isRunning ? 'RUNNING' : executionStatus === 'completed' ? 'DONE' : executionStatus === 'failed' ? 'FAILED' : 'IDLE'}
+            </Badge>
+          </div>
         </div>
 
-        <ScrollArea className="flex-1 p-4">
-          <div className="space-y-6">
+        <ScrollArea className="flex-1">
+          <div className="space-y-4 p-4">
             {!isStarted ? (
               <div className="py-20 text-center space-y-4">
                 <div className="w-16 h-16 rounded-full bg-indigo-500/10 flex items-center justify-center mx-auto border border-indigo-500/20">
                   <Play className="w-8 h-8 text-indigo-400" />
                 </div>
                 <h3 className="text-lg font-medium text-zinc-200">准备就绪</h3>
-                <p className="text-sm text-zinc-400 px-10">上传 BP 文件或输入项目名称以启动自动化深度挖掘流程。</p>
+                <p className="text-sm text-zinc-400 px-10">输入分析主题以启动工作流。</p>
                 <div className="px-8 pt-4">
                   <Input
-                    placeholder="输入项目名称..."
+                    placeholder="例如：新能源汽车产业链..."
                     className="bg-zinc-900 border-zinc-800 text-center mb-3"
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleStart((e.target as HTMLInputElement).value);
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) handleStart((e.target as HTMLInputElement).value);
                     }}
                   />
-                  <Button
-                    onClick={() => handleStart('示例项目')}
-                    className="w-full bg-indigo-600 hover:bg-indigo-700"
-                  >
-                    启动工作流
-                  </Button>
                 </div>
               </div>
             ) : (
-              messages.map((msg, i) => (
-                <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-                  <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                      msg.role === 'assistant' ? 'bg-indigo-600/20 border border-indigo-500/30' : 'bg-zinc-800'
-                    }`}
-                  >
-                    {msg.role === 'assistant' ? (
-                      <Bot className="w-4 h-4 text-indigo-400" />
-                    ) : (
-                      <User className="w-4 h-4 text-zinc-400" />
-                    )}
+              messages.map((msg, i) => {
+                if (msg.role === 'system') {
+                  return (
+                    <div key={i} className="text-center">
+                      <span className="text-[11px] text-zinc-500 bg-zinc-900/50 px-3 py-1 rounded-full">{msg.content}</span>
+                    </div>
+                  );
+                }
+                if (msg.role === 'assistant' && !msg.content) return null;
+                return (
+                  <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
+                    <div
+                      className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                        msg.role === 'assistant' ? 'bg-indigo-600/20 border border-indigo-500/30' : 'bg-zinc-800'
+                      }`}
+                    >
+                      {msg.role === 'assistant' ? (
+                        <Bot className="w-4 h-4 text-indigo-400" />
+                      ) : (
+                        <User className="w-4 h-4 text-zinc-400" />
+                      )}
+                    </div>
+                    <div
+                      className={`p-3 rounded-lg text-sm leading-relaxed max-w-[340px] ${
+                        msg.role === 'assistant'
+                          ? 'bg-zinc-900/80 text-zinc-300 border border-zinc-800'
+                          : 'bg-indigo-600 text-white'
+                      }`}
+                    >
+                      {msg.content}
+                    </div>
                   </div>
-                  <div
-                    className={`p-3 rounded-lg text-sm leading-relaxed ${
-                      msg.role === 'assistant'
-                        ? 'bg-zinc-900/80 text-zinc-300 border border-zinc-800'
-                        : 'bg-indigo-600 text-white'
-                    }`}
-                  >
-                    {msg.content}
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
+            <div ref={chatEndRef} />
           </div>
         </ScrollArea>
 
         <div className="p-4 border-t border-zinc-800 bg-zinc-900/50">
           <div className="relative">
             <Input
-              disabled={!isStarted}
+              disabled={isStarted}
               value={followUpInput}
               onChange={(e) => setFollowUpInput(e.target.value)}
-              placeholder={!isStarted ? '请先启动工作流...' : '针对分析结果继续提问...'}
+              placeholder={isRunning ? '工作流执行中...' : isStarted ? '工作流已结束' : '输入分析主题以启动工作流...'}
               className="bg-zinc-950 border-zinc-800 pr-10"
-              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleFollowUp()}
+              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && !isStarted && handleStart(followUpInput)}
             />
             <Button
               size="icon"
               variant="ghost"
               className="absolute right-1 top-1 h-8 w-8 text-zinc-500"
-              disabled={!isStarted}
-              onClick={handleFollowUp}
+              disabled={isStarted}
+              onClick={() => handleStart(followUpInput)}
             >
               <Send className="w-4 h-4" />
             </Button>
@@ -321,12 +512,12 @@ function WorkflowExecutionView() {
         </div>
       </div>
 
-      {/* Right: Canvas */}
+      {/* Right: Step Progress + Results */}
       <div className="flex-1 flex flex-col bg-black relative">
-        <div className="h-14 border-b border-zinc-800 flex items-center justify-between px-6 bg-zinc-900/30 backdrop-blur-md sticky top-0 z-20">
+        <div className="h-14 border-b border-zinc-800 flex items-center justify-between px-6 bg-zinc-900/30 backdrop-blur-md shrink-0">
           <div className="flex items-center gap-3">
             <LayoutDashboard className="w-4 h-4 text-emerald-400" />
-            <span className="text-sm font-medium text-zinc-200">分析看板 (Artifact)</span>
+            <span className="text-sm font-medium text-zinc-200">分析看板</span>
           </div>
           <div className="flex items-center gap-2">
             <Button variant="ghost" size="sm" className="text-xs text-zinc-400 hover:text-zinc-100">
@@ -336,11 +527,43 @@ function WorkflowExecutionView() {
         </div>
 
         <ScrollArea className="flex-1">
-          <div className="p-8 max-w-4xl mx-auto">
-            <div className="h-[60vh] flex flex-col items-center justify-center text-zinc-600 border-2 border-dashed border-zinc-800 rounded-3xl">
-              <LayoutDashboard className="w-12 h-12 mb-4 opacity-20" />
-              <p className="text-sm font-mono uppercase tracking-widest">工作流 API 接入中，敬请期待</p>
-            </div>
+          <div className="p-6 max-w-4xl mx-auto space-y-4">
+            {stepStatuses.length === 0 ? (
+              <div className="h-[60vh] flex flex-col items-center justify-center text-zinc-600 border-2 border-dashed border-zinc-800 rounded-3xl">
+                <LayoutDashboard className="w-12 h-12 mb-4 opacity-20" />
+                <p className="text-sm font-mono uppercase tracking-widest">启动工作流后查看进度</p>
+              </div>
+            ) : (
+              stepStatuses.map((step) => (
+                <div key={step.step_id} className={`rounded-xl border p-4 transition-colors ${
+                  step.status === 'running' ? 'border-indigo-500/40 bg-indigo-500/5' :
+                  step.status === 'completed' ? 'border-emerald-500/30 bg-emerald-500/5' :
+                  step.status === 'failed' ? 'border-red-500/30 bg-red-500/5' :
+                  step.status === 'paused' ? 'border-amber-500/30 bg-amber-500/5' :
+                  'border-zinc-800 bg-zinc-900/30'
+                }`}>
+                  <div className="flex items-center gap-3 mb-2">
+                    {STEP_ICON[step.status]}
+                    <span className="text-sm font-medium text-zinc-200">
+                      {step.step_index + 1}. {step.step_name}
+                    </span>
+                    <Badge variant="outline" className={`ml-auto text-[10px] ${
+                      step.status === 'running' ? 'text-indigo-400 border-indigo-500/30' :
+                      step.status === 'completed' ? 'text-emerald-400 border-emerald-500/30' :
+                      step.status === 'failed' ? 'text-red-400 border-red-500/30' :
+                      'text-zinc-600 border-zinc-800'
+                    }`}>
+                      {step.status.toUpperCase()}
+                    </Badge>
+                  </div>
+                  {step.result && (
+                    <div className="mt-2 text-xs text-zinc-400 leading-relaxed whitespace-pre-wrap pl-7">
+                      {step.result}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
           </div>
         </ScrollArea>
       </div>

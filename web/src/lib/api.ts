@@ -221,6 +221,50 @@ export async function installLocalSkill(source: string, name?: string): Promise<
   return res.json();
 }
 
+// ── Workflows ──
+
+export interface WorkflowStep {
+  id: string;
+  name: string;
+  type: 'agent' | 'tool' | 'human_review';
+  config: Record<string, unknown>;
+}
+
+export interface WorkflowInfo {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  steps: WorkflowStep[];
+}
+
+export async function getWorkflows(): Promise<WorkflowInfo[]> {
+  return jsonGet('/agent/workflows');
+}
+
+export async function getWorkflow(id: string): Promise<WorkflowInfo> {
+  return jsonGet(`/agent/workflows/${id}`);
+}
+
+export async function executeWorkflow(
+  workflowId: string,
+  userInput: string,
+  opts: { projectId?: string; model?: string } = {},
+  signal?: AbortSignal,
+): Promise<Response> {
+  return fetch('/agent/workflows/execute', {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({
+      workflow_id: workflowId,
+      user_input: userInput,
+      project_id: opts.projectId ?? 'default',
+      model: opts.model ?? null,
+    }),
+    signal,
+  });
+}
+
 // ── Sessions ──
 
 export interface SessionInfo {

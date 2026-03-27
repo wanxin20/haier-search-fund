@@ -70,9 +70,9 @@ export function Console() {
         </div>
         <nav className="flex-1 p-4 space-y-2">
           <NavItem icon={Activity} label="概览" active />
-          <NavItem icon={Server} label="模型设置" />
-          <NavItem icon={Network} label="LLM 路由" />
-          <NavItem icon={Shield} label="安全与审计" />
+          <NavItem icon={Server} label="模型设置" disabled />
+          <NavItem icon={Network} label="LLM 路由" disabled />
+          <NavItem icon={Shield} label="安全与审计" disabled />
         </nav>
         <div className="p-4 border-t border-zinc-800 text-xs text-zinc-400 font-mono text-center">
           {health ? `v${health.version}` : 'Enterprise v2.4.0'}
@@ -80,8 +80,8 @@ export function Console() {
       </div>
 
       {/* Main Content */}
-      <ScrollArea className="flex-1 p-8">
-        <div className="max-w-6xl mx-auto space-y-8 pb-20">
+      <ScrollArea className="flex-1">
+        <div className="max-w-6xl mx-auto space-y-8 pb-20 p-8">
           <div className="flex items-center justify-between">
             <h1 className="text-2xl font-bold text-zinc-100">系统概览</h1>
             <div className="flex items-center gap-2">
@@ -151,13 +151,19 @@ export function Console() {
   );
 }
 
-function NavItem({ icon: Icon, label, active }: { icon: any, label: string, active?: boolean }) {
+function NavItem({ icon: Icon, label, active, disabled }: { icon: any, label: string, active?: boolean, disabled?: boolean }) {
   return (
-    <button className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors text-sm font-medium ${
-      active ? 'bg-indigo-600/20 text-indigo-400' : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
-    }`}>
+    <button
+      disabled={disabled}
+      className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors text-sm font-medium ${
+        active ? 'bg-indigo-600/20 text-indigo-400'
+          : disabled ? 'text-zinc-600 cursor-not-allowed'
+          : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+      }`}
+    >
       <Icon className="w-4 h-4" />
       {label}
+      {disabled && <span className="ml-auto text-[10px] text-zinc-600">即将推出</span>}
     </button>
   );
 }

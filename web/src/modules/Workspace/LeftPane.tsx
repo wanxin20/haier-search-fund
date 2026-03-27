@@ -413,7 +413,7 @@ function MemoryTab() {
   const handleDelete = async (key: string) => {
     const ok = await confirm({
       title: '删除记忆',
-      description: `确定要删除记忆「${key}」吗？`,
+      description: `确定要删除记忆「${key}」吗？此操作不可撤销。`,
       confirmLabel: '删除',
       variant: 'destructive',
     });

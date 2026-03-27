@@ -11,6 +11,7 @@ from .health import create_health_router
 from .proxy import create_proxy_router
 from .sessions import create_sessions_router
 from .parse import create_parse_router
+from .workflows import create_workflows_router
 from .auth import router as auth_router
 from ..server.ws import router as ws_router
 
@@ -27,4 +28,5 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(create_proxy_router(), prefix="/api/proxy", tags=["proxy"])
     app.include_router(create_sessions_router(), prefix="/agent", tags=["sessions"])
     app.include_router(create_parse_router(), prefix="/agent", tags=["files"])
+    app.include_router(create_workflows_router(), prefix="/agent", tags=["workflows"])
     app.include_router(ws_router, tags=["ws"])

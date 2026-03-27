@@ -11,17 +11,32 @@ export function EchartsView({ option }: EchartsViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
 
+  // Init chart + update option
   useEffect(() => {
     if (!containerRef.current) return;
     if (!chartRef.current) {
       chartRef.current = echarts.init(containerRef.current, 'dark');
     }
     chartRef.current.setOption(option as echarts.EChartsOption, { notMerge: true });
-    const handleResize = () => chartRef.current?.resize();
-    window.addEventListener('resize', handleResize);
-    return () => { window.removeEventListener('resize', handleResize); };
   }, [option]);
 
+  // Observe container resize (panel collapse/expand) — separate from option effect
+  // to avoid recreating the observer on every option change.
+  useEffect(() => {
+    if (!containerRef.current) return;
+    let debounceTimer: ReturnType<typeof setTimeout>;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => chartRef.current?.resize(), 150);
+    });
+    ro.observe(containerRef.current);
+    return () => {
+      ro.disconnect();
+      clearTimeout(debounceTimer);
+    };
+  }, []);
+
+  // Dispose on unmount
   useEffect(() => {
     return () => { chartRef.current?.dispose(); };
   }, []);

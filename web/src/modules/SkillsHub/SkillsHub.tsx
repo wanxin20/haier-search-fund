@@ -13,6 +13,7 @@ import { useToast } from '../../hooks/useToast';
 export function SkillsHub() {
   const [view, setView] = useState<'discover' | 'builder'>('discover');
   const [selectedSkill, setSelectedSkill] = useState<CloudSkill | null>(null);
+  const [skillSearch, setSkillSearch] = useState('');
 
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 overflow-hidden">
@@ -33,7 +34,12 @@ export function SkillsHub() {
           <div className="flex items-center gap-4">
             <div className="relative w-64">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-400" />
-              <Input placeholder="搜索技能..." className="pl-9 bg-zinc-900 border-zinc-800 h-9" />
+              <Input
+                placeholder="搜索技能..."
+                value={skillSearch}
+                onChange={(e) => setSkillSearch(e.target.value)}
+                className="pl-9 bg-zinc-900 border-zinc-800 h-9"
+              />
             </div>
             <Button onClick={() => setView('builder')} className="bg-indigo-600 hover:bg-indigo-700 text-white h-9">
               <Plus className="w-4 h-4 mr-2" />
@@ -49,6 +55,7 @@ export function SkillsHub() {
           <DiscoverView
             selectedSkill={selectedSkill}
             setSelectedSkill={setSelectedSkill}
+            searchQuery={skillSearch}
           />
         ) : (
           <BuilderView />
@@ -58,9 +65,10 @@ export function SkillsHub() {
   );
 }
 
-function DiscoverView({ selectedSkill, setSelectedSkill }: {
+function DiscoverView({ selectedSkill, setSelectedSkill, searchQuery }: {
   selectedSkill: CloudSkill | null,
-  setSelectedSkill: (s: CloudSkill | null) => void
+  setSelectedSkill: (s: CloudSkill | null) => void,
+  searchQuery: string,
 }) {
   const { activeProject } = useProjectContext();
   const [cloudSkills, setCloudSkills] = useState<CloudSkill[]>([]);
@@ -177,12 +185,19 @@ function DiscoverView({ selectedSkill, setSelectedSkill }: {
     );
   }
 
+  const filtered = searchQuery
+    ? cloudSkills.filter((s) => {
+        const q = searchQuery.toLowerCase();
+        return s.name.toLowerCase().includes(q) || s.slug.toLowerCase().includes(q) || (s.description ?? '').toLowerCase().includes(q);
+      })
+    : cloudSkills;
+
   return (
     <div className="flex h-full">
       {/* Main Grid */}
-      <ScrollArea className="flex-1 p-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6 pb-20">
-          {cloudSkills.map((skill) => {
+      <ScrollArea className="flex-1">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-6 pb-20 p-8">
+          {filtered.map((skill) => {
             const isInstalled = installedIds.has(skill.id);
             const isInstalling = installingId === skill.id;
             return (
@@ -248,7 +263,8 @@ function DiscoverView({ selectedSkill, setSelectedSkill }: {
       {/* Detail Sidebar */}
       {selectedSkill && (
         <div className="w-96 border-l border-zinc-800 bg-zinc-900/50 flex flex-col shrink-0">
-          <ScrollArea className="flex-1 p-6">
+          <ScrollArea className="flex-1">
+           <div className="p-6">
             <div className="flex items-center gap-4 mb-6">
               <div className="w-16 h-16 rounded-xl flex items-center justify-center shrink-0 border bg-indigo-500/10 border-indigo-500/20">
                 <Terminal className="w-8 h-8 text-indigo-400" />
@@ -317,6 +333,7 @@ function DiscoverView({ selectedSkill, setSelectedSkill }: {
                 </div>
               )}
             </div>
+           </div>
           </ScrollArea>
           <div className="p-6 border-t border-zinc-800 bg-zinc-950 shrink-0">
             {installedIds.has(selectedSkill.id) ? (
@@ -399,8 +416,8 @@ function BuilderView() {
       {/* Step Content */}
       <div className="flex-1 overflow-hidden relative bg-zinc-950">
         {step === 1 && (
-          <ScrollArea className="h-full p-8">
-            <div className="max-w-2xl mx-auto space-y-8 pb-20">
+          <ScrollArea className="h-full">
+            <div className="max-w-2xl mx-auto space-y-8 pb-20 p-8">
               <div>
                 <h2 className="text-2xl font-bold text-zinc-100 mb-2">意图与配置</h2>
                 <p className="text-zinc-400">定义新技能的核心目的和所需权限。</p>

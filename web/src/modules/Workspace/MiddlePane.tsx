@@ -10,6 +10,7 @@ import { ArtifactRenderer } from '../../components/artifact/ArtifactRenderer';
 import { MarkdownContent } from '../../components/MarkdownContent';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useConfirm } from '../../components/ConfirmDialog';
 
 // ── Sub-components (pure presentation, unchanged UI) ──
 
@@ -134,6 +135,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
   const { messages, isRunning, error, send, stop } = agent;
   const [input, setInput] = useState('');
   const online = useNetworkStatus();
+  const confirm = useConfirm();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const [showSessions, setShowSessions] = useState(false);
@@ -169,6 +171,13 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
 
   const handleDeleteSession = async (sessionId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    const ok = await confirm({
+      title: '删除会话',
+      description: '确定要删除这个会话吗？此操作不可撤销。',
+      confirmLabel: '删除',
+      variant: 'destructive',
+    });
+    if (!ok) return;
     try {
       await deleteSession(sessionId);
       setSessions((prev) => prev.filter((s) => s.session_id !== sessionId));
@@ -206,11 +215,15 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
     return () => el.removeEventListener('scroll', handler);
   }, [handleScroll, messages.length]);
 
+  const scrollRafRef = useRef(0);
   useEffect(() => {
-    const el = getViewport();
-    if (isNearBottomRef.current && el) {
-      el.scrollTop = el.scrollHeight;
-    }
+    if (!isNearBottomRef.current) return;
+    cancelAnimationFrame(scrollRafRef.current);
+    scrollRafRef.current = requestAnimationFrame(() => {
+      const el = getViewport();
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+    return () => cancelAnimationFrame(scrollRafRef.current);
   }, [messages]);
 
   const handleSend = () => {
@@ -262,7 +275,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
               <History className="w-4 h-4" />
             </Button>
             {showSessions && (
-              <div className="absolute top-full left-0 mt-1 w-72 bg-zinc-900 border border-zinc-700 rounded-lg shadow-xl z-50 py-1 max-h-80 overflow-auto">
+              <div className="absolute top-full left-0 mt-1 w-72 bg-zinc-900 border border-zinc-700 rounded-lg shadow-xl z-50 py-1 max-h-80 overflow-auto overscroll-contain">
                 <button
                   onClick={handleNewSession}
                   className="w-full flex items-center gap-2 px-3 py-2 text-sm text-indigo-400 hover:bg-zinc-800"
@@ -317,8 +330,8 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
       </div>
 
       {/* Chat Area */}
-      <ScrollArea className="flex-1 p-6" ref={scrollContainerRef}>
-        <div className="max-w-3xl mx-auto space-y-8 pb-20" role="log" aria-label="对话消息" aria-live="polite">
+      <ScrollArea className="flex-1" ref={scrollContainerRef}>
+        <div className="max-w-3xl mx-auto space-y-8 pb-20 p-6" role="log" aria-label="对话消息" aria-live="polite">
           {!online && (
             <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 text-amber-400 text-xs flex items-center gap-2">
               <WifiOff className="w-3.5 h-3.5 shrink-0" />

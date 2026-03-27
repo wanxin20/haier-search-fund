@@ -81,8 +81,8 @@ function ArtifactsTab({ artifacts }: { artifacts: { artifact: ArtifactEvent; tur
   }
 
   return (
-    <ScrollArea className="flex-1 p-4">
-      <div className="space-y-4">
+    <ScrollArea className="flex-1">
+      <div className="space-y-4 p-4">
         {artifacts.map((item, i) => (
           <div key={i} className="space-y-2">
             <div className="flex items-center gap-2 text-xs text-zinc-500">
