@@ -1,0 +1,78 @@
+<h2>P0 第一批 — 整体设计概览</h2>
+<p class="subtitle">串行实施：模块一（项目管理闭环）→ 模块二（工作流 Streaming Canvas）</p>
+
+<div class="section">
+  <h3>模块一：项目管理闭环</h3>
+  <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; margin-top:12px;">
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">1. ProjectSelector 接入</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • 已有孤儿组件 → import 到 Sidebar.tsx<br>
+        • 放在侧栏顶部（logo 下方）<br>
+        • 显示项目名 + 当前阶段标签<br>
+        • 下拉切换 + 新建项目
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#22c55e; font-size:11px; display:inline-block;">小 — 接线工作</div>
+    </div>
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">2. cloud-api 函数调用</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • updateProjectStage() → Pipeline 横条<br>
+        • createWorkspace() → ProjectSelector<br>
+        • getProject() → 项目详情上下文<br>
+        • 已定义未调用，只需 UI 绑定
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#22c55e; font-size:11px; display:inline-block;">小 — 绑定调用</div>
+    </div>
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">3. Pipeline 横条</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • 工作区 MiddlePane 顶部新增<br>
+        • 6 阶段：立项→初筛→尽调→投决→签约→投后<br>
+        • 当前阶段高亮 + 点击流转<br>
+        • 确认弹窗 + comment 字段
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#f59e0b; font-size:11px; display:inline-block;">中 — 新组件</div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top:24px;">
+  <h3>模块二：工作流 Streaming Canvas</h3>
+  <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:12px;">
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">4. Canvas 容器 + 事件收集</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • 替换 Workflow 执行右栏的步骤列表<br>
+        • 收集 SSE 中的 artifact 事件 → 按步骤分组<br>
+        • step_complete 的 result 作为保底摘要卡<br>
+        • 纵向堆叠 + fade-in 动画 + auto-scroll
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#f59e0b; font-size:11px; display:inline-block;">中 — 新组件</div>
+    </div>
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">5. Artifact 卡片渲染</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • 复用已有 ArtifactRenderer 组件<br>
+        • echarts → EchartsView<br>
+        • mermaid → MermaidView<br>
+        • table → TableView<br>
+        • 文本摘要 → StepSummaryCard（新）<br>
+        • 每张卡片带步骤标题 + 状态标签
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#22c55e; font-size:11px; display:inline-block;">小 — 复用+新增1个</div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:24px; padding:16px; background:#0f172a; border:1px solid #334155; border-radius:8px;">
+  <div style="color:#e2e8f0; font-size:13px; font-weight:600; margin-bottom:8px;">📐 数据流</div>
+  <div style="font-family:monospace; font-size:12px; color:#94a3b8; line-height:1.8;">
+    <div style="color:#818cf8;">模块一：</div>
+    ProjectSelector → ProjectContext → useProjects hook → cloud-api (getProjects/createProject)<br>
+    Pipeline → updateProjectStage() → cloud-api → 刷新 ProjectContext<br><br>
+    <div style="color:#818cf8;">模块二：</div>
+    SSE stream → useWorkflowExecution hook → { artifacts[], stepResults[] }<br>
+    → WorkflowCanvas 组件 → ArtifactRenderer / StepSummaryCard
+  </div>
+</div>

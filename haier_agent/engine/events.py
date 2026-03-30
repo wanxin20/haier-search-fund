@@ -11,8 +11,11 @@ from typing import Any
 
 from claude_agent_sdk.types import (
     AssistantMessage,
-    SystemMessage,
     ResultMessage,
+    StreamEvent,
+    SystemMessage,
+    TaskNotificationMessage,
+    UserMessage,
     TextBlock,
     ToolUseBlock,
     ThinkingBlock,
@@ -40,6 +43,26 @@ def _try_extract_artifact(text: str) -> dict[str, Any] | None:
     return None
 
 
+def _extract_tool_result_content(block: ToolResultBlock) -> str:
+    """Serialize a ToolResultBlock's content to a plain string.
+
+    For MCP tool results the content is a list of typed blocks
+    (e.g. [{"type": "text", "text": "..."}]). We join the text
+    values so downstream artifact detection can find _artifact JSON.
+    """
+    if isinstance(block.content, str):
+        return block.content
+    if isinstance(block.content, list):
+        texts = [
+            item["text"] for item in block.content
+            if isinstance(item, dict) and item.get("type") == "text" and "text" in item
+        ]
+        if texts:
+            return "\n".join(texts)
+        return json.dumps(block.content, ensure_ascii=False)
+    return ""
+
+
 def message_to_sse_events(message: Any) -> list[dict[str, Any]]:
     """Convert an SDK Message to a list of SSE-ready dicts.
 
@@ -47,18 +70,33 @@ def message_to_sse_events(message: Any) -> list[dict[str, Any]]:
     """
     events: list[dict[str, Any]] = []
 
-    if isinstance(message, AssistantMessage):
-        # Track tool names by id so tool_result can include the tool name
-        tool_names: dict[str, str] = {}
+    # ── 流式 delta 事件（用于逐 token 流式输出）──────────────────────────
+    if isinstance(message, StreamEvent):
+        event = message.event
+        event_type = event.get("type", "")
 
+        if event_type == "content_block_delta":
+            delta = event.get("delta", {})
+            delta_type = delta.get("type", "")
+            if delta_type == "text_delta":
+                text = delta.get("text", "")
+                if text:
+                    events.append({"type": "text", "content": text})
+            elif delta_type == "thinking_delta":
+                thinking = delta.get("thinking", "")
+                if thinking:
+                    events.append({"type": "thinking", "content": thinking})
+
+        return events
+
+    # ── 完整 AssistantMessage（tool_call + 非流式 text 兜底）────────────
+    if isinstance(message, AssistantMessage):
         for block in message.content:
             if isinstance(block, TextBlock):
-                events.append({
-                    "type": "text",
-                    "content": block.text,
-                })
+                # 只在没有 StreamEvent 流式输出时才发 text（兜底）
+                # 如果已经通过 StreamEvent 流式了，这里会重复 — 由 agent.py 控制
+                events.append({"type": "text", "content": block.text})
             elif isinstance(block, ToolUseBlock):
-                tool_names[block.id] = block.name
                 events.append({
                     "type": "tool_call",
                     "call_id": block.id,
@@ -66,32 +104,61 @@ def message_to_sse_events(message: Any) -> list[dict[str, Any]]:
                     "input": block.input,
                 })
             elif isinstance(block, ThinkingBlock):
-                events.append({
-                    "type": "thinking",
-                    "content": block.thinking,
-                })
-            elif isinstance(block, ToolResultBlock):
-                content_text = ""
-                if isinstance(block.content, str):
-                    content_text = block.content
-                elif isinstance(block.content, list):
-                    content_text = json.dumps(block.content, ensure_ascii=False)
+                events.append({"type": "thinking", "content": block.thinking})
 
-                tool_name = tool_names.get(block.tool_use_id, "")
+    # ── TaskNotificationMessage：工具/技能执行完成通知 ───────────────────
+    elif isinstance(message, TaskNotificationMessage):
+        # tool_use_id 对应之前 ToolUseBlock.id，用于前端匹配
+        call_id = message.tool_use_id or ""
+        status = str(message.status) if message.status else "unknown"
+        summary = message.summary or ""
+        output = f"[{status}] {summary}".strip()
+        events.append({
+            "type": "tool_result",
+            "call_id": call_id,
+            "tool": "",
+            "output": output[:500],
+        })
 
-                # Check if the tool output contains an artifact
+    # ── UserMessage：工具结果 ─────────────────────────────────────────────
+    elif isinstance(message, UserMessage):
+        # 优先从 content 中的 ToolResultBlock 提取（有精确的 tool_use_id）
+        handled_by_blocks = False
+        if isinstance(message.content, list):
+            for block in message.content:
+                if isinstance(block, ToolResultBlock):
+                    handled_by_blocks = True
+                    content_text = _extract_tool_result_content(block)
+                    artifact = _try_extract_artifact(content_text)
+                    if artifact:
+                        events.append(artifact)
+                    events.append({
+                        "type": "tool_result",
+                        "call_id": block.tool_use_id,
+                        "tool": "",
+                        "output": content_text[:500],
+                    })
+
+        # 兜底：content 中没有 ToolResultBlock 时，用顶层 tool_use_result
+        if not handled_by_blocks:
+            tool_use_result = getattr(message, "tool_use_result", None)
+            if tool_use_result is not None:
+                content_text = (
+                    tool_use_result
+                    if isinstance(tool_use_result, str)
+                    else json.dumps(tool_use_result, ensure_ascii=False)
+                )
+                call_id = message.parent_tool_use_id or ""
                 artifact = _try_extract_artifact(content_text)
                 if artifact:
                     events.append(artifact)
-
                 events.append({
                     "type": "tool_result",
-                    "call_id": block.tool_use_id,
-                    "tool": tool_name,
+                    "call_id": call_id,
+                    "tool": "",
                     "output": content_text[:500],
                 })
 
-    # ResultMessage and SystemMessage are handled by agent.py directly
-    # (ResultMessage triggers session registration + done event)
+    # ResultMessage 和普通 SystemMessage 在 agent.py 中直接处理
 
     return events

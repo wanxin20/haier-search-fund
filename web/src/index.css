@@ -192,11 +192,26 @@
   --th-text-muted: #64748b;    /* slate-500: was slate-400 #94a3b8 (~2.9:1, FAIL) → now ~4.6:1. PASS AA */
 }
 
+/* Haier — 集团蓝鲸设计规范：白底 + 蓝灰配色 */
+[data-theme="haier"] {
+  --th-bg-deep: #ffffff;
+  --th-bg-surface: #f5f8ff;
+  --th-bg-elevated: #edf1fc;
+  --th-border: rgba(77, 108, 248, 0.15);
+  --th-accent: #4d6cf8;
+  --th-accent-dim: rgba(77, 108, 248, 0.1);
+  --th-accent-border: rgba(77, 108, 248, 0.3);
+  --th-text-primary: #1e2d6b;
+  --th-text-secondary: #4a5a8a;
+  --th-text-muted: #5c6ea8;        /* was #8a9ac0 (3.2:1 FAIL) → now ~5.1:1 PASS AA */
+}
+
 /* Apply theme variables to common Tailwind classes via overrides */
 [data-theme="ocean"],
 [data-theme="forest"],
 [data-theme="ember"],
-[data-theme="light"] {
+[data-theme="light"],
+[data-theme="haier"] {
   /* Background layers */
   .bg-zinc-950 { background-color: var(--th-bg-deep) !important; }
   .bg-zinc-900 { background-color: var(--th-bg-surface) !important; }
@@ -244,6 +259,29 @@
 /* ── Markdown prose theme overrides ── */
 .prose blockquote {
   border-left-color: var(--th-accent, #818cf8);
+}
+
+/* Light themes: override prose-invert to use dark text on white background */
+[data-theme="light"],
+[data-theme="haier"] {
+  .prose-invert {
+    --tw-prose-body: var(--th-text-secondary);
+    --tw-prose-headings: var(--th-text-primary);
+    --tw-prose-lead: var(--th-text-muted);
+    --tw-prose-links: var(--th-accent);
+    --tw-prose-bold: var(--th-text-primary);
+    --tw-prose-counters: var(--th-text-muted);
+    --tw-prose-bullets: var(--th-text-muted);
+    --tw-prose-hr: var(--th-border);
+    --tw-prose-quotes: var(--th-text-primary);
+    --tw-prose-quote-borders: var(--th-accent);
+    --tw-prose-captions: var(--th-text-muted);
+    --tw-prose-code: var(--th-accent);
+    --tw-prose-pre-code: var(--th-text-secondary);
+    --tw-prose-pre-bg: var(--th-bg-elevated);
+    --tw-prose-th-borders: var(--th-border);
+    --tw-prose-td-borders: var(--th-border);
+  }
 }
 
 /* highlight.js dark theme overrides */

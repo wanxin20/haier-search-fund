@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getProjects, getWorkspaces, createProject, type Project, type Workspace } from '../lib/cloud-api';
+import { getProjects, getWorkspaces, createProject, createWorkspace, type Project, type Workspace } from '../lib/cloud-api';
 
 interface ProjectsState {
   loading: boolean;
@@ -21,10 +21,17 @@ export function useProjects() {
   const refresh = useCallback(async () => {
     setState(s => ({ ...s, loading: true }));
     try {
-      const [workspaces, projects] = await Promise.all([
+      let [workspaces, projects] = await Promise.all([
         getWorkspaces(),
         getProjects(),
       ]);
+
+      // 全新用户没有 workspace 时自动创建默认工作空间
+      if (workspaces.length === 0) {
+        const ws = await createWorkspace({ name: '默认工作空间' });
+        workspaces = [ws];
+      }
+
       setState(s => ({
         ...s,
         loading: false,

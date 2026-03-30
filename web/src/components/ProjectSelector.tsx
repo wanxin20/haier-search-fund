@@ -39,7 +39,7 @@ export default function ProjectSelector({ projects, workspaces, activeProject, o
         variant="ghost"
         size="sm"
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2 max-w-[220px]"
+        className="flex items-center gap-2 max-w-[180px]"
       >
         <FolderOpen className="h-4 w-4 shrink-0" />
         <span className="truncate">{activeProject?.name ?? '选择项目'}</span>

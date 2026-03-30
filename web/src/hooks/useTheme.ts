@@ -6,7 +6,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-export type ThemeId = 'midnight' | 'ocean' | 'forest' | 'ember' | 'light';
+export type ThemeId = 'midnight' | 'ocean' | 'forest' | 'ember' | 'light' | 'haier';
 
 export interface ThemeOption {
   id: ThemeId;
@@ -46,6 +46,12 @@ export const THEMES: ThemeOption[] = [
     description: '浅色主题，适合日间使用',
     preview: { bg: '#ffffff', accent: '#4f46e5', text: '#1f2937' },
   },
+  {
+    id: 'haier',
+    name: '海尔蓝',
+    description: '集团蓝鲸设计规范，蓝灰配色',
+    preview: { bg: '#f5f8ff', accent: '#4d6cf8', text: '#1e2d6b' },
+  },
 ];
 
 const STORAGE_KEY = 'haier-theme';
@@ -57,7 +63,7 @@ function applyTheme(id: ThemeId) {
 export function useTheme() {
   const [theme, setThemeState] = useState<ThemeId>(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as ThemeId | null;
-    return saved && THEMES.some((t) => t.id === saved) ? saved : 'midnight';
+    return saved && THEMES.some((t) => t.id === saved) ? saved : 'haier';
   });
 
   useEffect(() => {

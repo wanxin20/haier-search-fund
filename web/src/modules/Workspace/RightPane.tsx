@@ -161,7 +161,7 @@ function SkillsTab() {
 }
 
 function SkillCard({ skill }: { skill: SkillInfo }) {
-  const isLocal = skill.type === 'internal';
+  const isLocal = skill.type === 'skill';
   return (
     <div className="p-4 rounded-xl border bg-zinc-900 border-zinc-800 hover:border-zinc-700 transition-all">
       <div className="flex justify-between items-start mb-2">

@@ -117,36 +117,14 @@ async def generate_diagram(args: dict[str, Any]) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False)}]}
 
 
-def _make_skill_tool(manifest: dict[str, Any], executor):
-    """Dynamically create an @tool from a skill manifest for MCP registration."""
-    name = manifest["name"]
-    desc = manifest.get("description", "")
-    schema = manifest.get("input_schema", {"type": "object", "properties": {}})
+def build_haier_mcp_server():
+    """Create the MCP server with Haier built-in tools.
 
-    @tool(name, desc, schema)
-    async def skill_handler(args: dict[str, Any]) -> dict[str, Any]:
-        result = await executor.execute(name, args)
-        return {"content": [{"type": "text", "text": str(result)}]}
-
-    return skill_handler
-
-
-def build_haier_mcp_server(skill_registry=None):
-    """Create the MCP server with Haier tools + installed skill tools."""
-    all_tools = [search_knowledge, generate_chart, generate_diagram]
-
-    # Dynamically register installed skills as MCP tools
-    if skill_registry is not None:
-        from ..skills.executor import SkillExecutor
-
-        skill_registry.scan()
-        executor = SkillExecutor(skill_registry.skills_dir)
-        for manifest in skill_registry.all():
-            if manifest.get("enabled", True):
-                all_tools.append(_make_skill_tool(manifest, executor))
-
+    SKILL.md instruction skills are loaded by the CLI via setting_sources,
+    not registered as MCP tools here.
+    """
     return create_sdk_mcp_server(
         name="haier-tools",
         version="1.0.0",
-        tools=all_tools,
+        tools=[search_knowledge, generate_chart, generate_diagram],
     )

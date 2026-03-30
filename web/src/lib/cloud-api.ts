@@ -106,8 +106,12 @@ export async function createProject(data: {
 export async function updateProjectStage(
   id: string,
   stage: string,
+  comment?: string,
 ): Promise<Project> {
-  return jsonPut(`/api/proxy/api/projects/${id}/stage`, { stage });
+  return jsonPut(`/api/proxy/api/projects/${id}/stage`, {
+    stage,
+    ...(comment && { comment }),
+  });
 }
 
 // ── Workspaces (via proxy) ──

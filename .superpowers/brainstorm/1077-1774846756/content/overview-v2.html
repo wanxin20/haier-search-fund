@@ -1,0 +1,82 @@
+<h2>P0 第一批 — 修正后设计概览</h2>
+<p class="subtitle">采纳全部 5 个审查修正，串行实施：模块一 → 模块二</p>
+
+<div class="section">
+  <h3>模块一：项目管理闭环</h3>
+  <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px; margin-top:12px;">
+
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">1. ProjectSelector 接入</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • <span style="color:#f59e0b;">修正：</span>放 MiddlePane 顶栏（非 Sidebar）<br>
+        • 与 session 控件并排，左侧项目选择右侧 session<br>
+        • <span style="color:#f59e0b;">修正：</span>workspace 为空时显示"创建工作空间"入口<br>
+        • 调整 ProjectSelector 宽度适配顶栏
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#22c55e; font-size:11px; display:inline-block;">小</div>
+    </div>
+
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">2. cloud-api 调用 + Workspace 引导</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • updateProjectStage() → Pipeline 横条<br>
+        • createWorkspace() → ProjectSelector<br>
+        • getProject() → 项目详情上下文<br>
+        • <span style="color:#f59e0b;">新增：</span>useProjects 中 workspace 为空时自动创建默认 workspace
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#22c55e; font-size:11px; display:inline-block;">小</div>
+    </div>
+
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">3. Pipeline 横条</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • MiddlePane 顶部，ProjectSelector 下方<br>
+        • 6 阶段横向排列，当前高亮<br>
+        • <span style="color:#f59e0b;">修正：</span>import shared/schemas/project_stages.json 的 transitions map<br>
+        • 只有合法下一步可点击，其余 disabled<br>
+        • 确认弹窗含 comment 字段
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#f59e0b; font-size:11px; display:inline-block;">中</div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top:24px;">
+  <h3>模块二：工作流 Streaming Canvas</h3>
+  <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-top:12px;">
+
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">4. SSE 解析扩展 + Canvas 容器</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • <span style="color:#f59e0b;">修正：</span>扩展 switch 增加 artifact / tool_call / tool_result 处理<br>
+        • 用 _step_index 将 artifact 按步骤分组<br>
+        • <span style="color:#f59e0b;">修正：</span>扩展 StepStatus 接口增加 artifacts[] / toolCalls[]<br>
+        • step_complete.result 作为保底摘要卡<br>
+        • 纵向堆叠 + fade-in + auto-scroll
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#ef4444; font-size:11px; display:inline-block;">中偏大</div>
+    </div>
+
+    <div style="background:#1a1a2e; border:1px solid #334155; border-radius:8px; padding:16px;">
+      <div style="color:#818cf8; font-size:13px; font-weight:600; margin-bottom:8px;">5. Artifact 卡片渲染</div>
+      <div style="color:#94a3b8; font-size:12px; line-height:1.6;">
+        • 复用 ArtifactRenderer（echarts/mermaid/table）<br>
+        • 新增 StepSummaryCard 组件<br>
+        • 每张卡片带步骤标题 + 序号 + 状态标签<br>
+        • tool_call trace 可折叠展示（可选）
+      </div>
+      <div style="margin-top:8px; padding:4px 8px; background:#1e293b; border-radius:4px; color:#22c55e; font-size:11px; display:inline-block;">小</div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top:24px; padding:16px; background:#0f172a; border:1px solid #475569; border-radius:8px;">
+  <div style="color:#f59e0b; font-size:13px; font-weight:600; margin-bottom:8px;">⚠ 5 处修正汇总</div>
+  <div style="color:#94a3b8; font-size:12px; line-height:2;">
+    ① ProjectSelector 放 MiddlePane 顶栏（Sidebar 宽度不够）<br>
+    ② workspace 为空时自动创建默认 workspace / 显示引导<br>
+    ③ Pipeline 用 shared/schemas/project_stages.json 的 transitions，合法步骤才可点击<br>
+    ④ SSE 解析器扩展 artifact / tool_call / tool_result + _step_index 分组<br>
+    ⑤ StepStatus 接口扩展 artifacts[] / toolCalls[] 字段
+  </div>
+</div>

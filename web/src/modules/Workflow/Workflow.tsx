@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Play, Search, GitMerge, ArrowRight, TrendingUp, Bot, User, Send, LayoutDashboard, Download, CheckCircle2, XCircle, Loader2, Circle, Pause, Square } from 'lucide-react';
+import { Play, Search, GitMerge, ArrowRight, TrendingUp, Bot, User, Send, LayoutDashboard, Download, Square, Loader2, XCircle } from 'lucide-react';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { getWorkflows, executeWorkflow } from '../../lib/api';
-import type { WorkflowDefinition, WorkflowStepStatus } from './types';
+import { WorkflowCanvas } from './WorkflowCanvas';
+import type { WorkflowDefinition, WorkflowStepStatus, WorkflowArtifactEvent, WorkflowToolCallEvent, WorkflowToolResultEvent } from './types';
 
 export function Workflow() {
   const [view, setView] = useState<'list' | 'detail' | 'execution'>('list');
@@ -246,14 +247,6 @@ interface ChatMessage {
   content: string;
 }
 
-const STEP_ICON: Record<WorkflowStepStatus['status'], React.ReactNode> = {
-  pending: <Circle className="w-4 h-4 text-zinc-600" />,
-  running: <Loader2 className="w-4 h-4 text-indigo-400 animate-spin" />,
-  completed: <CheckCircle2 className="w-4 h-4 text-emerald-400" />,
-  failed: <XCircle className="w-4 h-4 text-red-400" />,
-  paused: <Pause className="w-4 h-4 text-amber-400" />,
-};
-
 function WorkflowExecutionView({ workflow }: { workflow: WorkflowDefinition }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [followUpInput, setFollowUpInput] = useState('');
@@ -282,6 +275,9 @@ function WorkflowExecutionView({ workflow }: { workflow: WorkflowDefinition }) {
       step_id: s.id,
       step_name: s.name,
       status: 'pending' as const,
+      artifacts: [],
+      toolCalls: [],
+      toolResults: [],
     }));
   }, [workflow]);
 
@@ -304,6 +300,14 @@ function WorkflowExecutionView({ workflow }: { workflow: WorkflowDefinition }) {
 
   const updateStep = useCallback((index: number, patch: Partial<WorkflowStepStatus>) => {
     setStepStatuses((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  }, []);
+
+  const appendToStep = useCallback(<K extends 'artifacts' | 'toolCalls' | 'toolResults'>(
+    index: number, field: K, value: WorkflowStepStatus[K][number],
+  ) => {
+    setStepStatuses(prev => prev.map((s, i) =>
+      i === index ? { ...s, [field]: [...s[field], value] } : s
+    ));
   }, []);
 
   const handleStart = useCallback(async (input: string) => {
@@ -380,6 +384,24 @@ function WorkflowExecutionView({ workflow }: { workflow: WorkflowDefinition }) {
                 role: 'system',
                 content: finalStatus === 'completed' ? '✓ 工作流执行完成' : '✗ 工作流执行失败',
               });
+              break;
+            }
+
+            case 'artifact': {
+              const idx = event._step_index as number;
+              if (idx != null) appendToStep(idx, 'artifacts', event as unknown as WorkflowArtifactEvent);
+              break;
+            }
+
+            case 'tool_call': {
+              const idx = event._step_index as number;
+              if (idx != null) appendToStep(idx, 'toolCalls', event as unknown as WorkflowToolCallEvent);
+              break;
+            }
+
+            case 'tool_result': {
+              const idx = event._step_index as number;
+              if (idx != null) appendToStep(idx, 'toolResults', event as unknown as WorkflowToolResultEvent);
               break;
             }
 
@@ -512,7 +534,7 @@ function WorkflowExecutionView({ workflow }: { workflow: WorkflowDefinition }) {
         </div>
       </div>
 
-      {/* Right: Step Progress + Results */}
+      {/* Right: Streaming Canvas */}
       <div className="flex-1 flex flex-col bg-black relative">
         <div className="h-14 border-b border-zinc-800 flex items-center justify-between px-6 bg-zinc-900/30 backdrop-blur-md shrink-0">
           <div className="flex items-center gap-3">
@@ -520,52 +542,16 @@ function WorkflowExecutionView({ workflow }: { workflow: WorkflowDefinition }) {
             <span className="text-sm font-medium text-zinc-200">分析看板</span>
           </div>
           <div className="flex items-center gap-2">
+            <Badge variant="outline" className="text-xs text-zinc-400 border-zinc-700">
+              {executionStatus === 'running' ? '实时更新中' : executionStatus === 'completed' ? '已完成' : executionStatus === 'failed' ? '失败' : '等待启动'}
+            </Badge>
             <Button variant="ghost" size="sm" className="text-xs text-zinc-400 hover:text-zinc-100">
               <Download className="w-3.5 h-3.5 mr-1.5" /> 导出报告
             </Button>
           </div>
         </div>
 
-        <ScrollArea className="flex-1">
-          <div className="p-6 max-w-4xl mx-auto space-y-4">
-            {stepStatuses.length === 0 ? (
-              <div className="h-[60vh] flex flex-col items-center justify-center text-zinc-600 border-2 border-dashed border-zinc-800 rounded-3xl">
-                <LayoutDashboard className="w-12 h-12 mb-4 opacity-20" />
-                <p className="text-sm font-mono uppercase tracking-widest">启动工作流后查看进度</p>
-              </div>
-            ) : (
-              stepStatuses.map((step) => (
-                <div key={step.step_id} className={`rounded-xl border p-4 transition-colors ${
-                  step.status === 'running' ? 'border-indigo-500/40 bg-indigo-500/5' :
-                  step.status === 'completed' ? 'border-emerald-500/30 bg-emerald-500/5' :
-                  step.status === 'failed' ? 'border-red-500/30 bg-red-500/5' :
-                  step.status === 'paused' ? 'border-amber-500/30 bg-amber-500/5' :
-                  'border-zinc-800 bg-zinc-900/30'
-                }`}>
-                  <div className="flex items-center gap-3 mb-2">
-                    {STEP_ICON[step.status]}
-                    <span className="text-sm font-medium text-zinc-200">
-                      {step.step_index + 1}. {step.step_name}
-                    </span>
-                    <Badge variant="outline" className={`ml-auto text-[10px] ${
-                      step.status === 'running' ? 'text-indigo-400 border-indigo-500/30' :
-                      step.status === 'completed' ? 'text-emerald-400 border-emerald-500/30' :
-                      step.status === 'failed' ? 'text-red-400 border-red-500/30' :
-                      'text-zinc-600 border-zinc-800'
-                    }`}>
-                      {step.status.toUpperCase()}
-                    </Badge>
-                  </div>
-                  {step.result && (
-                    <div className="mt-2 text-xs text-zinc-400 leading-relaxed whitespace-pre-wrap pl-7">
-                      {step.result}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </ScrollArea>
+        <WorkflowCanvas steps={stepStatuses} />
       </div>
     </div>
   );

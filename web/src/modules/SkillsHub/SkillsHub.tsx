@@ -5,9 +5,8 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
-import { getCloudSkills, installSkill, type CloudSkill } from '../../lib/cloud-api';
-import { getSkills, installLocalSkill, type SkillInfo } from '../../lib/api';
-import { useProjectContext } from '../../contexts/ProjectContext';
+import { getCloudSkills, type CloudSkill } from '../../lib/cloud-api';
+import { getSkills, installSkillLocal, type SkillInfo } from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 
 export function SkillsHub() {
@@ -70,7 +69,6 @@ function DiscoverView({ selectedSkill, setSelectedSkill, searchQuery }: {
   setSelectedSkill: (s: CloudSkill | null) => void,
   searchQuery: string,
 }) {
-  const { activeProject } = useProjectContext();
   const [cloudSkills, setCloudSkills] = useState<CloudSkill[]>([]);
   const [localSkills, setLocalSkills] = useState<SkillInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -123,19 +121,15 @@ function DiscoverView({ selectedSkill, setSelectedSkill, searchQuery }: {
   const toast = useToast();
 
   const handleInstall = async (skill: CloudSkill) => {
-    if (!activeProject) return;
     setInstallingId(skill.id);
     try {
-      // 1. Register on cloud
-      await installSkill(skill.id, activeProject.id);
-      // 2. Trigger local registry scan so the skill is available to Agent
-      try {
-        await installLocalSkill(skill.slug || skill.name);
-      } catch {
-        // Local install may fail if skill has no downloadable package — still mark as installed
+      const result = await installSkillLocal(skill.id);
+      if (!result.ok) {
+        toast.show(result.message || '安装失败，请重试');
+        return;
       }
       setInstalledIds(prev => new Set(prev).add(skill.id));
-      // 3. Refresh local skills list
+      // 刷新本地技能列表
       try {
         const updated = await getSkills();
         setLocalSkills(updated);
@@ -243,13 +237,13 @@ function DiscoverView({ selectedSkill, setSelectedSkill, searchQuery }: {
                       variant="ghost"
                       size="sm"
                       className="h-8 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10"
-                      disabled={isInstalling || !activeProject}
+                      disabled={isInstalling}
                       onClick={(e) => { e.stopPropagation(); handleInstall(skill); }}
                     >
                       {isInstalling ? (
                         <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> 安装中...</>
                       ) : (
-                        '添加至工作区'
+                        '获取技能'
                       )}
                     </Button>
                   )}
@@ -316,12 +310,12 @@ function DiscoverView({ selectedSkill, setSelectedSkill, searchQuery }: {
 
               {localSkills.length > 0 && (
                 <div>
-                  <h3 className="text-sm font-medium text-zinc-200 mb-2">本地已安装技能</h3>
+                  <h3 className="text-sm font-medium text-zinc-200 mb-2">已安装技能 ({localSkills.length})</h3>
                   <div className="space-y-2">
                     {localSkills.map((ls) => (
                       <div key={ls.name} className="p-3 rounded-lg border border-zinc-800 bg-zinc-950 flex items-center justify-between">
-                        <div>
-                          <div className="text-sm text-zinc-300">{ls.name}</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm text-zinc-300 truncate">{ls.name}</div>
                           <div className="text-xs text-zinc-500">{ls.version}</div>
                         </div>
                         <Badge className={ls.enabled ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' : 'bg-zinc-800 text-zinc-500'}>
@@ -343,15 +337,13 @@ function DiscoverView({ selectedSkill, setSelectedSkill, searchQuery }: {
             ) : (
               <Button
                 className="w-full bg-indigo-600 hover:bg-indigo-700 text-white h-10"
-                disabled={installingId === selectedSkill.id || !activeProject}
+                disabled={installingId === selectedSkill.id}
                 onClick={() => handleInstall(selectedSkill)}
               >
                 {installingId === selectedSkill.id ? (
                   <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> 安装中...</>
-                ) : !activeProject ? (
-                  '请先选择项目'
                 ) : (
-                  '添加至工作区'
+                  '获取技能'
                 )}
               </Button>
             )}

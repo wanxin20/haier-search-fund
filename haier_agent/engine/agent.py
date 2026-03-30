@@ -10,6 +10,7 @@ from claude_agent_sdk import ClaudeSDKClient
 from claude_agent_sdk.types import (
     ClaudeAgentOptions,
     ResultMessage,
+    StreamEvent,
 )
 from .client_pool import get_client
 try:
@@ -22,9 +23,9 @@ from ..engine.tools import build_haier_mcp_server
 from ..engine.session import SessionMapper
 from ..engine.events import message_to_sse_events
 from ..errors import AgentError
-from ..skills.registry import SkillRegistry
 from ..memory.manager import MemoryManager
 from ..rag.retriever import Retriever
+from ..skills.registry import SkillRegistry
 from ..utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -64,7 +65,6 @@ class AgentEngine:
         self.project_id = project_id
         self.session_mapper = SessionMapper(self.settings.db_path, self.settings.sdk_cwd)
         self.memory_mgr = MemoryManager(self.settings)
-        self.skill_registry = SkillRegistry(self.settings.skills_dir)
         self.retriever = Retriever(self.settings)
         self._session_title = ""
 
@@ -86,7 +86,7 @@ class AgentEngine:
             self._session_title = user_message[:50]
 
         system_prompt = await self._build_system_prompt(user_message, context or {})
-        haier_mcp = build_haier_mcp_server(self.skill_registry)
+        haier_mcp = build_haier_mcp_server()
 
         options = ClaudeAgentOptions(
             model=model,
@@ -94,11 +94,13 @@ class AgentEngine:
             permission_mode=self.settings.sdk_permission_mode,
             max_turns=self.settings.sdk_max_turns,
             cwd=self.settings.sdk_cwd,
+            setting_sources=["user"],
             mcp_servers={"haier-tools": haier_mcp},
             env={
                 k: v for k, v in {
                     "ANTHROPIC_API_KEY": self.settings.anthropic_api_key,
                     "ANTHROPIC_BASE_URL": self.settings.anthropic_base_url,
+                    "ANTHROPIC_SMALL_FAST_MODEL": model,
                 }.items() if v
             },
             resume=self.session_id if is_continuation else None,
@@ -119,11 +121,38 @@ class AgentEngine:
                     await client.query(user_message, session_id=self.session_id)
 
                     response_parts: list[str] = []
+                    # 跟踪是否已通过 StreamEvent 流式输出了文本，
+                    # 若是则跳过 AssistantMessage 里的重复 text 事件
+                    streamed_text = False
 
                     async for message in client.receive_response():
+                        msg_type_name = type(message).__name__
+                        logger.debug(
+                            "sdk_message",
+                            msg_type=msg_type_name,
+                            preview=str(message)[:300],
+                        )
+                        if isinstance(message, StreamEvent):
+                            streamed_text = True
+
                         sse_events = message_to_sse_events(message)
+                        if sse_events:
+                            logger.debug(
+                                "sse_events_produced",
+                                msg_type=msg_type_name,
+                                count=len(sse_events),
+                                events=[
+                                    {k: v for k, v in e.items() if k in ("type", "call_id", "tool")}
+                                    for e in sse_events
+                                ],
+                            )
                         for event in sse_events:
-                            if event.get("type") == "text":
+                            event_type = event.get("type")
+                            if event_type == "text":
+                                # 流式模式下 AssistantMessage 的完整文本是重复内容：
+                                # 跳过 yield（前端已通过 StreamEvent 收到），但也不追加到 response_parts
+                                if streamed_text and not isinstance(message, StreamEvent):
+                                    continue
                                 response_parts.append(event.get("content", ""))
                             yield event
 
@@ -216,11 +245,27 @@ class AgentEngine:
         self, user_message: str, context: dict[str, Any]
     ) -> str:
         """Build a system prompt with project context, RAG and memory."""
+        # 注入可用技能列表，避免 agent 用 Glob/Bash 盲目搜索
+        reg = SkillRegistry()
+        reg.scan()
+        skill_lines = [
+            f"- /{m['name']}: {m.get('description', '')}" for m in reg.all()
+        ]
+        skills_section = (
+            "\n--- 可用技能（slash commands）---\n"
+            + "\n".join(skill_lines)
+            + "\n--- 结束 ---\n"
+            if skill_lines else ""
+        )
+
         parts: list[str] = [
             "你是 Haier Search Fund 的 AI 研究助手。",
             "你擅长帮助用户进行搜索基金研究、行业分析和尽职调查。",
             "始终使用中文回复，除非用户要求使用其他语言。",
+            "你的工作目录是数据沙箱，不包含技能文件——请勿用 Glob/Bash 搜索技能，直接参考下方列表。",
         ]
+        if skills_section:
+            parts.append(skills_section)
 
         # Project context
         project_name = context.get("project_name")

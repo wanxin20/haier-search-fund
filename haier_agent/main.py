@@ -12,7 +12,11 @@ from __future__ import annotations
 import asyncio
 import webbrowser
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncIterator
+
+from dotenv import load_dotenv
+load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 
 import uvicorn
 from fastapi import FastAPI

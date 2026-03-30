@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 from datetime import datetime, timezone
 from typing import Any
@@ -75,7 +76,8 @@ def _configure_root():
     handler.setFormatter(JSONFormatter())
 
     root = logging.getLogger("haier_agent")
-    root.setLevel(logging.INFO)
+    level = os.environ.get("HAIER_LOG_LEVEL", "INFO").upper()
+    root.setLevel(getattr(logging, level, logging.INFO))
     root.addHandler(handler)
     root.propagate = False
 

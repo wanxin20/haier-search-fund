@@ -1,86 +1,84 @@
-"""Skills management endpoints — list / install / uninstall."""
+"""Skills listing & extract endpoint — scans ~/.claude/skills/ for SKILL.md skills."""
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+import io
+import zipfile
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
 
-from . import OkResponse, error_response
-
 from ..server.security import verify_local_token
-from ..config import get_settings
+from ..skills.loader import _CLAUDE_SKILLS_DIR, scan_claude_skills_dir
 from ..skills.registry import SkillRegistry
 from ..utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+# 单个技能包最大 50 MB，防止内存溢出
+_MAX_EXTRACT_BYTES = 50 * 1024 * 1024
 
 
 class SkillInfo(BaseModel):
     name: str
     version: str
     description: str
-    type: Literal["builtin", "internal", "external"]
+    type: Literal["skill"]
     enabled: bool
 
 
-class InstallRequest(BaseModel):
-    source: str  # local path or URL
-    name: Optional[str] = None
-
-
-class SkillInstallResponse(BaseModel):
+class ExtractResponse(BaseModel):
     ok: bool
-    name: str
+    name: str = ""
+    message: str = ""
 
 
 def create_skills_router() -> APIRouter:
     router = APIRouter()
 
-    def _registry() -> SkillRegistry:
-        return SkillRegistry(get_settings().skills_dir)
-
     @router.get("/skills", response_model=list[SkillInfo])
     async def list_skills(_=Depends(verify_local_token)) -> list[SkillInfo]:
-        reg = _registry()
+        reg = SkillRegistry()
         reg.scan()
-        result: list[SkillInfo] = []
-        for meta in reg.all():
-            result.append(
-                SkillInfo(
-                    name=meta["name"],
-                    version=meta.get("version", "0.0.0"),
-                    description=meta.get("description", ""),
-                    type=meta.get("type", "internal"),
-                    enabled=meta.get("enabled", True),
-                )
+        return [
+            SkillInfo(
+                name=meta["name"],
+                version=meta.get("version", "1.0.0"),
+                description=meta.get("description", ""),
+                type="skill",
+                enabled=meta.get("enabled", True),
             )
-        return result
+            for meta in reg.all()
+        ]
 
-    @router.post("/skills/install")
+    @router.post("/skills/install", response_model=ExtractResponse)
     async def install_skill(
-        body: InstallRequest,
+        file: UploadFile = File(...),
         _=Depends(verify_local_token),
-    ):
-        reg = _registry()
-        try:
-            name = reg.install(body.source, body.name)
-        except Exception as exc:
-            return error_response(400, "VALIDATION_ERROR", str(exc))
-        logger.info("skill_installed", skill=name)
-        return SkillInstallResponse(ok=True, name=name)
+    ) -> ExtractResponse:
+        """接收前端从云端下载的技能 zip 包，解压到 ~/.claude/skills/ 目录。"""
+        content = await file.read()
 
-    @router.delete("/skills")
-    async def uninstall_skill(
-        name: str = Query(...),
-        _=Depends(verify_local_token),
-    ):
-        reg = _registry()
-        removed = reg.uninstall(name)
-        if not removed:
-            return error_response(404, "RESOURCE_NOT_FOUND", "技能不存在")
-        logger.info("skill_uninstalled", skill=name)
-        return OkResponse(ok=True)
+        if len(content) > _MAX_EXTRACT_BYTES:
+            return ExtractResponse(ok=False, message="技能包超过 50 MB 限制")
+
+        try:
+            _CLAUDE_SKILLS_DIR.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(io.BytesIO(content)) as zf:
+                top_dirs = {name.split("/")[0] for name in zf.namelist() if "/" in name}
+                if len(top_dirs) == 1:
+                    skill_name = top_dirs.pop()
+                else:
+                    skill_name = file.filename or "unknown"
+                    logger.warning("skill_zip_multi_root", roots=top_dirs)
+                zf.extractall(_CLAUDE_SKILLS_DIR)
+        except (zipfile.BadZipFile, OSError) as exc:
+            logger.error("skill_extract_error", error=str(exc))
+            return ExtractResponse(ok=False, message=f"解压失败: {exc}")
+
+        scan_claude_skills_dir(force=True)
+        logger.info("skill_installed", name=skill_name)
+        return ExtractResponse(ok=True, name=skill_name, message="安装成功")
 
     return router

@@ -203,7 +203,7 @@ export interface SkillInfo {
   name: string;
   version: string;
   description: string;
-  type: string;
+  type: 'skill';
   enabled: boolean;
 }
 
@@ -211,14 +211,25 @@ export async function getSkills(): Promise<SkillInfo[]> {
   return jsonGet('/agent/skills');
 }
 
-export async function installLocalSkill(source: string, name?: string): Promise<{ ok: boolean; name: string }> {
-  const res = await apiFetch('/agent/skills/install', {
-    method: 'POST',
+export async function installSkillLocal(skillId: string): Promise<{ ok: boolean; name: string; message: string }> {
+  // 1. 从云端下载技能 zip 包（经 haier_agent 反代）
+  const dlRes = await apiFetch(`/api/proxy/api/skills/${skillId}/download`, {
     headers: authHeaders(),
-    body: JSON.stringify({ source, name }),
   });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  return res.json();
+  if (!dlRes.ok) throw new Error(`下载失败: ${dlRes.status} ${dlRes.statusText}`);
+  const blob = await dlRes.blob();
+
+  // 2. 把 zip 发给本地 haier_agent 解压到 ~/.claude/skills/
+  const form = new FormData();
+  form.append('file', blob, `${skillId}.zip`);
+  const token = getToken();
+  const extractRes = await apiFetch('/agent/skills/install', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  if (!extractRes.ok) throw new Error(`${extractRes.status} ${extractRes.statusText}`);
+  return extractRes.json();
 }
 
 // ── Workflows ──

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, memo } from 'react';
-import { Send, Paperclip, Bot, User, Check, ChevronRight, ChevronDown, Loader2, FileText, Square, History, Plus, Trash2, PanelLeftClose, PanelRightClose, WifiOff } from 'lucide-react';
+import { Send, Paperclip, Bot, User, Square, History, Plus, Trash2, PanelLeftClose, PanelRightClose, WifiOff } from 'lucide-react';
 import { getSessions, deleteSession, type SessionInfo } from '../../lib/api';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -11,6 +11,10 @@ import { MarkdownContent } from '../../components/MarkdownContent';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 import { useConfirm } from '../../components/ConfirmDialog';
+import { ToolTrace } from '../../components/ToolTrace';
+import ProjectSelector from '../../components/ProjectSelector';
+import { StagePipeline } from '../../components/StagePipeline';
+import { useProjectContext } from '../../contexts/ProjectContext';
 
 // ── Sub-components (pure presentation, unchanged UI) ──
 
@@ -24,56 +28,6 @@ function UserBubble({ content }: { content: string }) {
         <div className="font-medium text-zinc-200">你</div>
         <div className="text-zinc-300 leading-relaxed whitespace-pre-wrap">{content}</div>
       </div>
-    </div>
-  );
-}
-
-function ToolTrace({ toolCalls, toolResults }: { toolCalls: ToolCallEvent[]; toolResults: ToolResultEvent[] }) {
-  const [expanded, setExpanded] = useState(false);
-  if (toolCalls.length === 0) return null;
-
-  const resultMap = new Map(toolResults.map((r) => [r.call_id, r]));
-
-  return (
-    <div className="ml-12 border border-zinc-800 rounded-lg bg-zinc-900/50 overflow-hidden" aria-label="工具调用详情">
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between p-3 hover:bg-zinc-800/50 transition-colors text-sm text-zinc-400"
-      >
-        <div className="flex items-center gap-2">
-          {expanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-          <span className="font-mono">智能体编排追踪 ({toolCalls.length} 步)</span>
-        </div>
-      </button>
-
-      {expanded && (
-        <div className="p-4 border-t border-zinc-800 space-y-3 font-mono text-xs text-zinc-400 bg-black/20">
-          {toolCalls.map((tc) => {
-            const result = resultMap.get(tc.call_id);
-            const done = !!result;
-            return (
-              <div key={tc.call_id} className="flex items-start gap-3">
-                {done ? (
-                  <Check className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                ) : (
-                  <Loader2 className="w-4 h-4 text-amber-500 animate-spin shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <span className={done ? 'text-emerald-400' : 'text-amber-400'}>[{tc.tool}]</span>
-                  <div className="text-zinc-400 mt-1">
-                    {done ? (
-                      <>
-                        {result!.output.slice(0, 200)}
-                        {result!.output.length > 200 && <span className="text-zinc-600"> …({result!.output.length} 字符)</span>}
-                      </>
-                    ) : '执行中...'}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }
@@ -136,6 +90,7 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
   const [input, setInput] = useState('');
   const online = useNetworkStatus();
   const confirm = useConfirm();
+  const { projects, workspaces, activeProject, selectProject, addProject, refresh: refreshProjects } = useProjectContext();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   const [showSessions, setShowSessions] = useState(false);
@@ -254,17 +209,25 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 relative">
       {/* Header */}
-      <div className="h-14 border-b border-zinc-800 flex items-center justify-between px-3 shrink-0 bg-zinc-900/80 backdrop-blur-sm relative">
-        <div className="flex items-center gap-2">
-          {onToggleLeft && leftOpen && (
-            <button onClick={onToggleLeft} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title="收起左侧面板">
-              <PanelLeftClose className="w-4 h-4" />
-            </button>
-          )}
-          <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
-          <span className="font-medium text-zinc-100">对话</span>
-          <Badge variant="outline" className="text-zinc-400 border-zinc-700 bg-zinc-800/50">Claude Agent SDK</Badge>
-          <div className="relative" ref={sessionsDropdownRef} onKeyDown={(e) => { if (e.key === 'Escape') setShowSessions(false); }}>
+      <div className="border-b border-zinc-800 shrink-0 bg-zinc-900/80 backdrop-blur-sm relative">
+        <div className="h-14 flex items-center justify-between px-3">
+          <div className="flex items-center gap-2">
+            {onToggleLeft && leftOpen && (
+              <button onClick={onToggleLeft} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title="收起左侧面板">
+                <PanelLeftClose className="w-4 h-4" />
+              </button>
+            )}
+            <ProjectSelector
+              projects={projects}
+              workspaces={workspaces}
+              activeProject={activeProject}
+              onSelect={selectProject}
+              onAdd={addProject}
+            />
+            <div className="w-px h-5 bg-zinc-800" />
+            <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
+            <span className="font-medium text-zinc-100 text-sm">对话</span>
+            <div className="relative" ref={sessionsDropdownRef} onKeyDown={(e) => { if (e.key === 'Escape') setShowSessions(false); }}>
             <Button
               variant="ghost"
               size="icon"
@@ -327,6 +290,17 @@ export function MiddlePane({ agent, injectedFiles, onRemoveFile, onToggleLeft, o
             </button>
           )}
         </div>
+        </div>
+        {/* Stage Pipeline — 仅当选中项目时显示 */}
+        {activeProject && (
+          <div className="border-t border-zinc-800/50">
+            <StagePipeline
+              currentStage={activeProject.stage}
+              projectId={activeProject.id}
+              onStageChanged={refreshProjects}
+            />
+          </div>
+        )}
       </div>
 
       {/* Chat Area */}

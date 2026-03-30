@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { FileText, Folder, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus, Paperclip, Pencil } from 'lucide-react';
+import { FileText, Folder, FolderOpen, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus, Paperclip, Pencil, Plug, ChevronRight, ChevronDown } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
@@ -26,14 +26,25 @@ export function LeftPane({ onInjectFile }: LeftPaneProps) {
 
       <Tabs defaultValue="files" className="flex-1 flex flex-col overflow-hidden">
         <div className="px-4 pt-4 shrink-0">
-          <TabsList className="w-full grid grid-cols-2 bg-zinc-900 border border-zinc-800">
+          <TabsList className="w-full grid grid-cols-3 bg-zinc-900 border border-zinc-800">
             <TabsTrigger value="files" className="text-xs text-zinc-400 hover:text-white transition-colors">文件</TabsTrigger>
+            <TabsTrigger value="mcp" className="text-xs text-zinc-400 hover:text-white transition-colors">MCP</TabsTrigger>
             <TabsTrigger value="context" className="text-xs text-zinc-400 hover:text-white transition-colors">记忆</TabsTrigger>
           </TabsList>
         </div>
 
         <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
           <FilesTab onInjectFile={onInjectFile} />
+        </TabsContent>
+
+        <TabsContent value="mcp" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
+          <div className="flex-1 flex flex-col items-center justify-center text-center px-4">
+            <div className="w-12 h-12 rounded-full bg-zinc-800 flex items-center justify-center mb-4">
+              <Plug className="w-6 h-6 text-zinc-500" />
+            </div>
+            <p className="text-sm font-medium text-zinc-300">MCP 连接器管理即将推出</p>
+            <p className="text-xs text-zinc-500 mt-1">管理企业系统 OAuth SSO 授权（ERP、CRM 等）</p>
+          </div>
         </TabsContent>
 
         <TabsContent value="context" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
@@ -44,7 +55,7 @@ export function LeftPane({ onInjectFile }: LeftPaneProps) {
   );
 }
 
-// ── Files Tab ──
+// ── Files Tab (Tree View) ──
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;
@@ -55,42 +66,72 @@ function formatSize(bytes: number): string {
 const INDEXABLE = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.txt', '.md', '.csv']);
 
 function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void }) {
-  const [files, setFiles] = useState<FileInfo[]>([]);
-  const [currentPath, setCurrentPath] = useState('');
-  const [loading, setLoading] = useState(true);
+  // 扁平 map 存储：key=目录路径, value=该目录的直接子项
+  const [dirCache, setDirCache] = useState<Record<string, FileInfo[]>>({});
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [loadingDirs, setLoadingDirs] = useState<Set<string>>(new Set());
+  const [rootLoading, setRootLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [indexing, setIndexing] = useState<string | null>(null);
+  const [injecting, setInjecting] = useState<string | null>(null);
   const toast = useToast();
-  const reqId = useRef(0);
+  const confirm = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const dropRef = useRef<HTMLDivElement>(null);
-
-  const load = async (path: string = '') => {
-    const id = ++reqId.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getFiles(path);
-      if (id !== reqId.current) return;
-      setFiles(data);
-      setCurrentPath(path);
-    } catch (e: unknown) {
-      if (id !== reqId.current) return;
-      setError(e instanceof Error ? e.message : '加载失败');
-    } finally {
-      if (id === reqId.current) setLoading(false);
-    }
-  };
-
-  useEffect(() => { load(); }, []);
 
   const showToast = toast.show;
-  const confirm = useConfirm();
 
-  // Upload handler
+  // 加载某个目录的子项
+  const loadDir = useCallback(async (dirPath: string) => {
+    setLoadingDirs(prev => new Set(prev).add(dirPath));
+    try {
+      const data = await getFiles(dirPath);
+      setDirCache(prev => ({ ...prev, [dirPath]: data }));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '加载失败');
+    } finally {
+      setLoadingDirs(prev => { const next = new Set(prev); next.delete(dirPath); return next; });
+    }
+  }, []);
+
+  // 初始加载根目录
+  useEffect(() => {
+    loadDir('').then(() => setRootLoading(false));
+  }, [loadDir]);
+
+  // 刷新：清空缓存，重新加载根 + 所有已展开目录
+  const handleRefresh = useCallback(async () => {
+    setDirCache({});
+    setRootLoading(true);
+    setError(null);
+    await loadDir('');
+    setRootLoading(false);
+    // 重新加载已展开的目录
+    for (const dir of expanded) {
+      loadDir(dir);
+    }
+  }, [expanded, loadDir]);
+
+  // 展开/折叠目录
+  const toggleDir = useCallback(async (dirPath: string) => {
+    setExpanded(prev => {
+      const next = new Set(prev);
+      if (next.has(dirPath)) {
+        next.delete(dirPath);
+      } else {
+        next.add(dirPath);
+        // 首次展开时加载
+        if (!dirCache[dirPath]) {
+          loadDir(dirPath);
+        }
+      }
+      return next;
+    });
+  }, [dirCache, loadDir]);
+
+  // 上传到根目录
   const handleUpload = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setUploading(true);
@@ -101,9 +142,9 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
       for (let i = 0; i < fileList.length; i++) {
         setUploadProgress(0);
         try {
-          await uploadFileWithProgress(fileList[i], currentPath, (pct) => setUploadProgress(pct));
+          await uploadFileWithProgress(fileList[i], '', (pct) => setUploadProgress(pct));
           succeeded++;
-        } catch (e: unknown) {
+        } catch {
           errors.push(fileList[i].name);
         } finally {
           setUploadProgress(null);
@@ -115,7 +156,8 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
       } else {
         showToast(`${fileList.length} 个文件上传成功`);
       }
-      try { await load(currentPath); } catch { /* refresh failed — uploads already reported */ }
+      // 刷新根目录
+      await loadDir('');
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '上传失败');
     } finally {
@@ -124,7 +166,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     }
   };
 
-  // Index handler
+  // 索引
   const handleIndex = async (path: string) => {
     setIndexing(path);
     try {
@@ -137,8 +179,8 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     }
   };
 
-  // Delete handler
-  const handleDelete = async (path: string, name: string) => {
+  // 删除：从 dirCache 中移除节点（纯前端）
+  const handleDelete = async (filePath: string, name: string) => {
     const ok = await confirm({
       title: '删除文件',
       description: `确定要删除「${name}」吗？此操作不可撤销。`,
@@ -147,16 +189,21 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     });
     if (!ok) return;
     try {
-      await deleteFile(path);
+      await deleteFile(filePath);
       showToast(`已删除 ${name}`);
-      await load(currentPath);
+      // 从 dirCache 中移除该项
+      const parentPath = filePath.includes('/') ? filePath.substring(0, filePath.lastIndexOf('/')) : '';
+      setDirCache(prev => {
+        const parentFiles = prev[parentPath];
+        if (!parentFiles) return prev;
+        return { ...prev, [parentPath]: parentFiles.filter(f => f.path !== filePath) };
+      });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '删除失败');
     }
   };
 
-  const [injecting, setInjecting] = useState<string | null>(null);
-
+  // 注入
   const handleInject = async (file: FileInfo) => {
     setInjecting(file.path);
     try {
@@ -170,7 +217,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     }
   };
 
-  // Drag & drop
+  // 拖拽上传
   const [dragOver, setDragOver] = useState(false);
   const onDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setDragOver(true); }, []);
   const onDragLeave = useCallback(() => setDragOver(false), []);
@@ -182,27 +229,23 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     handleUploadRef.current(e.dataTransfer.files);
   }, []);
 
-  const filtered = search
-    ? files.filter((f) => f.name.toLowerCase().includes(search.toLowerCase()))
-    : files;
+  const rootFiles = dirCache[''] ?? [];
+
+  // 搜索过滤：在所有已加载的文件中搜索
+  const matchesSearch = useCallback((name: string) => {
+    if (!search) return true;
+    return name.toLowerCase().includes(search.toLowerCase());
+  }, [search]);
 
   return (
     <div
-      ref={dropRef}
       className={`flex-1 flex flex-col overflow-hidden ${dragOver ? 'ring-2 ring-indigo-500 ring-inset rounded-lg' : ''}`}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       aria-label="拖拽上传文件"
     >
-      {/* Hidden file input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(e) => handleUpload((e.target as HTMLInputElement).files)}
-      />
+      <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => handleUpload((e.target as HTMLInputElement).files)} />
 
       {/* Toolbar */}
       <div className="flex gap-2 mb-3 shrink-0">
@@ -215,17 +258,10 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
             className="pl-8 bg-zinc-900 border-zinc-800 text-sm h-9"
           />
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 text-zinc-400 hover:text-indigo-400"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-          title="上传文件"
-        >
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-400 hover:text-indigo-400" onClick={() => fileInputRef.current?.click()} disabled={uploading} title="上传文件（根目录）">
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
         </Button>
-        <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-400 hover:text-zinc-100" onClick={() => load(currentPath)} title="刷新">
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-400 hover:text-zinc-100" onClick={handleRefresh} title="刷新">
           <RefreshCw className="w-4 h-4" />
         </Button>
       </div>
@@ -237,122 +273,167 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
         </div>
       )}
 
-      {/* Breadcrumb */}
-      {currentPath && (
-        <button
-          onClick={() => {
-            const parent = currentPath.split('/').slice(0, -1).join('/');
-            load(parent);
-          }}
-          className="flex items-center gap-2 py-1.5 px-2 mb-1 text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 rounded-md shrink-0"
-        >
-          ← 返回上级
-        </button>
-      )}
-
-      {/* Upload progress bar */}
+      {/* Upload progress */}
       {uploadProgress !== null && (
-        <div className="px-4 py-2 border-b border-zinc-800 shrink-0">
+        <div className="mb-2 shrink-0">
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs text-zinc-400">上传中...</span>
             <span className="text-xs text-zinc-500">{uploadProgress}%</span>
           </div>
           <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
-            <div
-              className="h-full bg-indigo-500 transition-all duration-300 rounded-full"
-              style={{ width: `${uploadProgress}%` }}
-            />
+            <div className="h-full bg-indigo-500 transition-all duration-300 rounded-full" style={{ width: `${uploadProgress}%` }} />
           </div>
         </div>
       )}
 
-      {/* File list */}
+      {/* File tree */}
       <ScrollArea className="flex-1 -mx-4 px-4">
-        {loading && <div className="text-sm text-zinc-500 py-4 text-center">加载中...</div>}
+        {rootLoading && <div className="text-sm text-zinc-500 py-4 text-center">加载中...</div>}
         {error && (
           <div className="flex items-center gap-2 text-sm text-red-400 py-4">
             <AlertCircle className="w-4 h-4" /> {error}
           </div>
         )}
 
-        {!loading && !error && filtered.length === 0 && (
+        {!rootLoading && !error && rootFiles.length === 0 && (
           <div className="text-center py-8 text-zinc-500">
-            {search ? (
-              <>
-                <Search className="w-8 h-8 mx-auto mb-2 text-zinc-700" />
-                <p className="text-sm">未找到匹配「{search}」的文件</p>
-                <p className="text-xs mt-1">尝试其他关键词或清空搜索</p>
-              </>
-            ) : (
-              <>
-                <Upload className="w-8 h-8 mx-auto mb-2 text-zinc-700" />
-                <p className="text-sm">拖拽文件到这里上传</p>
-                <p className="text-xs mt-1">支持 PDF、Word、Excel、PPT、TXT、MD、CSV</p>
-              </>
-            )}
+            <Upload className="w-8 h-8 mx-auto mb-2 text-zinc-700" />
+            <p className="text-sm">拖拽文件到这里上传</p>
+            <p className="text-xs mt-1">支持 PDF、Word、Excel、PPT、TXT、MD、CSV</p>
           </div>
         )}
 
-        <div className="space-y-0.5" role="list" aria-label="文件列表">
-          {filtered.map((f) => {
-            const ext = f.name.includes('.') ? '.' + f.name.split('.').pop()!.toLowerCase() : '';
-            const canIndex = !f.is_dir && INDEXABLE.has(ext);
-            const isIndexing = indexing === f.path;
-
-            return (
-              <div key={f.path} className="group flex items-center gap-1 py-1 px-2 hover:bg-zinc-800/50 rounded-md" role="listitem">
-                <button
-                  onClick={() => f.is_dir ? load(f.path) : undefined}
-                  className="flex items-center gap-2 flex-1 min-w-0 text-left"
-                >
-                  {f.is_dir ? (
-                    <Folder className="w-4 h-4 text-amber-400 shrink-0" />
-                  ) : (
-                    <FileText className="w-4 h-4 text-zinc-400 shrink-0" />
-                  )}
-                  <span className="text-sm text-zinc-300 truncate">{f.name}</span>
-                  {!f.is_dir && (
-                    <span className="text-[10px] text-zinc-500 shrink-0">{formatSize(f.size)}</span>
-                  )}
-                </button>
-
-                {/* Action buttons — visible on hover */}
-                <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                  {canIndex && (
-                    <button
-                      onClick={() => handleIndex(f.path)}
-                      disabled={isIndexing}
-                      className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10"
-                      title="索引到知识库"
-                    >
-                      {isIndexing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-                    </button>
-                  )}
-                  {!f.is_dir && (
-                    <button
-                      onClick={() => handleInject(f)}
-                      disabled={injecting === f.path}
-                      className="p-1 rounded text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10"
-                      title="注入到对话上下文"
-                    >
-                      {injecting === f.path ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
-                    </button>
-                  )}
-                  {!f.is_dir && (
-                    <button
-                      onClick={() => handleDelete(f.path, f.name)}
-                      className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10"
-                      title="删除"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+        <div className="space-y-0.5" role="tree" aria-label="文件树">
+          {rootFiles.filter(f => f.is_dir || matchesSearch(f.name)).map((f) => (
+            <FileTreeNode
+              key={f.path}
+              file={f}
+              depth={0}
+              dirCache={dirCache}
+              expanded={expanded}
+              loadingDirs={loadingDirs}
+              indexing={indexing}
+              injecting={injecting}
+              matchesSearch={matchesSearch}
+              onToggle={toggleDir}
+              onIndex={handleIndex}
+              onInject={handleInject}
+              onDelete={handleDelete}
+            />
+          ))}
         </div>
       </ScrollArea>
+    </div>
+  );
+}
+
+// 递归树节点组件
+function FileTreeNode({
+  file, depth, dirCache, expanded, loadingDirs, indexing, injecting, matchesSearch,
+  onToggle, onIndex, onInject, onDelete,
+}: {
+  file: FileInfo;
+  depth: number;
+  dirCache: Record<string, FileInfo[]>;
+  expanded: Set<string>;
+  loadingDirs: Set<string>;
+  indexing: string | null;
+  injecting: string | null;
+  matchesSearch: (name: string) => boolean;
+  onToggle: (path: string) => void;
+  onIndex: (path: string) => void;
+  onInject: (file: FileInfo) => void;
+  onDelete: (path: string, name: string) => void;
+}) {
+  const isExpanded = expanded.has(file.path);
+  const isLoading = loadingDirs.has(file.path);
+  const children = dirCache[file.path];
+  const ext = file.name.includes('.') ? '.' + file.name.split('.').pop()!.toLowerCase() : '';
+  const canIndex = !file.is_dir && INDEXABLE.has(ext);
+  const isIndexing = indexing === file.path;
+
+  return (
+    <div role="treeitem">
+      <div
+        className="group flex items-center gap-0.5 py-1 hover:bg-zinc-800/50 rounded-md"
+        style={{ paddingLeft: `${depth * 16 + 8}px`, paddingRight: '8px' }}
+      >
+        {/* 展开/折叠指示器 */}
+        {file.is_dir ? (
+          <button onClick={() => onToggle(file.path)} className="p-0.5 shrink-0 text-zinc-500 hover:text-zinc-300">
+            {isLoading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : isExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5" />
+            )}
+          </button>
+        ) : (
+          <span className="w-[18px] shrink-0" />
+        )}
+
+        {/* 图标 + 文件名 */}
+        <button
+          onClick={() => file.is_dir ? onToggle(file.path) : onInject(file)}
+          className="flex items-center gap-1.5 flex-1 min-w-0 text-left"
+        >
+          {file.is_dir ? (
+            isExpanded ? <FolderOpen className="w-4 h-4 text-amber-400 shrink-0" /> : <Folder className="w-4 h-4 text-amber-400 shrink-0" />
+          ) : (
+            <FileText className="w-4 h-4 text-zinc-400 shrink-0" />
+          )}
+          <span className="text-sm text-zinc-300 truncate">{file.name}</span>
+          {!file.is_dir && <span className="text-[10px] text-zinc-500 shrink-0">{formatSize(file.size)}</span>}
+        </button>
+
+        {/* 操作按钮 */}
+        <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          {canIndex && (
+            <button onClick={() => onIndex(file.path)} disabled={isIndexing} className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10" title="索引到知识库">
+              {isIndexing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
+            </button>
+          )}
+          {!file.is_dir && (
+            <button onClick={() => onInject(file)} disabled={injecting === file.path} className="p-1 rounded text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10" title="注入到对话上下文">
+              {injecting === file.path ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
+            </button>
+          )}
+          {!file.is_dir && (
+            <button onClick={() => onDelete(file.path, file.name)} className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10" title="删除">
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 子节点 */}
+      {file.is_dir && isExpanded && children && (
+        <div role="group">
+          {children.filter(c => c.is_dir || matchesSearch(c.name)).map((child) => (
+            <FileTreeNode
+              key={child.path}
+              file={child}
+              depth={depth + 1}
+              dirCache={dirCache}
+              expanded={expanded}
+              loadingDirs={loadingDirs}
+              indexing={indexing}
+              injecting={injecting}
+              matchesSearch={matchesSearch}
+              onToggle={onToggle}
+              onIndex={onIndex}
+              onInject={onInject}
+              onDelete={onDelete}
+            />
+          ))}
+          {children.length === 0 && (
+            <div style={{ paddingLeft: `${(depth + 1) * 16 + 8}px` }} className="text-xs text-zinc-600 py-1">
+              空目录
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
