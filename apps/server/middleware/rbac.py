@@ -7,8 +7,9 @@
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 
+from apps.server.middleware.errors import ForbiddenError
 from apps.server.models.user import User
 from apps.server.models.enums import UserRole
 from apps.server.middleware.auth import get_current_user
@@ -64,9 +65,9 @@ def require_role(*allowed_roles: str) -> Callable[..., Coroutine[Any, Any, User]
 
     async def _check(current_user: User = Depends(get_current_user)) -> User:
         if current_user.role not in allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{current_user.role}' is not allowed. Required: {allowed_roles}",
+            raise ForbiddenError(
+                code="ROLE_NOT_ALLOWED",
+                message=f"当前角色「{current_user.role}」无权执行此操作",
             )
         return current_user
 
@@ -78,9 +79,9 @@ def require_permission(permission: str) -> Callable[..., Coroutine[Any, Any, Use
 
     async def _check(current_user: User = Depends(get_current_user)) -> User:
         if not _has_permission(current_user.role, permission):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission '{permission}' denied for role '{current_user.role}'",
+            raise ForbiddenError(
+                code="PERMISSION_DENIED",
+                message=f"当前角色「{current_user.role}」缺少权限「{permission}」",
             )
         return current_user
 

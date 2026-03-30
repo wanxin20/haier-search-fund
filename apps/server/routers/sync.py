@@ -11,6 +11,7 @@ from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.errors import NotFoundError
 from apps.server.models.memory import Memory
 from apps.server.models.user import User
+from apps.server.dependencies.project_access import check_project_access
 from apps.server.schemas.sync import (
     SyncPushRequest, SyncPullRequest, SyncResolveRequest,
     SyncResultItem, SyncPushResponse,
@@ -29,6 +30,7 @@ async def sync_push(
     db: AsyncSession = Depends(get_db),
 ) -> SyncPushResponse:
     """Push a batch of memory items from the client to the server."""
+    await check_project_access(db, UUID(body.project_id), current_user)
     results: list[SyncResultItem] = []
     for item in body.items:
         result = await db.execute(
@@ -71,6 +73,7 @@ async def sync_pull(
     db: AsyncSession = Depends(get_db),
 ) -> SyncPullResponse:
     """Pull memory items from the server to the client."""
+    await check_project_access(db, UUID(body.project_id), current_user)
     q = select(Memory).where(
         Memory.project_id == UUID(body.project_id),
         Memory.user_id == current_user.id,
@@ -99,6 +102,7 @@ async def sync_resolve(
     db: AsyncSession = Depends(get_db),
 ) -> SyncResolveResponse:
     """Force-resolve a conflict by overwriting the server-side version."""
+    await check_project_access(db, UUID(body.project_id), current_user)
     result = await db.execute(
         select(Memory).where(
             Memory.project_id == UUID(body.project_id),
@@ -123,6 +127,7 @@ async def sync_status(
     db: AsyncSession = Depends(get_db),
 ) -> SyncStatusResponse:
     """Return summary of all memory keys and their versions for delta sync."""
+    await check_project_access(db, project_id, current_user)
     result = await db.execute(
         select(Memory.key, Memory.version, Memory.updated_at).where(
             Memory.project_id == project_id,

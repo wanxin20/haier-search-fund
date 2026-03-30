@@ -5,13 +5,14 @@ from typing import Any
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.config import settings
 from apps.server.db.session import get_db
+from apps.server.middleware.errors import UnauthorizedError
 from apps.server.models.user import User
 from apps.server.models.enums import UserStatus
 from apps.server.schemas.auth import TokenPayload
@@ -51,19 +52,12 @@ def verify_token(token: str, expected_type: str = "access") -> TokenPayload:
             token, settings.jwt_secret, algorithms=[settings.jwt_algorithm]
         )
     except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired"
-        )
+        raise UnauthorizedError(code="TOKEN_EXPIRED", message="Token 已过期")
     except jwt.InvalidTokenError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token"
-        )
+        raise UnauthorizedError(code="INVALID_TOKEN", message="无效的 Token")
 
     if payload.get("type") != expected_type:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Expected {expected_type} token",
-        )
+        raise UnauthorizedError(code="INVALID_TOKEN_TYPE", message=f"需要 {expected_type} 类型的 Token")
     return TokenPayload(**payload)
 
 
@@ -73,22 +67,15 @@ async def get_current_user(
 ) -> User:
     """FastAPI dependency that resolves the authenticated user from the Bearer token."""
     if credentials is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated"
-        )
+        raise UnauthorizedError(code="NOT_AUTHENTICATED", message="未提供认证信息")
 
     payload = verify_token(credentials.credentials, expected_type="access")
     user_id = payload.sub
     if not user_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload"
-        )
+        raise UnauthorizedError(code="INVALID_TOKEN", message="Token 载荷无效")
 
     result = await db.execute(select(User).where(User.id == UUID(user_id)))
     user = result.scalar_one_or_none()
     if user is None or user.status != UserStatus.ACTIVE:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive",
-        )
+        raise UnauthorizedError(code="USER_INACTIVE", message="用户不存在或已被禁用")
     return user

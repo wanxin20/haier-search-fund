@@ -30,6 +30,11 @@ class AppError(Exception):
         super().__init__(message)
 
 
+class UnauthorizedError(AppError):
+    def __init__(self, code: str = "UNAUTHORIZED", message: str = "未认证或认证已过期", detail: dict[str, object] | None = None) -> None:
+        super().__init__(code=code, message=message, status_code=401, detail=detail)
+
+
 class NotFoundError(AppError):
     def __init__(self, message: str = "资源不存在", detail: dict[str, object] | None = None) -> None:
         super().__init__(
