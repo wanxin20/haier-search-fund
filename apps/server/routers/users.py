@@ -13,9 +13,10 @@ from apps.server.models.user import User
 from apps.server.models.enums import UserRole
 from apps.server.services.user_service import UserService
 from apps.server.schemas.user import (
-    UserUpdate, StatusUpdate, RoleUpdate,
+    UserUpdate, StatusUpdate, RoleUpdate, ResetPasswordRequest,
     UserListItem, UserListResponse, UserStatusResponse, UserRoleResponse,
 )
+from apps.server.services.auth_service import AuthService
 from apps.server.schemas.common import MessageResponse, IdResponse
 from apps.server.schemas.auth import UserResponse
 
@@ -76,7 +77,12 @@ async def update_user(
     _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> IdResponse:
-    u = await UserService.update_user(db, user_id, display_name=body.display_name)
+    u = await UserService.update_user(
+        db, user_id,
+        display_name=body.display_name,
+        email=body.email,
+        role=body.role,
+    )
     return IdResponse(id=str(u.id), detail="Updated")
 
 
@@ -112,3 +118,16 @@ async def update_user_role(
     """分配角色（仅 super_admin）"""
     u = await UserService.update_user(db, user_id, role=body.role)
     return UserRoleResponse(id=str(u.id), role=u.role)
+
+
+@router.put("/{user_id}/reset-password")
+async def reset_password(
+    user_id: UUID,
+    body: ResetPasswordRequest,
+    _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """管理员重置用户密码（不需要旧密码）。"""
+    hashed = AuthService.hash_password(body.new_password)
+    await UserService.reset_password(db, user_id, hashed)
+    return MessageResponse(detail="密码已重置")

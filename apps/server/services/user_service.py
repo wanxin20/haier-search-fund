@@ -36,16 +36,28 @@ class UserService:
         db: AsyncSession,
         user_id: UUID,
         display_name: str | None = None,
+        email: str | None = None,
         status: str | None = None,
         role: str | None = None,
     ) -> User:
         user = await UserService.get_user(db, user_id)
         if display_name is not None:
             user.display_name = display_name
+        if email is not None:
+            user.email = email
         if status is not None:
             user.status = status
         if role is not None:
             user.role = role
+        await db.flush()
+        await db.refresh(user)
+        return user
+
+    @staticmethod
+    async def reset_password(db: AsyncSession, user_id: UUID, new_password_hash: str) -> User:
+        """管理员重置用户密码（不需要旧密码）。"""
+        user = await UserService.get_user(db, user_id)
+        user.password_hash = new_password_hash
         await db.flush()
         return user
 
