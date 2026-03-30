@@ -63,14 +63,16 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1048576).toFixed(1)}M`;
 }
 
+// 可索引到知识库的文件类型（服务端 haier_agent/rag/parsers/ 为准，保持同步）
 const INDEXABLE = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.txt', '.md', '.csv']);
 
 function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void }) {
   // 扁平 map 存储：key=目录路径, value=该目录的直接子项
   const [dirCache, setDirCache] = useState<Record<string, FileInfo[]>>({});
+  const dirCacheRef = useRef(dirCache);
+  dirCacheRef.current = dirCache;
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [loadingDirs, setLoadingDirs] = useState<Set<string>>(new Set());
-  const [rootLoading, setRootLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -97,39 +99,35 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
   }, []);
 
   // 初始加载根目录
-  useEffect(() => {
-    loadDir('').then(() => setRootLoading(false));
-  }, [loadDir]);
+  useEffect(() => { loadDir(''); }, [loadDir]);
+
+  const rootLoading = loadingDirs.has('') && !dirCache[''];
 
   // 刷新：清空缓存，重新加载根 + 所有已展开目录
   const handleRefresh = useCallback(async () => {
     setDirCache({});
-    setRootLoading(true);
     setError(null);
     await loadDir('');
-    setRootLoading(false);
-    // 重新加载已展开的目录
     for (const dir of expanded) {
       loadDir(dir);
     }
   }, [expanded, loadDir]);
 
-  // 展开/折叠目录
-  const toggleDir = useCallback(async (dirPath: string) => {
+  // 展开/折叠目录（用 ref 读 dirCache 避免 stale closure）
+  const toggleDir = useCallback((dirPath: string) => {
     setExpanded(prev => {
       const next = new Set(prev);
       if (next.has(dirPath)) {
         next.delete(dirPath);
       } else {
         next.add(dirPath);
-        // 首次展开时加载
-        if (!dirCache[dirPath]) {
+        if (!dirCacheRef.current[dirPath]) {
           loadDir(dirPath);
         }
       }
       return next;
     });
-  }, [dirCache, loadDir]);
+  }, [loadDir]);
 
   // 上传到根目录
   const handleUpload = async (fileList: FileList | null) => {
