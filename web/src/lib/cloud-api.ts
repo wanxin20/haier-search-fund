@@ -135,6 +135,27 @@ export async function createWorkspace(data: {
   return jsonPost('/api/proxy/api/workspaces', data);
 }
 
+// ── Workspace Members (via proxy) ──
+
+export interface WorkspaceMember {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  role: 'owner' | 'member';
+}
+
+export async function getWorkspaceMembers(workspaceId: string): Promise<WorkspaceMember[]> {
+  return jsonGetList(`/api/proxy/api/workspaces/${workspaceId}/members`);
+}
+
+export async function addWorkspaceMember(workspaceId: string, userId: string, role: 'member' | 'owner' = 'member'): Promise<WorkspaceMember> {
+  return jsonPost(`/api/proxy/api/workspaces/${workspaceId}/members`, { user_id: userId, role });
+}
+
+export async function removeWorkspaceMember(workspaceId: string, userId: string): Promise<{ detail: string }> {
+  return jsonDelete(`/api/proxy/api/workspaces/${workspaceId}/members/${userId}`);
+}
+
 // ── Cloud Skills (via proxy) ──
 
 export interface CloudSkill {

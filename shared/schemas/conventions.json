@@ -17,6 +17,12 @@
         "code": "admin",
         "label": "管理员",
         "description": "用户管理、技能审核、系统监控",
+        "inherits": ["group_leader", "developer", "user"]
+      },
+      {
+        "code": "group_leader",
+        "label": "组长",
+        "description": "可创建工作空间、管理成员、在自己工作空间下创建和管理项目",
         "inherits": ["developer", "user"]
       },
       {
@@ -44,6 +50,14 @@
         "memory:read", "memory:write",
         "workflow:read", "workflow:write",
         "skill:read", "skill:write", "skill:install"
+      ],
+      "group_leader": [
+        "workspace:read", "workspace:write", "workspace:manage_members",
+        "project:read", "project:write",
+        "file:read", "file:write",
+        "memory:read", "memory:write",
+        "workflow:read", "workflow:write",
+        "skill:read", "skill:write", "skill:install", "skill:submit"
       ],
       "developer": [
         "workspace:read", "workspace:write",
