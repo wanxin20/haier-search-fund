@@ -9,7 +9,10 @@
 
 from __future__ import annotations
 
+import logging
 from uuid import UUID
+
+logger = logging.getLogger(__name__)
 
 from fastapi import Depends
 from sqlalchemy import select
@@ -89,6 +92,7 @@ async def check_project_access(db: AsyncSession, project_id: UUID, user: User) -
     if not project:
         raise NotFoundError("项目不存在")
     if not await _is_workspace_member(db, project.workspace_id, user.id):
+        logger.warning("越权访问被拒绝: user=%s(id=%s), project_id=%s, workspace_id=%s", user.username, user.id, project_id, project.workspace_id)
         raise ForbiddenError(
             code="NOT_WORKSPACE_MEMBER",
             message="您不是该项目所属工作空间的成员",

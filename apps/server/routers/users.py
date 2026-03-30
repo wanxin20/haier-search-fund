@@ -1,6 +1,9 @@
 """User CRUD routes (admin only, with self-view support)."""
 
+import logging
 from uuid import UUID
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,6 +86,7 @@ async def update_user(
         email=body.email,
         role=body.role,
     )
+    logger.info("编辑用户: user_id=%s, fields=%s, by admin=%s", user_id, body.model_dump(exclude_none=True), _admin.username)
     return IdResponse(id=str(u.id), detail="Updated")
 
 
@@ -93,6 +97,7 @@ async def delete_user(
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
     await UserService.delete_user(db, user_id)
+    logger.info("删除用户: user_id=%s, by admin=%s", user_id, _admin.username)
     return MessageResponse(detail="Deleted")
 
 
@@ -105,6 +110,7 @@ async def update_user_status(
 ) -> UserStatusResponse:
     """启用/禁用用户"""
     u = await UserService.update_user(db, user_id, status=body.status)
+    logger.info("用户状态变更: user_id=%s, status=%s, by admin=%s", user_id, body.status, _admin.username)
     return UserStatusResponse(id=str(u.id), status=u.status)
 
 
@@ -117,6 +123,7 @@ async def update_user_role(
 ) -> UserRoleResponse:
     """分配角色（仅 super_admin）"""
     u = await UserService.update_user(db, user_id, role=body.role)
+    logger.info("用户角色变更: user_id=%s, role=%s, by admin=%s", user_id, body.role, _admin.username)
     return UserRoleResponse(id=str(u.id), role=u.role)
 
 
@@ -130,4 +137,5 @@ async def reset_password(
     """管理员重置用户密码（不需要旧密码）。"""
     hashed = AuthService.hash_password(body.new_password)
     await UserService.reset_password(db, user_id, hashed)
+    logger.info("管理员重置密码: user_id=%s, by admin=%s", user_id, _admin.username)
     return MessageResponse(detail="密码已重置")

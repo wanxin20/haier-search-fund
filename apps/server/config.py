@@ -21,6 +21,10 @@ class ServerSettings(BaseSettings):
     minio_secure: bool = False
     cors_origins: list[str] = ["*"]
     debug: bool = False
+    # 日志配置
+    log_dir: str = "logs"
+    log_max_bytes: int = 50 * 1024 * 1024  # 50MB
+    log_backup_count: int = 10
 
     class Config:
         env_prefix = "HAIER_"
