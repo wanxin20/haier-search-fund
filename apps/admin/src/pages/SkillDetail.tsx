@@ -43,6 +43,17 @@ const REVIEW_STATUS_LABELS: Record<string, string> = {
   pending: "待处理",
 };
 
+/** 分类中文标签 */
+const CATEGORY_LABELS: Record<string, string> = {
+  analysis: "数据分析",
+  research: "行业研究",
+  document: "文档处理",
+  visualization: "可视化",
+  workflow: "工作流",
+  coding: "编程开发",
+  other: "其他",
+};
+
 export default function SkillDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -223,7 +234,7 @@ export default function SkillDetail() {
                   <Descriptions.Item label="技能名称">{skill.name}</Descriptions.Item>
                   <Descriptions.Item label="标识(slug)">{skill.slug}</Descriptions.Item>
                   <Descriptions.Item label="版本">{skill.version}</Descriptions.Item>
-                  <Descriptions.Item label="分类">{skill.category || "—"}</Descriptions.Item>
+                  <Descriptions.Item label="分类">{skill.category ? (CATEGORY_LABELS[skill.category] || skill.category) : "—"}</Descriptions.Item>
                   <Descriptions.Item label="标签">
                     {skill.tags?.map((t) => <Tag key={t}>{t}</Tag>) || "—"}
                   </Descriptions.Item>

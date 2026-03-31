@@ -1,0 +1,35 @@
+{
+  "colors": {
+    "primary": "#1890ff",
+    "success": "#52c41a",
+    "warning": "#faad14",
+    "danger": "#ff4d4f",
+    "orange": "#fa8c16",
+    "neutral": "#8c8c8c"
+  },
+  "tier_colors": {
+    "推荐": "#52c41a",
+    "关注": "#1890ff",
+    "待观察": "#8c8c8c"
+  },
+  "module_colors": {
+    "企业评价": "#1890ff",
+    "技术评价": "#722ed1",
+    "集团合作": "#13c2c2"
+  },
+  "radar_chart": {
+    "line_color": "#1890ff",
+    "fill_color": "#1890ff",
+    "fill_alpha": 0.25,
+    "compare_colors": ["#1890ff", "#52c41a", "#fa8c16", "#722ed1"]
+  },
+  "chart_defaults": {
+    "figsize_wide": [12, 6],
+    "figsize_square": [8, 8],
+    "dpi": 150,
+    "font_family": ["SimHei", "Microsoft YaHei", "DejaVu Sans"],
+    "title_fontsize": 14,
+    "label_fontsize": 10,
+    "background": "#ffffff"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "graph_name": "{产业名称}产业图谱",
+  "version": "1.0",
+  "created_at": "{日期}",
+  "source": "{数据来源说明}",
+  "levels": [
+    {
+      "code": "{一级编码}",
+      "name": "{一级产业名称}",
+      "description": "{产业描述}",
+      "sort_order": 1,
+      "status": "active",
+      "children": [
+        {
+          "code": "{一级编码}.{二级序号}",
+          "name": "{二级产业名称}",
+          "description": "{行业描述}",
+          "sort_order": 1,
+          "status": "active",
+          "children": [
+            {
+              "code": "{一级编码}.{二级序号}.{三级序号}",
+              "name": "{三级产业名称}",
+              "description": "{环节描述}",
+              "sort_order": 1,
+              "status": "active"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "statistics": {
+    "level1_count": 0,
+    "level2_count": 0,
+    "level3_count": 0,
+    "cross_linked_count": 0
+  }
+}

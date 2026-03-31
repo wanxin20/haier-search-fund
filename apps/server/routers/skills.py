@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.rbac import require_role
-from apps.server.models.enums import SkillFileType, SkillStatus, UserRole
+from apps.server.models.enums import SkillStatus, UserRole
 from apps.server.models.skill import Skill, SkillFile
 from apps.server.models.user import User
 from apps.server.schemas.common import MessageResponse
@@ -30,7 +30,6 @@ from apps.server.schemas.skill import (
     SkillCategoryItem,
     SkillCreate,
     SkillDetailResponse,
-    SkillDownloadResponse,
     SkillFileResponse,
     SkillListResponse,
     SkillPreviewResponse,
@@ -46,6 +45,7 @@ router = APIRouter(prefix="/api/skills", tags=["skills"])
 
 
 # ── 辅助函数 ──────────────────────────────────────────────────
+
 
 def _to_skill_response(s: Skill) -> SkillResponse:
     """将 Skill ORM 对象转换为列表项响应 Schema。"""
@@ -112,20 +112,23 @@ def _to_detail_response(s: Skill) -> SkillDetailResponse:
 
 # ── 列表类接口（放在参数化路由之前，避免路由冲突） ──────────────
 
+
 @router.get("/categories")
 async def skill_categories(
     _user: User = Depends(get_current_user),
 ) -> SkillCategoriesResponse:
     """技能分类列表"""
-    return SkillCategoriesResponse(categories=[
-        SkillCategoryItem(code="analysis", label="数据分析"),
-        SkillCategoryItem(code="research", label="行业研究"),
-        SkillCategoryItem(code="document", label="文档处理"),
-        SkillCategoryItem(code="visualization", label="可视化"),
-        SkillCategoryItem(code="workflow", label="工作流"),
-        SkillCategoryItem(code="coding", label="编程开发"),
-        SkillCategoryItem(code="other", label="其他"),
-    ])
+    return SkillCategoriesResponse(
+        categories=[
+            SkillCategoryItem(code="analysis", label="数据分析"),
+            SkillCategoryItem(code="research", label="行业研究"),
+            SkillCategoryItem(code="document", label="文档处理"),
+            SkillCategoryItem(code="visualization", label="可视化"),
+            SkillCategoryItem(code="workflow", label="工作流"),
+            SkillCategoryItem(code="coding", label="编程开发"),
+            SkillCategoryItem(code="other", label="其他"),
+        ]
+    )
 
 
 @router.get("/my")
@@ -137,12 +140,43 @@ async def my_skills(
 ) -> SkillListResponse:
     """当前用户创建的技能列表"""
     items, total = await SkillService.list_skills(
-        db, offset=offset, limit=limit, author_id=current_user.id,
+        db,
+        offset=offset,
+        limit=limit,
+        author_id=current_user.id,
     )
     return SkillListResponse(items=[_to_skill_response(s) for s in items], total=total)
 
 
+# ── 压缩包导入 ────────────────────────────────────────────────
+
+
+@router.post("/upload-archive")
+async def upload_skill_archive(
+    file: UploadFile = FastAPIFile(...),
+    current_user: User = Depends(
+        require_role(UserRole.DEVELOPER, UserRole.ADMIN, UserRole.SUPER_ADMIN),
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> SkillResponse:
+    """上传标准格式压缩包（zip/rar）导入技能。
+
+    压缩包需包含 SKILL.md（含 frontmatter）以及可选的 scripts/references/assets 目录。
+    解析成功后创建草稿状态技能，压缩包不落盘。
+    """
+    content_bytes: bytes = await file.read()
+    filename: str = file.filename or "unknown.zip"
+    s: Skill = await SkillService.import_from_archive(
+        db,
+        current_user.id,
+        content_bytes,
+        filename,
+    )
+    return _to_skill_response(s)
+
+
 # ── 标准 CRUD ────────────────────────────────────────────────
+
 
 @router.get("")
 async def list_skills(
@@ -155,7 +189,11 @@ async def list_skills(
 ) -> SkillListResponse:
     """技能列表（支持状态和分类过滤）"""
     items, total = await SkillService.list_skills(
-        db, offset=offset, limit=limit, status=status, category=category,
+        db,
+        offset=offset,
+        limit=limit,
+        status=status,
+        category=category,
     )
     return SkillListResponse(items=[_to_skill_response(s) for s in items], total=total)
 
@@ -206,7 +244,9 @@ async def update_skill(
 ) -> SkillResponse:
     """更新技能（仅作者或管理员可操作）"""
     s: Skill = await SkillService.update_skill(
-        db, skill_id, current_user,
+        db,
+        skill_id,
+        current_user,
         name=body.name,
         description=body.description,
         content=body.content,
@@ -233,6 +273,7 @@ async def delete_skill(
 
 # ── 生命周期操作 ──────────────────────────────────────────────
 
+
 @router.post("/{skill_id}/submit")
 async def submit_skill(
     skill_id: UUID,
@@ -255,7 +296,11 @@ async def review_skill(
 ) -> ReviewResponse:
     """审核技能（通过/拒绝 + 审核意见）"""
     review = await SkillService.review_skill(
-        db, skill_id, reviewer.id, body.approved, body.comment,
+        db,
+        skill_id,
+        reviewer.id,
+        body.approved,
+        body.comment,
     )
     return ReviewResponse(review_id=str(review.id), status=review.status)
 
@@ -293,11 +338,13 @@ async def install_skill(
     await check_project_access(db, UUID(body.project_id), current_user)
     inst = await SkillService.install_skill(db, skill_id, UUID(body.project_id))
     return InstallResponse(
-        installation_id=str(inst.id), installed_version=inst.installed_version,
+        installation_id=str(inst.id),
+        installed_version=inst.installed_version,
     )
 
 
 # ── 下载与预览 ───────────────────────────────────────────────
+
 
 @router.get("/{skill_id}/download")
 async def download_skill(
@@ -307,6 +354,9 @@ async def download_skill(
 ) -> Response:
     """下载技能 zip 包（包含 SKILL.md + 附件目录结构）"""
     s: Skill = await SkillService.get_skill(db, skill_id)
+    # 递增下载量
+    s.downloads += 1
+    await db.flush()
     zip_bytes: bytes = await SkillService.build_skill_zip(s)
     return Response(
         content=zip_bytes,
@@ -329,6 +379,7 @@ async def preview_skill_md(
 
 # ── 附件管理 ──────────────────────────────────────────────────
 
+
 @router.post("/{skill_id}/files")
 async def upload_skill_file(
     skill_id: UUID,
@@ -347,7 +398,9 @@ async def upload_skill_file(
     text_content: str = content_bytes.decode("utf-8", errors="replace")
 
     sf: SkillFile = await SkillService.add_file(
-        db, skill_id, current_user,
+        db,
+        skill_id,
+        current_user,
         file_type=file_type,
         file_path=file_path,
         file_name=file_name,

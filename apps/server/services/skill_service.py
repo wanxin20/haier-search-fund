@@ -8,11 +8,16 @@ from __future__ import annotations
 
 import io
 import logging
+import mimetypes
+import os
 import posixpath
 import re
+import tempfile
 import zipfile
 from typing import Any
 from uuid import UUID
+
+from unrar.cffi.rarfile import BadRarFile, RarFile
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -364,6 +369,257 @@ class SkillService:
             raise NotFoundError("附件不存在")
         await db.delete(sf)
         await db.flush()
+
+    # ── 压缩包导入 ─────────────────────────────────────────────
+
+    @staticmethod
+    def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
+        """解析 SKILL.md 的 YAML frontmatter 和 body 内容。
+
+        仅处理已知字段，不依赖 PyYAML 库。
+        返回 (frontmatter_dict, body_content)。
+        """
+        text = text.lstrip("\ufeff")  # 去除 BOM
+        if not text.startswith("---"):
+            raise BusinessError(message="SKILL.md 缺少 frontmatter（需以 --- 开头）")
+
+        # 分割 frontmatter 和 body
+        parts: list[str] = text.split("---", 2)
+        if len(parts) < 3:
+            raise BusinessError(message="SKILL.md frontmatter 格式不完整（缺少结束 ---）")
+
+        fm_text: str = parts[1].strip()
+        body: str = parts[2].strip()
+
+        # 逐行解析 frontmatter
+        result: dict[str, Any] = {}
+        metadata: dict[str, str] = {}
+        in_metadata: bool = False
+
+        for line in fm_text.splitlines():
+            stripped: str = line.strip()
+            if not stripped:
+                continue
+
+            # 检测 metadata 子块
+            if stripped == "metadata:":
+                in_metadata = True
+                continue
+
+            if in_metadata and line.startswith("  "):
+                # metadata 子字段
+                key_val: str = stripped
+                if ":" in key_val:
+                    k, v = key_val.split(":", 1)
+                    metadata[k.strip()] = v.strip().strip('"').strip("'")
+                continue
+            else:
+                in_metadata = False
+
+            # 顶级字段
+            if ":" in stripped:
+                k, v = stripped.split(":", 1)
+                result[k.strip()] = v.strip()
+
+        if metadata:
+            result["metadata"] = metadata
+        return result, body
+
+    @staticmethod
+    def _detect_file_type(file_path: str) -> str:
+        """根据文件路径前缀推断附件类型。"""
+        if file_path.startswith("scripts/"):
+            return SkillFileType.SCRIPT
+        if file_path.startswith("references/"):
+            return SkillFileType.REFERENCE
+        return SkillFileType.ASSET
+
+    @staticmethod
+    async def import_from_archive(
+        db: AsyncSession,
+        author_id: UUID,
+        file_bytes: bytes,
+        filename: str,
+    ) -> Skill:
+        """从标准格式压缩包（zip/rar）导入技能。
+
+        解析 SKILL.md frontmatter + body，提取 scripts/references/assets 附件，
+        创建技能记录（草稿状态）。slug 已存在则报错。
+
+        Args:
+            db: 数据库会话
+            author_id: 上传用户 ID
+            file_bytes: 压缩包二进制内容
+            filename: 上传文件名，用于判断格式
+
+        Returns:
+            创建的 Skill ORM 对象
+        """
+        lower_name: str = filename.lower()
+        is_rar: bool = lower_name.endswith(".rar")
+        is_zip: bool = lower_name.endswith(".zip")
+        if not is_rar and not is_zip:
+            raise BusinessError(message="仅支持 .zip 或 .rar 格式的压缩包")
+
+        # ── 解压并收集文件 ──
+        extracted: dict[str, bytes] = {}  # 相对路径 → 文件内容
+
+        if is_zip:
+            try:
+                with zipfile.ZipFile(io.BytesIO(file_bytes), "r") as zf:
+                    for info in zf.infolist():
+                        if info.is_dir():
+                            continue
+                        extracted[info.filename] = zf.read(info.filename)
+            except zipfile.BadZipFile:
+                raise BusinessError(message="无效的 zip 文件，无法解压")
+        else:
+            # RAR 格式：写入临时文件后用 unrar2-cffi 解压（内置原生库，无需系统 unrar）
+            tmp_path: str = ""
+            try:
+                with tempfile.NamedTemporaryFile(
+                    suffix=".rar", delete=False,
+                ) as tmp:
+                    tmp.write(file_bytes)
+                    tmp_path = tmp.name
+                rf = RarFile(tmp_path)
+                for info in rf.infolist():
+                    if info.is_dir():
+                        continue
+                    extracted[info.filename] = rf.read(info.filename)
+            except BadRarFile:
+                raise BusinessError(message="无效的 rar 文件，无法解压")
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+
+        if not extracted:
+            raise BusinessError(message="压缩包为空，未找到任何文件")
+
+        # ── 查找 SKILL.md（支持任意深度，以 SKILL.md 所在目录为根） ──
+        skill_md_path: str | None = None
+        root_prefix: str = ""
+        for path in extracted:
+            # 标准化路径分隔符
+            normalized: str = path.replace("\\", "/")
+            parts: list[str] = normalized.split("/")
+            base_name: str = parts[-1].lower()
+            if base_name == "skill.md":
+                skill_md_path = path
+                # 如果在子目录中（如 slug/SKILL.md），记录前缀用于剥离
+                if len(parts) > 1:
+                    root_prefix = "/".join(parts[:-1]) + "/"
+                break
+
+        if not skill_md_path:
+            raise BusinessError(
+                message="压缩包中未找到 SKILL.md 文件（需放在根目录或一级子目录下）",
+            )
+
+        # ── 解析 SKILL.md ──
+        try:
+            skill_md_text: str = extracted[skill_md_path].decode("utf-8")
+        except UnicodeDecodeError:
+            raise BusinessError(message="SKILL.md 文件编码错误，请使用 UTF-8 编码")
+
+        fm, body = SkillService._parse_frontmatter(skill_md_text)
+
+        # 从 frontmatter 提取字段
+        slug: str = fm.get("name", "").strip()
+        if not slug:
+            raise BusinessError(message="SKILL.md frontmatter 缺少 name 字段（技能标识）")
+        _validate_slug(slug)
+
+        description: str = fm.get("description", "")
+        license_: str | None = fm.get("license") or None
+        compatibility: str | None = fm.get("compatibility") or None
+        allowed_tools: str | None = fm.get("allowed-tools") or None
+
+        # metadata 子字段
+        meta: dict[str, str] = fm.get("metadata", {})
+        category: str | None = meta.get("category") or None
+        tags_str: str = meta.get("tags", "")
+        tags: list[str] = [t.strip() for t in tags_str.split(",") if t.strip()] if tags_str else []
+        version: str = meta.get("version", "0.1.0")
+
+        # ── 检查 slug 唯一性 ──
+        existing = await db.execute(select(Skill).where(Skill.slug == slug))
+        if existing.scalar_one_or_none():
+            raise ConflictError(message=f"技能 {slug} 已存在")
+
+        if len(body) > MAX_CONTENT_LENGTH:
+            raise BusinessError(message=f"技能内容超过最大长度 {MAX_CONTENT_LENGTH} 字符")
+
+        # ── 用 slug 作为展示名（用户可后续修改） ──
+        skill: Skill = Skill(
+            name=slug,
+            slug=slug,
+            description=description,
+            content=body,
+            author_id=author_id,
+            category=category,
+            tags=tags,
+            version=version,
+            license=license_,
+            compatibility=compatibility,
+            allowed_tools=allowed_tools,
+        )
+        db.add(skill)
+        await db.flush()
+
+        # ── 提取附件文件 ──
+        file_count: int = 0
+        for raw_path, content_bytes in extracted.items():
+            normalized_path: str = raw_path.replace("\\", "/")
+            # 跳过 SKILL.md 本身
+            if normalized_path == skill_md_path.replace("\\", "/"):
+                continue
+
+            # 剥离根目录前缀（如 slug/ ）
+            rel_path: str = normalized_path
+            if root_prefix and normalized_path.startswith(root_prefix):
+                rel_path = normalized_path[len(root_prefix):]
+
+            if not rel_path:
+                continue
+
+            # 仅接受 scripts/ references/ assets/ 下的文件
+            if not any(rel_path.startswith(p) for p in _ALLOWED_PATH_PREFIXES):
+                logger.debug("跳过不在允许目录下的文件: %s", rel_path)
+                continue
+
+            if file_count >= MAX_FILES_PER_SKILL:
+                logger.warning("附件数量超过限制 %d，跳过剩余文件", MAX_FILES_PER_SKILL)
+                break
+
+            file_name: str = rel_path.split("/")[-1]
+            file_type: str = SkillService._detect_file_type(rel_path)
+            mime, _ = mimetypes.guess_type(file_name)
+
+            # 尝试作为文本文件存储
+            text_content: str | None = None
+            try:
+                decoded: str = content_bytes.decode("utf-8")
+                if len(decoded) <= MAX_TEXT_FILE_SIZE:
+                    text_content = decoded
+            except UnicodeDecodeError:
+                pass  # 二进制文件，text_content 保持 None
+
+            sf: SkillFile = SkillFile(
+                skill_id=skill.id,
+                file_type=file_type,
+                file_path=rel_path,
+                file_name=file_name,
+                content=text_content,
+                mime_type=mime,
+                size=len(content_bytes),
+            )
+            db.add(sf)
+            file_count += 1
+
+        await db.flush()
+        logger.info("从压缩包导入技能成功: slug=%s, 附件数=%d", slug, file_count)
+        return skill
 
     # ── SKILL.md 生成 ─────────────────────────────────────────
 

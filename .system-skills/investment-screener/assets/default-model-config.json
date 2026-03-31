@@ -1,0 +1,26 @@
+{
+  "model_name": "通用型",
+  "version": "1.0",
+  "weights": {
+    "企业评价": 60,
+    "技术评价": 30,
+    "集团合作": 10
+  },
+  "tier_thresholds": {
+    "recommended": {"min_score": 75, "label": "推荐", "color": "#52c41a", "action": "进入尽职调查"},
+    "watchlist": {"min_score": 60, "label": "关注", "color": "#1890ff", "action": "持续跟踪，下期复评"},
+    "pending": {"min_score": 0, "label": "待观察", "color": "#8c8c8c", "action": "定期复评，关注变化"}
+  },
+  "initial_screening": {
+    "F01": {"name": "企业存续状态", "enabled": true},
+    "F02": {"name": "行业黑名单", "enabled": true, "blacklist": []},
+    "F03": {"name": "成立年限", "enabled": true, "threshold": 1},
+    "F04": {"name": "营收规模(万元)", "enabled": true, "threshold": 500},
+    "F05": {"name": "重大法律风险", "enabled": true},
+    "F06": {"name": "实控人风险", "enabled": true},
+    "F07": {"name": "融资轮次", "enabled": false, "allowed_rounds": []},
+    "F08": {"name": "估值区间(亿元)", "enabled": false, "min_valuation": null, "max_valuation": null},
+    "F09": {"name": "地域限制", "enabled": false, "allowed_locations": []},
+    "F10": {"name": "净利润(万元)", "enabled": false, "threshold": null}
+  }
+}

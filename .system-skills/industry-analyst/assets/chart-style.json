@@ -1,0 +1,36 @@
+{
+  "colors": {
+    "primary": "#1890ff",
+    "success": "#52c41a",
+    "warning": "#faad14",
+    "danger": "#ff4d4f",
+    "orange": "#fa8c16",
+    "purple": "#722ed1",
+    "cyan": "#13c2c2"
+  },
+  "health_grade_colors": {
+    "A": "#52c41a",
+    "B": "#1890ff",
+    "C": "#faad14",
+    "D": "#fa8c16",
+    "E": "#ff4d4f"
+  },
+  "heatmap_colorscale": ["#f0f5ff", "#adc6ff", "#597ef7", "#2f54eb", "#1d39c4"],
+  "chart_defaults": {
+    "figsize_wide": [12, 6],
+    "figsize_square": [8, 8],
+    "dpi": 150,
+    "font_family": ["SimHei", "Microsoft YaHei", "DejaVu Sans"],
+    "title_fontsize": 14,
+    "label_fontsize": 10,
+    "background": "#ffffff",
+    "grid_alpha": 0.3
+  },
+  "trend_labels": {
+    "accelerating": {"label": "加速升温", "color": "#ff4d4f"},
+    "rising": {"label": "升温", "color": "#fa8c16"},
+    "stable": {"label": "温和", "color": "#faad14"},
+    "cooling": {"label": "降温", "color": "#1890ff"},
+    "cold": {"label": "冷淡", "color": "#8c8c8c"}
+  }
+}

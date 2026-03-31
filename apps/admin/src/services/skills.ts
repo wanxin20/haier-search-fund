@@ -139,3 +139,14 @@ export function deleteSkillFile(
 ): Promise<AxiosResponse<MessageResponse>> {
   return api.delete(`/skills/${skillId}/files/${fileId}`);
 }
+
+/** 上传标准格式压缩包导入技能 */
+export function uploadSkillArchive(
+  file: File
+): Promise<AxiosResponse<SkillRecord>> {
+  const form = new FormData();
+  form.append("file", file);
+  return api.post("/skills/upload-archive", form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+}
