@@ -1,8 +1,11 @@
 """Authentication service: login, registration, password management."""
 
+import logging
 from uuid import UUID
 
 import bcrypt
+
+logger = logging.getLogger(__name__)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,8 +56,10 @@ class AuthService:
         result = await db.execute(select(User).where(User.username == username))
         user = result.scalar_one_or_none()
         if not user or not AuthService.verify_password(password, user.password_hash):
+            logger.warning("登录失败: username=%s, 原因=用户名或密码错误", username)
             raise AppError(code="LOGIN_FAILED", message="用户名或密码错误", status_code=401)
         if user.status != UserStatus.ACTIVE:
+            logger.warning("登录失败: username=%s, 原因=账户已被禁用", username)
             raise AppError(code="ACCOUNT_DISABLED", message="账户已被禁用", status_code=403)
 
         access_token = create_access_token(str(user.id), user.role)

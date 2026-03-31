@@ -3,21 +3,50 @@ import { Table, Button, Space, Tag, Modal, Form, Input, Select, message, Popconf
 import { PlusOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
-import type { UserRecord, CreateUserRequest, ApiErrorResponse } from "../types";
-import { listUsers, updateUserStatus, deleteUser as deleteUserApi } from "../services/users";
+import type { UserRecord, CreateUserRequest, UpdateUserRequest, ApiErrorResponse } from "../types";
+import {
+  listUsers, updateUser, updateUserStatus, resetPassword, deleteUser as deleteUserApi,
+} from "../services/users";
 import { register } from "../services/auth";
+import { useAuth } from "../contexts/AuthContext";
 
 const ROLE_COLORS: Record<string, string> = {
   super_admin: "red", admin: "blue", group_leader: "purple", developer: "green", user: "default",
 };
 
+const ROLE_LABELS: Record<string, string> = {
+  super_admin: "超级管理员", admin: "管理员", group_leader: "组长", developer: "开发者", user: "普通用户",
+};
+
+const ROLE_OPTIONS = [
+  { value: "user", label: "普通用户" },
+  { value: "developer", label: "开发者" },
+  { value: "group_leader", label: "组长" },
+  { value: "admin", label: "管理员" },
+];
+
 export default function Users() {
+  const { user: currentUser } = useAuth();
+  const isSuperAdmin = currentUser?.role === "super_admin";
+
   const [data, setData] = useState<UserRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+
+  // 创建用户
   const [createOpen, setCreateOpen] = useState(false);
-  const [form] = Form.useForm();
+  const [createForm] = Form.useForm<CreateUserRequest>();
+
+  // 编辑用户
+  const [editOpen, setEditOpen] = useState(false);
+  const [editing, setEditing] = useState<UserRecord | null>(null);
+  const [editForm] = Form.useForm<UpdateUserRequest>();
+
+  // 重置密码
+  const [resetPwdOpen, setResetPwdOpen] = useState(false);
+  const [resetTarget, setResetTarget] = useState<UserRecord | null>(null);
+  const [resetForm] = Form.useForm<{ new_password: string }>();
 
   const fetchUsers = (p = page) => {
     setLoading(true);
@@ -28,30 +57,90 @@ export default function Users() {
 
   useEffect(() => { fetchUsers(); }, [page]);
 
+  // ── 创建 ────────────────────────────────────────────────────
+
   const handleCreate = async (values: CreateUserRequest) => {
     try {
       await register(values);
       message.success("用户创建成功");
       setCreateOpen(false);
-      form.resetFields();
+      createForm.resetFields();
       fetchUsers();
     } catch (err) {
       message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "创建失败");
     }
   };
 
-  const toggleStatus = async (id: string, current: string) => {
-    const newStatus = current === "active" ? "disabled" : "active";
-    await updateUserStatus(id, newStatus);
-    message.success(`已${newStatus === "active" ? "启用" : "禁用"}`);
-    fetchUsers();
+  // ── 编辑 ────────────────────────────────────────────────────
+
+  const handleOpenEdit = (record: UserRecord) => {
+    setEditing(record);
+    editForm.setFieldsValue({
+      display_name: record.display_name ?? "",
+      email: record.email,
+      role: record.role,
+    });
+    setEditOpen(true);
   };
 
-  const deleteUser = async (id: string) => {
-    await deleteUserApi(id);
-    message.success("已删除");
-    fetchUsers();
+  const handleEdit = async (values: UpdateUserRequest) => {
+    if (!editing) return;
+    try {
+      await updateUser(editing.id, values);
+      message.success("已更新");
+      setEditOpen(false);
+      editForm.resetFields();
+      fetchUsers();
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "更新失败");
+    }
   };
+
+  // ── 重置密码 ────────────────────────────────────────────────
+
+  const handleOpenResetPwd = (record: UserRecord) => {
+    setResetTarget(record);
+    resetForm.resetFields();
+    setResetPwdOpen(true);
+  };
+
+  const handleResetPwd = async (values: { new_password: string }) => {
+    if (!resetTarget) return;
+    try {
+      await resetPassword(resetTarget.id, { new_password: values.new_password });
+      message.success("密码已重置");
+      setResetPwdOpen(false);
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "重置失败");
+    }
+  };
+
+  // ── 启用/禁用 ──────────────────────────────────────────────
+
+  const toggleStatus = async (id: string, current: string) => {
+    const newStatus = current === "active" ? "disabled" : "active";
+    try {
+      await updateUserStatus(id, newStatus);
+      message.success(`已${newStatus === "active" ? "启用" : "禁用"}`);
+      fetchUsers();
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败");
+    }
+  };
+
+  // ── 删除 ────────────────────────────────────────────────────
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteUserApi(id);
+      message.success("已删除");
+      fetchUsers();
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败");
+    }
+  };
+
+  // ── 表格列 ──────────────────────────────────────────────────
 
   const columns: ColumnsType<UserRecord> = [
     { title: "用户名", dataIndex: "username", key: "username" },
@@ -59,7 +148,7 @@ export default function Users() {
     { title: "显示名", dataIndex: "display_name", key: "display_name" },
     {
       title: "角色", dataIndex: "role", key: "role",
-      render: (role: string) => <Tag color={ROLE_COLORS[role] || "default"}>{role}</Tag>,
+      render: (role: string) => <Tag color={ROLE_COLORS[role] || "default"}>{ROLE_LABELS[role] || role}</Tag>,
     },
     {
       title: "状态", dataIndex: "status", key: "status",
@@ -73,10 +162,12 @@ export default function Users() {
       title: "操作", key: "actions",
       render: (_, record) => (
         <Space>
+          <Button size="small" onClick={() => handleOpenEdit(record)}>编辑</Button>
+          <Button size="small" onClick={() => handleOpenResetPwd(record)}>重置密码</Button>
           <Button size="small" onClick={() => toggleStatus(record.id, record.status)}>
             {record.status === "active" ? "禁用" : "启用"}
           </Button>
-          <Popconfirm title="确认删除？" onConfirm={() => deleteUser(record.id)}>
+          <Popconfirm title="确认删除该用户？" description="删除后不可恢复。" onConfirm={() => handleDelete(record.id)}>
             <Button size="small" danger>删除</Button>
           </Popconfirm>
         </Space>
@@ -90,23 +181,87 @@ export default function Users() {
         <h2>用户管理</h2>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>创建用户</Button>
       </div>
+
       <Table
         columns={columns} dataSource={data} rowKey="id" loading={loading}
         pagination={{ current: page, total, pageSize: 20, onChange: setPage }}
       />
-      <Modal title="创建用户" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => form.submit()} destroyOnClose>
-        <Form form={form} layout="vertical" onFinish={handleCreate}>
-          <Form.Item name="username" label="用户名" rules={[{ required: true }]}><Input /></Form.Item>
-          <Form.Item name="email" label="邮箱" rules={[{ required: true, type: "email" }]}><Input /></Form.Item>
-          <Form.Item name="password" label="密码" rules={[{ required: true, min: 6 }]}><Input.Password /></Form.Item>
-          <Form.Item name="display_name" label="显示名"><Input /></Form.Item>
+
+      {/* 创建用户 */}
+      <Modal title="创建用户" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => createForm.submit()} destroyOnClose>
+        <Form form={createForm} layout="vertical" onFinish={handleCreate}>
+          <Form.Item name="username" label="用户名" rules={[{ required: true, message: "请输入用户名" }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="email" label="邮箱" rules={[{ required: true, type: "email", message: "请输入有效邮箱" }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="password" label="密码" rules={[{ required: true, min: 6, message: "密码至少 6 位" }]}>
+            <Input.Password />
+          </Form.Item>
+          <Form.Item name="display_name" label="显示名">
+            <Input />
+          </Form.Item>
           <Form.Item name="role" label="角色" initialValue="user">
-            <Select options={[
-              { value: "user", label: "普通用户" },
-              { value: "developer", label: "开发者" },
-              { value: "group_leader", label: "组长" },
-              { value: "admin", label: "管理员" },
-            ]} />
+            <Select options={ROLE_OPTIONS} />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 编辑用户 */}
+      <Modal
+        title={`编辑用户 — ${editing?.username ?? ""}`}
+        open={editOpen}
+        onCancel={() => setEditOpen(false)}
+        onOk={() => editForm.submit()}
+        destroyOnClose
+      >
+        <Form form={editForm} layout="vertical" onFinish={handleEdit}>
+          <Form.Item name="display_name" label="显示名">
+            <Input />
+          </Form.Item>
+          <Form.Item name="email" label="邮箱" rules={[{ required: true, type: "email", message: "请输入有效邮箱" }]}>
+            <Input />
+          </Form.Item>
+          {isSuperAdmin && editing?.id !== currentUser?.id && (
+            <Form.Item name="role" label="角色">
+              <Select options={ROLE_OPTIONS} />
+            </Form.Item>
+          )}
+        </Form>
+      </Modal>
+
+      {/* 重置密码 */}
+      <Modal
+        title={`重置密码 — ${resetTarget?.username ?? ""}`}
+        open={resetPwdOpen}
+        onCancel={() => setResetPwdOpen(false)}
+        onOk={() => resetForm.submit()}
+        destroyOnClose
+      >
+        <Form form={resetForm} layout="vertical" onFinish={handleResetPwd}>
+          <Form.Item
+            name="new_password"
+            label="新密码"
+            rules={[{ required: true, min: 6, message: "密码至少 6 位" }]}
+          >
+            <Input.Password />
+          </Form.Item>
+          <Form.Item
+            name="confirm_password"
+            label="确认密码"
+            dependencies={["new_password"]}
+            rules={[
+              { required: true, message: "请再次输入密码" },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || getFieldValue("new_password") === value) return Promise.resolve();
+                  return Promise.reject(new Error("两次输入的密码不一致"));
+                },
+              }),
+            ]}
+          >
+            <Input.Password />
           </Form.Item>
         </Form>
       </Modal>

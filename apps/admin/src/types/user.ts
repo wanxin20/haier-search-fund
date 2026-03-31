@@ -16,6 +16,16 @@ export interface CreateUserRequest {
   role?: string;
 }
 
+export interface UpdateUserRequest {
+  display_name?: string;
+  email?: string;
+  role?: string;
+}
+
+export interface ResetPasswordRequest {
+  new_password: string;
+}
+
 export interface UserStatusRequest {
   status: string;
 }

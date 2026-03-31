@@ -30,10 +30,52 @@ from apps.server.routers import (
     workspaces,
 )
 
-logging.basicConfig(
-    level=logging.DEBUG if settings.debug else logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+def _setup_logging() -> None:
+    """配置日志：控制台 + 文件（app.log + error.log），按大小轮转。"""
+    import os
+    from logging.handlers import RotatingFileHandler
+
+    log_level = logging.DEBUG if settings.debug else logging.INFO
+    log_format = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+    formatter = logging.Formatter(log_format)
+
+    # 根 logger
+    root = logging.getLogger()
+    root.setLevel(log_level)
+
+    # 控制台（保持原有行为）
+    console = logging.StreamHandler()
+    console.setLevel(log_level)
+    console.setFormatter(formatter)
+    root.addHandler(console)
+
+    # 文件 handlers
+    os.makedirs(settings.log_dir, exist_ok=True)
+
+    # app.log — 全部 INFO+ 日志
+    app_handler = RotatingFileHandler(
+        os.path.join(settings.log_dir, "app.log"),
+        maxBytes=settings.log_max_bytes,
+        backupCount=settings.log_backup_count,
+        encoding="utf-8",
+    )
+    app_handler.setLevel(logging.INFO)
+    app_handler.setFormatter(formatter)
+    root.addHandler(app_handler)
+
+    # error.log — 仅 ERROR+ 日志
+    err_handler = RotatingFileHandler(
+        os.path.join(settings.log_dir, "error.log"),
+        maxBytes=settings.log_max_bytes,
+        backupCount=settings.log_backup_count,
+        encoding="utf-8",
+    )
+    err_handler.setLevel(logging.ERROR)
+    err_handler.setFormatter(formatter)
+    root.addHandler(err_handler)
+
+
+_setup_logging()
 logger = logging.getLogger(__name__)
 
 

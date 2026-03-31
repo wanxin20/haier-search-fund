@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from uuid import UUID
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -84,6 +87,7 @@ async def create_project(
     p = await ProjectService.create_project(
         db, body.workspace_id, current_user.id, body.name, body.description
     )
+    logger.info("创建项目: name=%s, workspace_id=%s, by user=%s", body.name, body.workspace_id, current_user.username)
     return _to_project_response(p)
 
 
@@ -120,6 +124,7 @@ async def delete_project(
 ) -> MessageResponse:
     """删除项目（仅 workspace owner 或 admin）。"""
     await ProjectService.delete_project(db, project_id, current_user)
+    logger.info("删除项目: project_id=%s, by user=%s", project_id, current_user.username)
     return MessageResponse(detail="已删除")
 
 
@@ -135,6 +140,7 @@ async def update_stage(
     old_stage = old_project.stage
 
     p = await ProjectService.change_stage(db, project_id, body.stage, current_user)
+    logger.info("项目阶段变更: project_id=%s, %s → %s, by user=%s", project_id, old_stage, body.stage, current_user.username)
 
     # 写入阶段变更审计日志（带 current/target 详情）
     audit = AuditLog(

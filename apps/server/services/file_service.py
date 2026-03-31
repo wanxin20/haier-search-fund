@@ -27,7 +27,9 @@ class FileService:
     ) -> Directory:
         parent_path = ""
         if parent_id:
-            result = await db.execute(select(Directory).where(Directory.id == parent_id))
+            result = await db.execute(
+                select(Directory).where(Directory.id == parent_id)
+            )
             parent = result.scalar_one_or_none()
             if not parent:
                 raise NotFoundError("Parent directory not found")
@@ -64,7 +66,9 @@ class FileService:
         # Build path
         dir_path = ""
         if directory_id:
-            result = await db.execute(select(Directory).where(Directory.id == directory_id))
+            result = await db.execute(
+                select(Directory).where(Directory.id == directory_id)
+            )
             d = result.scalar_one_or_none()
             if d:
                 dir_path = d.path
@@ -96,30 +100,36 @@ class FileService:
     async def get_tree(self, db: AsyncSession, project_id: UUID) -> list[FileTreeNode]:
         """Return a flat list of directories and files for a project."""
         dirs_result = await db.execute(
-            select(Directory).where(Directory.project_id == project_id).order_by(Directory.path)
+            select(Directory)
+            .where(Directory.project_id == project_id)
+            .order_by(Directory.path)
         )
         files_result = await db.execute(
             select(File).where(File.project_id == project_id).order_by(File.path)
         )
         tree: list[FileTreeNode] = []
         for d in dirs_result.scalars().all():
-            tree.append(FileTreeNode(
-                type="directory",
-                id=str(d.id),
-                name=d.name,
-                path=d.path,
-                parent_id=str(d.parent_id) if d.parent_id else None,
-            ))
+            tree.append(
+                FileTreeNode(
+                    type="directory",
+                    id=str(d.id),
+                    name=d.name,
+                    path=d.path,
+                    parent_id=str(d.parent_id) if d.parent_id else None,
+                )
+            )
         for f in files_result.scalars().all():
-            tree.append(FileTreeNode(
-                type="file",
-                id=str(f.id),
-                name=f.name,
-                path=f.path,
-                parent_id=str(f.directory_id) if f.directory_id else None,
-                size=f.size,
-                mime_type=f.mime_type,
-            ))
+            tree.append(
+                FileTreeNode(
+                    type="file",
+                    id=str(f.id),
+                    name=f.name,
+                    path=f.path,
+                    parent_id=str(f.directory_id) if f.directory_id else None,
+                    size=f.size,
+                    mime_type=f.mime_type,
+                )
+            )
         return tree
 
     async def delete_file(self, db: AsyncSession, file_id: UUID) -> None:

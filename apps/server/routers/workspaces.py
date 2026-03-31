@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from uuid import UUID
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -74,6 +77,7 @@ async def create_workspace(
     # 额外校验：普通 developer/user 没有 workspace:write 权限，已在 require_permission 拦截
     # GROUP_LEADER 角色才被赋予 workspace:write，见 rbac.py
     ws = await WorkspaceService.create_workspace(db, current_user, body.name, body.description)
+    logger.info("创建工作空间: name=%s, owner=%s", body.name, current_user.username)
     return _to_workspace_response(ws)
 
 
@@ -111,6 +115,7 @@ async def delete_workspace(
 ) -> MessageResponse:
     """删除工作空间（仅 owner 或 admin，级联删除所有项目）。"""
     await WorkspaceService.delete_workspace(db, workspace_id, current_user)
+    logger.info("删除工作空间: workspace_id=%s, by user=%s", workspace_id, current_user.username)
     return MessageResponse(detail="已删除")
 
 
@@ -150,6 +155,7 @@ async def add_member(
         .where(WorkspaceMember.id == member.id)
     )
     loaded = result.scalar_one()
+    logger.info("添加工作空间成员: workspace_id=%s, user_id=%s, by user=%s", workspace_id, body.user_id, current_user.username)
     return _to_member_response(loaded)
 
 
@@ -162,4 +168,5 @@ async def remove_member(
 ) -> MessageResponse:
     """移除工作空间成员（仅 workspace owner 或 admin；owner 自身不可移除）。"""
     await WorkspaceService.remove_member(db, workspace_id, user_id, current_user)
+    logger.info("移除工作空间成员: workspace_id=%s, user_id=%s, by user=%s", workspace_id, user_id, current_user.username)
     return MessageResponse(detail="已移除成员")

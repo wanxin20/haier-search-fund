@@ -22,6 +22,12 @@ class UserListResponse(BaseModel):
 
 class UserUpdate(BaseModel):
     display_name: str | None = None
+    email: str | None = None
+    role: UserRole | None = None
+
+
+class ResetPasswordRequest(BaseModel):
+    new_password: str
 
 
 class StatusUpdate(BaseModel):

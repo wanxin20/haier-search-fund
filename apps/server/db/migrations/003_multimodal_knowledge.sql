@@ -85,7 +85,7 @@ VALUES (
     '{
         "provider": "dashscope",
         "api_url": "https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding",
-        "api_key": "sk-96751260386443d881ff087341081e9c",
+        "api_key": "<YOUR_DASHSCOPE_API_KEY>",
         "model": "qwen3-vl-embedding",
         "dimension": 1024,
         "max_text_tokens": 32000,

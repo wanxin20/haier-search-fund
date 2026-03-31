@@ -30,6 +30,11 @@ class AppError(Exception):
         super().__init__(message)
 
 
+class UnauthorizedError(AppError):
+    def __init__(self, code: str = "UNAUTHORIZED", message: str = "未认证或认证已过期", detail: dict[str, object] | None = None) -> None:
+        super().__init__(code=code, message=message, status_code=401, detail=detail)
+
+
 class NotFoundError(AppError):
     def __init__(self, message: str = "资源不存在", detail: dict[str, object] | None = None) -> None:
         super().__init__(
@@ -65,7 +70,10 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Attach global exception handlers to the FastAPI app."""
 
     @app.exception_handler(AppError)
-    async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
+    async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+        # 仅 5xx 级别的 AppError 记录日志；4xx 属正常业务流程，由业务代码按需记录
+        if exc.status_code >= 500:
+            logger.error("AppError %s: [%s] %s %s detail=%s", exc.status_code, exc.code, request.method, request.url.path, exc.detail)
         return JSONResponse(
             status_code=exc.status_code,
             content=_error_body(exc.code, exc.message, exc.detail),
@@ -79,16 +87,16 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(IntegrityError)
-    async def integrity_error_handler(_request: Request, exc: IntegrityError) -> JSONResponse:
-        logger.warning("Integrity error: %s", exc)
+    async def integrity_error_handler(request: Request, exc: IntegrityError) -> JSONResponse:
+        logger.warning("IntegrityError: %s %s — %s", request.method, request.url.path, exc)
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
             content=_error_body("DUPLICATE_ENTRY", "数据重复"),
         )
 
     @app.exception_handler(Exception)
-    async def generic_error_handler(_request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled exception")
+    async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled exception: %s %s", request.method, request.url.path)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=_error_body("INTERNAL_ERROR", "服务端内部错误"),

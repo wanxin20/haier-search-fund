@@ -97,6 +97,7 @@ async def upload(
             _auto_index_file, str(f.id), str(project_id), str(user.id),
         )
 
+    logger.info("文件上传: file=%s, size=%s, project_id=%s, by user=%s", filename, f.size, project_id, user.username)
     return FileUploadResponse(
         id=str(f.id), name=f.name, path=f.path, size=f.size, mime_type=f.mime_type,
     )
@@ -166,6 +167,7 @@ async def delete_file(
     await check_project_access(db, file_obj.project_id, current_user)
 
     await _file_service.delete_file(db, file_id)
+    logger.info("删除文件: file_id=%s, name=%s, by user=%s", file_id, file_obj.name, current_user.username)
     return MessageResponse(detail="已删除")
 
 
