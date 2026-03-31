@@ -8,6 +8,7 @@ import {
   listUsers, updateUser, updateUserStatus, resetPassword, deleteUser as deleteUserApi,
 } from "../services/users";
 import { register } from "../services/auth";
+import { useAuth } from "../contexts/AuthContext";
 
 const ROLE_COLORS: Record<string, string> = {
   super_admin: "red", admin: "blue", group_leader: "purple", developer: "green", user: "default",
@@ -25,6 +26,9 @@ const ROLE_OPTIONS = [
 ];
 
 export default function Users() {
+  const { user: currentUser } = useAuth();
+  const isSuperAdmin = currentUser?.role === "super_admin";
+
   const [data, setData] = useState<UserRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -219,9 +223,11 @@ export default function Users() {
           <Form.Item name="email" label="邮箱" rules={[{ required: true, type: "email", message: "请输入有效邮箱" }]}>
             <Input />
           </Form.Item>
-          <Form.Item name="role" label="角色">
-            <Select options={ROLE_OPTIONS} />
-          </Form.Item>
+          {isSuperAdmin && editing?.id !== currentUser?.id && (
+            <Form.Item name="role" label="角色">
+              <Select options={ROLE_OPTIONS} />
+            </Form.Item>
+          )}
         </Form>
       </Modal>
 

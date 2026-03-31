@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
+from apps.server.middleware.errors import ForbiddenError
 from apps.server.middleware.rbac import require_role
 from apps.server.models.user import User
 from apps.server.models.enums import UserRole
@@ -36,6 +37,9 @@ async def register(
     db: AsyncSession = Depends(get_db),
 ) -> UserResponse:
     """创建用户（仅管理员可操作）"""
+    # B2: 仅 SUPER_ADMIN 可创建 SUPER_ADMIN 用户
+    if body.role == UserRole.SUPER_ADMIN and _admin.role != UserRole.SUPER_ADMIN:
+        raise ForbiddenError(code="ROLE_ESCALATION", message="仅超级管理员可创建超级管理员账户")
     user = await AuthService.register(
         db, body.username, body.email, body.password, body.display_name, body.role
     )

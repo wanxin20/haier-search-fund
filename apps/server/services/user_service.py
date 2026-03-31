@@ -5,8 +5,9 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.server.middleware.errors import NotFoundError
+from apps.server.middleware.errors import AppError, ConflictError, NotFoundError
 from apps.server.models.user import User
+from apps.server.models.enums import UserRole
 
 
 class UserService:
@@ -43,7 +44,13 @@ class UserService:
         user = await UserService.get_user(db, user_id)
         if display_name is not None:
             user.display_name = display_name
-        if email is not None:
+        if email is not None and email != user.email:
+            # B4: 校验 email 唯一性
+            existing = await db.execute(
+                select(User).where(User.email == email, User.id != user_id)
+            )
+            if existing.scalar_one_or_none():
+                raise ConflictError(message="该邮箱已被其他用户使用")
             user.email = email
         if status is not None:
             user.status = status
@@ -64,5 +71,16 @@ class UserService:
     @staticmethod
     async def delete_user(db: AsyncSession, user_id: UUID) -> None:
         user = await UserService.get_user(db, user_id)
+        # B3: 禁止删除最后一个 SUPER_ADMIN
+        if user.role == UserRole.SUPER_ADMIN:
+            count = (await db.execute(
+                select(func.count()).select_from(User).where(User.role == UserRole.SUPER_ADMIN)
+            )).scalar() or 0
+            if count <= 1:
+                raise AppError(
+                    code="LAST_SUPER_ADMIN",
+                    message="不能删除系统中唯一的超级管理员",
+                    status_code=400,
+                )
         await db.delete(user)
         await db.flush()

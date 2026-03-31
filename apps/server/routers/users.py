@@ -80,6 +80,12 @@ async def update_user(
     _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> IdResponse:
+    # B1: 角色变更仅 SUPER_ADMIN 可操作
+    if body.role is not None and _admin.role != UserRole.SUPER_ADMIN:
+        raise ForbiddenError(code="ROLE_CHANGE_DENIED", message="仅超级管理员可修改用户角色")
+    # F2: 禁止修改自己的角色（防止自我降级锁死）
+    if body.role is not None and str(_admin.id) == str(user_id):
+        raise ForbiddenError(code="SELF_ROLE_CHANGE", message="不能修改自己的角色")
     u = await UserService.update_user(
         db, user_id,
         display_name=body.display_name,
@@ -122,6 +128,8 @@ async def update_user_role(
     db: AsyncSession = Depends(get_db),
 ) -> UserRoleResponse:
     """分配角色（仅 super_admin）"""
+    if str(_admin.id) == str(user_id):
+        raise ForbiddenError(code="SELF_ROLE_CHANGE", message="不能修改自己的角色")
     u = await UserService.update_user(db, user_id, role=body.role)
     logger.info("用户角色变更: user_id=%s, role=%s, by admin=%s", user_id, body.role, _admin.username)
     return UserRoleResponse(id=str(u.id), role=u.role)
