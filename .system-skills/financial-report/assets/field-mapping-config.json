@@ -1,0 +1,113 @@
+{
+  "_description": "财报字段 → 投资业务系统字段映射配置",
+  "_version": "1.0",
+  "_note": "中文科目名称映射为标准化英文字段名，适配投资管理系统数据库",
+
+  "balance_sheet": {
+    "_label": "资产负债表",
+    "fields": {
+      "货币资金": "cash_and_equivalents",
+      "应收账款": "accounts_receivable",
+      "预付款项": "prepayments",
+      "其他应收款": "other_receivables",
+      "存货": "inventory",
+      "其他流动资产": "other_current_assets",
+      "流动资产合计": "total_current_assets",
+      "固定资产": "fixed_assets",
+      "无形资产": "intangible_assets",
+      "长期股权投资": "long_term_equity_investment",
+      "其他非流动资产": "other_non_current_assets",
+      "非流动资产合计": "total_non_current_assets",
+      "资产总计": "total_assets",
+      "短期借款": "short_term_borrowings",
+      "应付账款": "accounts_payable",
+      "预收款项": "advance_receipts",
+      "应付职工薪酬": "employee_compensation_payable",
+      "应交税费": "taxes_payable",
+      "其他应付款": "other_payables",
+      "流动负债合计": "total_current_liabilities",
+      "长期借款": "long_term_borrowings",
+      "应付债券": "bonds_payable",
+      "非流动负债合计": "total_non_current_liabilities",
+      "负债合计": "total_liabilities",
+      "实收资本": "paid_in_capital",
+      "资本公积": "capital_reserve",
+      "盈余公积": "surplus_reserve",
+      "未分配利润": "retained_earnings",
+      "归属于母公司所有者权益": "equity_attributable_to_parent",
+      "少数股东权益": "minority_interest",
+      "所有者权益合计": "total_equity"
+    }
+  },
+
+  "income_statement": {
+    "_label": "利润表",
+    "fields": {
+      "营业收入": "revenue",
+      "营业成本": "cost_of_revenue",
+      "税金及附加": "taxes_and_surcharges",
+      "销售费用": "selling_expenses",
+      "管理费用": "administrative_expenses",
+      "研发费用": "research_expenses",
+      "财务费用": "finance_expenses",
+      "资产减值损失": "asset_impairment_loss",
+      "信用减值损失": "credit_impairment_loss",
+      "投资收益": "investment_income",
+      "营业利润": "operating_profit",
+      "营业外收入": "non_operating_income",
+      "营业外支出": "non_operating_expenses",
+      "利润总额": "total_profit",
+      "所得税费用": "income_tax_expense",
+      "净利润": "net_profit",
+      "归属于母公司股东的净利润": "net_profit_attributable_to_parent",
+      "少数股东损益": "minority_interest_income",
+      "扣除非经常性损益后的净利润": "net_profit_after_non_recurring"
+    }
+  },
+
+  "cashflow_statement": {
+    "_label": "现金流量表",
+    "fields": {
+      "销售商品、提供劳务收到的现金": "cash_from_sales",
+      "收到的税费返还": "tax_refunds_received",
+      "收到其他与经营活动有关的现金": "other_operating_cash_received",
+      "经营活动现金流入小计": "total_operating_cash_inflow",
+      "购买商品、接受劳务支付的现金": "cash_paid_for_goods",
+      "支付给职工以及为职工支付的现金": "cash_paid_to_employees",
+      "支付的各项税费": "taxes_paid",
+      "支付其他与经营活动有关的现金": "other_operating_cash_paid",
+      "经营活动现金流出小计": "total_operating_cash_outflow",
+      "经营活动产生的现金流量净额": "net_operating_cashflow",
+      "收回投资收到的现金": "cash_from_investment_recovery",
+      "取得投资收益收到的现金": "cash_from_investment_income",
+      "处置固定资产收到的现金": "cash_from_disposal_of_assets",
+      "投资活动现金流入小计": "total_investing_cash_inflow",
+      "购建固定资产支付的现金": "cash_paid_for_assets",
+      "投资支付的现金": "cash_paid_for_investments",
+      "投资活动现金流出小计": "total_investing_cash_outflow",
+      "投资活动产生的现金流量净额": "net_investing_cashflow",
+      "吸收投资收到的现金": "cash_from_equity_financing",
+      "取得借款收到的现金": "cash_from_borrowings",
+      "筹资活动现金流入小计": "total_financing_cash_inflow",
+      "偿还债务支付的现金": "cash_paid_for_debt_repayment",
+      "分配股利、利润或偿付利息支付的现金": "cash_paid_for_dividends",
+      "筹资活动现金流出小计": "total_financing_cash_outflow",
+      "筹资活动产生的现金流量净额": "net_financing_cashflow",
+      "现金及现金等价物净增加额": "net_increase_in_cash"
+    }
+  },
+
+  "time_format": {
+    "_description": "时间维度标准化规则",
+    "annual": "YYYY",
+    "quarterly": "YYYYQN",
+    "monthly": "YYYY-MM"
+  },
+
+  "number_format": {
+    "decimal_places": 2,
+    "unit": "万元",
+    "negative_sign": "-",
+    "thousand_separator": ","
+  }
+}

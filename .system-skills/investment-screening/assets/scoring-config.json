@@ -1,0 +1,156 @@
+{
+  "model_weights": {
+    "comment": "三大模型默认权重配置（总分 100 分）",
+    "default": {
+      "enterprise": 60,
+      "technology": 30,
+      "cooperation": 10
+    },
+    "presets": {
+      "hard_tech": {
+        "label": "硬科技赛道",
+        "enterprise": 50,
+        "technology": 40,
+        "cooperation": 10
+      },
+      "light_asset": {
+        "label": "轻资产/服务赛道",
+        "enterprise": 70,
+        "technology": 20,
+        "cooperation": 10
+      },
+      "group_ecosystem": {
+        "label": "集团生态重点",
+        "enterprise": 50,
+        "technology": 30,
+        "cooperation": 20
+      }
+    }
+  },
+  "enterprise_model": {
+    "comment": "企业定量评价模型维度配置",
+    "dimensions": {
+      "operation": {
+        "label": "经营能力",
+        "max_score": 12,
+        "indicators": ["revenue_scale", "revenue_growth", "market_share"]
+      },
+      "industry_position": {
+        "label": "行业地位",
+        "max_score": 12,
+        "indicators": ["industry_rank", "top_customer_ratio"]
+      },
+      "financial_health": {
+        "label": "财务健康",
+        "max_score": 12,
+        "indicators": ["debt_ratio", "gross_margin", "operating_cashflow", "current_ratio"]
+      },
+      "growth_potential": {
+        "label": "成长潜力",
+        "max_score": 12,
+        "indicators": ["funding_stage", "rd_ratio", "employee_growth"]
+      },
+      "compliance": {
+        "label": "合规性",
+        "max_score": 12,
+        "indicators": ["admin_penalty", "litigation", "business_status"]
+      }
+    }
+  },
+  "technology_model": {
+    "comment": "技术定量评价模型维度配置",
+    "dimensions": {
+      "rd_capability": {
+        "label": "技术研发能力",
+        "max_score": 9,
+        "weight_pct": 26.7,
+        "indicators": ["patent_count", "invention_ratio", "rd_staff_ratio"]
+      },
+      "tech_barrier": {
+        "label": "技术壁垒",
+        "max_score": 9,
+        "weight_pct": 26.7,
+        "indicators": ["core_patent_count", "patent_grant_rate", "standard_participation"]
+      },
+      "tech_landing": {
+        "label": "技术落地能力",
+        "max_score": 6,
+        "weight_pct": 23.3,
+        "indicators": ["tech_conversion_ratio", "tech_coop_projects"]
+      },
+      "tech_layout": {
+        "label": "技术布局能力",
+        "max_score": 6,
+        "weight_pct": 23.3,
+        "indicators": ["patent_geo_coverage", "core_tech_iteration"]
+      }
+    }
+  },
+  "cooperation_model": {
+    "comment": "集团合作关系量化赋分配置",
+    "max_score": 10,
+    "levels": {
+      "deep_holding": {"label": "深度控股合作", "score": 10, "criteria": "持股>50%/第一大股东"},
+      "strategic_ma": {"label": "战略并购合作", "score": 8, "criteria": "控制权/持股20%-50%"},
+      "deep_ecosystem": {"label": "深度生态合作", "score_range": [6, 7], "criteria": "项目≥3个/合作≥2年"},
+      "normal_ecosystem": {"label": "普通生态合作", "score_range": [4, 5], "criteria": "项目1-2个/合作<2年"},
+      "potential": {"label": "潜在合作企业", "score_range": [2, 3], "criteria": "有业务往来无协议"},
+      "none": {"label": "无合作关系", "score": 0, "criteria": "无任何合作"}
+    },
+    "expiry_years": 3
+  },
+  "funnel_config": {
+    "comment": "漏斗筛选配置",
+    "initial_screening": {
+      "veto_indicators": [
+        {"indicator": "business_status", "threshold": 0, "label": "经营状态异常"},
+        {"indicator": "admin_penalty", "threshold": 0, "label": "重大行政处罚"},
+        {"indicator": "litigation", "threshold": 0, "label": "重大司法涉诉"},
+        {"indicator": "debt_ratio_pct", "threshold": 80, "operator": ">=", "label": "资产负债率过高"}
+      ],
+      "data_missing_rate_max": 0.3,
+      "expected_pass_rate": [0.6, 0.7]
+    },
+    "advanced_screening": {
+      "default_score_threshold": 80,
+      "default_tech_threshold": 10,
+      "sort_weights": {
+        "total_score": 0.7,
+        "growth_potential": 0.15,
+        "tech_barrier": 0.15
+      },
+      "scarcity_bonus": 5,
+      "expected_pass_rate": [0.2, 0.3]
+    }
+  },
+  "chart_style": {
+    "comment": "可视化样式配置",
+    "color_scheme": {
+      "enterprise": "#2563eb",
+      "technology": "#7c3aed",
+      "cooperation": "#059669",
+      "highlight": "#dc2626",
+      "warning": "#f59e0b",
+      "pass": "#22c55e",
+      "fail": "#ef4444"
+    },
+    "font": {
+      "family": "SimHei",
+      "title_size": 16,
+      "label_size": 11,
+      "annotation_size": 9
+    },
+    "figure": {
+      "radar_size": [10, 10],
+      "funnel_size": [12, 8],
+      "distribution_size": [14, 8],
+      "dpi": 150
+    },
+    "radar": {
+      "fill_alpha": 0.25,
+      "line_width": 2,
+      "company_color": "#2563eb",
+      "average_color": "#94a3b8"
+    }
+  }
+}

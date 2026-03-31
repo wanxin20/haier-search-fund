@@ -1,0 +1,164 @@
+{
+  "dashboard_layout": {
+    "comment": "OnePage 看板布局配置",
+    "overview_modules": [
+      {"key": "company_basic", "label": "企业基础", "fields": ["company_name", "credit_code", "founded_year", "development_stage", "track_name"]},
+      {"key": "core_financial", "label": "核心财务", "fields": ["revenue", "revenue_yoy", "net_margin", "debt_ratio", "operating_cashflow", "cashflow_yoy"]},
+      {"key": "core_advantage", "label": "核心优势", "fields": ["market_rank", "core_patent_count", "invention_ratio", "cooperation_status"]},
+      {"key": "core_valuation", "label": "核心估值", "fields": ["latest_valuation", "latest_round", "round_date", "round_amount"]}
+    ]
+  },
+  "dimension_cards": {
+    "comment": "关键维度层卡片配置",
+    "cards": [
+      {
+        "key": "financial_health",
+        "label": "财务健康",
+        "indicators": ["revenue_trend_3y", "profit_trend_3y", "gross_margin", "debt_ratio", "current_ratio"],
+        "chart_type": "line",
+        "benchmark": true
+      },
+      {
+        "key": "equity_funding",
+        "label": "股权投融资",
+        "indicators": ["shareholder_top5", "controller", "funding_history", "equity_pledge"],
+        "chart_type": "pie_timeline",
+        "benchmark": false
+      },
+      {
+        "key": "legal_compliance",
+        "label": "法务合规",
+        "indicators": ["business_status", "litigation_count", "penalty_count", "qualification_completeness"],
+        "chart_type": "status_tags",
+        "benchmark": false
+      },
+      {
+        "key": "patent_tech",
+        "label": "专利技术",
+        "indicators": ["patent_total", "invention_ratio", "core_patent_count", "patent_geo_coverage"],
+        "chart_type": "bar_pie",
+        "benchmark": true
+      },
+      {
+        "key": "human_resources",
+        "label": "人力资源",
+        "indicators": ["employee_total_trend", "role_distribution", "core_management", "recruitment_trend"],
+        "chart_type": "line_pie",
+        "benchmark": false
+      },
+      {
+        "key": "market_operations",
+        "label": "市场运营",
+        "indicators": ["market_share", "industry_rank", "top_customer_ratio", "revenue_region"],
+        "chart_type": "bar_map",
+        "benchmark": true
+      },
+      {
+        "key": "supply_chain",
+        "label": "交易供应链",
+        "indicators": ["product_revenue_ratio", "collection_rate", "capacity_utilization", "supply_capability"],
+        "chart_type": "pie_gauge",
+        "benchmark": false
+      },
+      {
+        "key": "strategy_planning",
+        "label": "战略规划",
+        "indicators": ["short_term_goals", "haier_cooperation", "expansion_direction", "ipo_plan"],
+        "chart_type": "progress_list",
+        "benchmark": false
+      }
+    ]
+  },
+  "project_status_config": {
+    "comment": "按项目状态调整看板展示重点",
+    "reserve": {
+      "label": "储备",
+      "priority_cards": ["financial_health", "patent_tech", "market_operations"],
+      "hidden_cards": []
+    },
+    "pre_investment": {
+      "label": "投前",
+      "priority_cards": ["financial_health", "equity_funding", "legal_compliance"],
+      "hidden_cards": []
+    },
+    "post_investment": {
+      "label": "投后",
+      "priority_cards": ["financial_health", "strategy_planning", "human_resources"],
+      "hidden_cards": []
+    },
+    "exit": {
+      "label": "退出",
+      "priority_cards": ["financial_health", "equity_funding", "market_operations"],
+      "hidden_cards": ["strategy_planning"]
+    }
+  },
+  "alert_rules": {
+    "comment": "风险/优势预警规则",
+    "risk_high": [
+      {"indicator": "debt_ratio", "operator": ">=", "threshold": 70, "label": "高负债风险"},
+      {"indicator": "operating_cashflow_consecutive_negative", "operator": ">=", "threshold": 2, "label": "现金流紧张"},
+      {"indicator": "major_litigation", "operator": "==", "threshold": true, "label": "法务风险"},
+      {"indicator": "mgmt_turnover_rate", "operator": ">=", "threshold": 30, "label": "团队不稳定"},
+      {"indicator": "revenue_consecutive_decline", "operator": ">=", "threshold": 2, "label": "经营下滑"}
+    ],
+    "risk_medium": [
+      {"indicator": "debt_ratio", "operator": ">=", "threshold": 50, "label": "负债率偏高"},
+      {"indicator": "gross_margin_below_avg", "operator": "==", "threshold": true, "label": "盈利能力偏弱"},
+      {"indicator": "equity_pledge", "operator": "==", "threshold": true, "label": "股权风险"},
+      {"indicator": "data_missing_rate", "operator": ">=", "threshold": 20, "label": "数据不完整"}
+    ],
+    "advantage": [
+      {"indicator": "market_rank", "operator": "<=", "threshold": 3, "label": "行业领先"},
+      {"indicator": "revenue_yoy", "operator": ">=", "threshold": 30, "label": "高速成长"},
+      {"indicator": "invention_ratio", "operator": ">=", "threshold": 60, "label": "技术壁垒强"},
+      {"indicator": "haier_deep_cooperation", "operator": "==", "threshold": true, "label": "生态协同优势"}
+    ]
+  },
+  "report_config": {
+    "comment": "报告生成配置",
+    "max_pages": 10,
+    "chapters": [
+      {"key": "company_profile", "label": "企业基础画像"},
+      {"key": "overview", "label": "全维度核心数据概览"},
+      {"key": "dimension_analysis", "label": "单维度深度分析"},
+      {"key": "benchmark", "label": "行业对标分析"},
+      {"key": "advantages", "label": "核心优势与投资亮点"},
+      {"key": "risks", "label": "潜在风险与应对建议"},
+      {"key": "conclusion", "label": "核心结论与投资参考"}
+    ],
+    "benchmark_types": ["track_average", "track_top3", "same_round"],
+    "export_formats": ["md", "docx", "pdf"]
+  },
+  "chart_style": {
+    "comment": "可视化样式配置",
+    "color_scheme": {
+      "primary": "#2563eb",
+      "secondary": "#7c3aed",
+      "success": "#22c55e",
+      "warning": "#f59e0b",
+      "danger": "#ef4444",
+      "info": "#06b6d4",
+      "financial": "#2563eb",
+      "equity": "#7c3aed",
+      "legal": "#f97316",
+      "patent": "#059669",
+      "hr": "#8b5cf6",
+      "market": "#0891b2",
+      "supply": "#d97706",
+      "strategy": "#0d9488"
+    },
+    "font": {
+      "family": "SimHei",
+      "title_size": 16,
+      "label_size": 11,
+      "annotation_size": 9
+    },
+    "figure": {
+      "card_size": [6, 4],
+      "overview_size": [16, 3],
+      "detail_size": [14, 8],
+      "radar_size": [10, 10],
+      "dpi": 150
+    }
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "parsing": {
+    "comment": "BP 解析配置",
+    "supported_formats": [".docx", ".pdf", ".pptx"],
+    "batch_limit": 10,
+    "ocr_enabled": true,
+    "ocr_language": "chi_sim+eng",
+    "max_file_size_mb": 50,
+    "extract_images": true,
+    "extract_tables": true
+  },
+  "extraction": {
+    "comment": "结构化提取配置",
+    "dimensions": {
+      "basic_info": {
+        "label": "项目主体基础信息",
+        "weight": 0.20,
+        "required_fields": ["project_name", "company_name", "core_team"]
+      },
+      "business_info": {
+        "label": "财务/业务核心信息",
+        "weight": 0.15,
+        "required_fields": ["industry", "core_products", "business_model"]
+      },
+      "market_info": {
+        "label": "市场分析信息",
+        "weight": 0.10,
+        "required_fields": ["market_size_total", "growth_rate", "competitive_landscape"]
+      },
+      "operation_info": {
+        "label": "运营数据信息",
+        "weight": 0.10,
+        "required_fields": ["revenue_history"]
+      },
+      "financial_info": {
+        "label": "财务数据信息",
+        "weight": 0.15,
+        "required_fields": ["financial_statements", "gross_margin"]
+      },
+      "funding_info": {
+        "label": "融资相关信息",
+        "weight": 0.20,
+        "required_fields": ["current_funding_amount", "valuation", "funding_history"]
+      },
+      "risk_info": {
+        "label": "风险与规划信息",
+        "weight": 0.10,
+        "required_fields": ["risks", "plan_short"]
+      }
+    },
+    "completeness_levels": {
+      "sufficient": {"min_score": 80, "label": "信息充分"},
+      "basic": {"min_score": 60, "label": "信息基本完整"},
+      "insufficient": {"min_score": 40, "label": "信息不足"},
+      "critical": {"min_score": 0, "label": "信息严重缺失"}
+    },
+    "fuzzy_keywords": ["数千万", "数百万", "数亿", "若干", "多名", "数百人", "上百", "几十"],
+    "team_experience_levels": {
+      "senior": {
+        "label": "资深",
+        "keywords": ["CEO", "CTO", "VP", "总裁", "创始人", "院士", "博士", "教授", "10年以上"]
+      },
+      "mid": {
+        "label": "中等",
+        "keywords": ["总监", "高级经理", "硕士", "5年以上"]
+      },
+      "junior": {
+        "label": "初级",
+        "keywords": ["经理", "主管", "本科", "3年以下"]
+      }
+    }
+  },
+  "screening": {
+    "comment": "初筛配置",
+    "default_rule_group": "default",
+    "screening_levels": {
+      "S": {"label": "优质项目", "color": "#22c55e", "action": "重点关注"},
+      "A": {"label": "良好项目", "color": "#3b82f6", "action": "进一步接触"},
+      "B": {"label": "待定项目", "color": "#f59e0b", "action": "投资经理判断"},
+      "C": {"label": "暂不符合", "color": "#94a3b8", "action": "可跟踪"},
+      "D": {"label": "否决项目", "color": "#ef4444", "action": "标注原因归档"}
+    },
+    "industry_whitelist": [
+      "智能家居", "生物医药", "机器人", "新能源", "人工智能",
+      "新材料", "大健康", "具身智能", "脑机接口", "低空经济",
+      "氢能", "核聚变能", "半导体", "工业软件"
+    ]
+  },
+  "validation": {
+    "comment": "异常检测配置",
+    "checks": {
+      "rank_verification": {
+        "label": "行业排名验证",
+        "enabled": true,
+        "description": "与公开数据对比验证排名自述"
+      },
+      "market_size_verification": {
+        "label": "市场空间验证",
+        "enabled": true,
+        "description": "验证市场规模数据合理性"
+      },
+      "financial_consistency": {
+        "label": "财务一致性检测",
+        "enabled": true,
+        "description": "检测财务数据内部矛盾"
+      },
+      "completeness_check": {
+        "label": "信息完整度检查",
+        "enabled": true,
+        "description": "统计各维度填充情况"
+      }
+    }
+  },
+  "output": {
+    "comment": "输出配置",
+    "format": "json",
+    "include_raw_text": false,
+    "include_source_location": true,
+    "api_version": "1.0"
+  }
+}

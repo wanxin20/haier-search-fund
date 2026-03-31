@@ -1,0 +1,152 @@
+{
+  "version": "1.0.0",
+  "description": "投前助手智能体 — 条款提取与风险评估配置",
+
+  "supported_formats": {
+    "document": [".docx", ".pdf"],
+    "image": [".jpg", ".jpeg", ".png", ".bmp"],
+    "scan": [".pdf"]
+  },
+
+  "agreement_types": [
+    {"code": "TS", "label": "投资条款清单（Term Sheet）"},
+    {"code": "SPA", "label": "投资协议（Share Purchase Agreement）"},
+    {"code": "SHA", "label": "股东协议（Shareholders Agreement）"},
+    {"code": "SUP", "label": "补充协议"},
+    {"code": "OTHER", "label": "其他法律文件"}
+  ],
+
+  "clause_categories": [
+    {
+      "code": "BASIC",
+      "label": "基础协议信息",
+      "types": ["协议主体信息"],
+      "priority": 1
+    },
+    {
+      "code": "CORE",
+      "label": "投资核心条款",
+      "types": [
+        "投资款相关", "对赌条款", "回购条款", "反稀释条款",
+        "董事会席位/控制权", "股权相关"
+      ],
+      "priority": 1
+    },
+    {
+      "code": "RISK",
+      "label": "风险防控条款",
+      "types": ["反担保条款", "违约责任", "知情权条款"],
+      "priority": 2
+    },
+    {
+      "code": "COMPLIANCE",
+      "label": "履约相关条款",
+      "types": ["时间节点条款"],
+      "priority": 1
+    },
+    {
+      "code": "OTHER",
+      "label": "其他关键条款",
+      "types": [
+        "争议解决条款", "协议生效/终止条款", "知识产权",
+        "排他性", "最惠国待遇", "优先清算"
+      ],
+      "priority": 3
+    }
+  ],
+
+  "risk_levels": {
+    "HIGH": {"label": "高风险", "color": "#dc2626", "icon": "🔴", "action": "必须人工审核"},
+    "MEDIUM": {"label": "中风险", "color": "#f97316", "icon": "🟠", "action": "建议人工复核"},
+    "LOW": {"label": "低风险", "color": "#eab308", "icon": "🟡", "action": "标记提示"},
+    "NORMAL": {"label": "正常", "color": "#22c55e", "icon": "🟢", "action": "无需处理"}
+  },
+
+  "reminder_presets": {
+    "critical": {
+      "label": "关键节点",
+      "days_before": [30, 7, 3, 1, 0],
+      "color": "#dc2626"
+    },
+    "important": {
+      "label": "重要节点",
+      "days_before": [7, 3, 1, 0],
+      "color": "#f97316"
+    },
+    "regular": {
+      "label": "常规节点",
+      "days_before": [3, 1, 0],
+      "color": "#3b82f6"
+    },
+    "periodic": {
+      "label": "周期性节点",
+      "days_before": [3, 0],
+      "color": "#6b7280"
+    }
+  },
+
+  "reminder_channels": [
+    {"code": "SYSTEM", "label": "系统消息"},
+    {"code": "EMAIL", "label": "邮件"},
+    {"code": "FEISHU", "label": "飞书"},
+    {"code": "POPUP", "label": "业务系统弹窗"}
+  ],
+
+  "node_statuses": [
+    {"code": "PENDING", "label": "未到期", "color": "#6b7280"},
+    {"code": "UPCOMING", "label": "即将到期", "color": "#f97316"},
+    {"code": "DUE", "label": "已到期", "color": "#dc2626"},
+    {"code": "OVERDUE", "label": "逾期", "color": "#991b1b"},
+    {"code": "COMPLETED", "label": "已完成", "color": "#22c55e"},
+    {"code": "CANCELLED", "label": "已取消", "color": "#9ca3af"}
+  ],
+
+  "compliance_tracking": {
+    "alert_statuses": ["已处理", "待跟踪", "无需处理"],
+    "alert_levels": {
+      "RED": {"label": "红色预警", "color": "#dc2626", "description": "紧急，需立即处理"},
+      "ORANGE": {"label": "橙色预警", "color": "#f97316", "description": "重要，需近期跟进"},
+      "YELLOW": {"label": "黄色预警", "color": "#eab308", "description": "关注，定期监测"}
+    }
+  },
+
+  "scene_presets": {
+    "early_stage": {
+      "label": "早期投资",
+      "focus_clauses": ["对赌条款", "反稀释条款", "优先清算"],
+      "description": "重点关注对赌、反稀释、优先清算"
+    },
+    "growth_stage": {
+      "label": "成长期投资",
+      "focus_clauses": ["回购条款", "董事会席位/控制权", "知情权条款"],
+      "description": "重点关注回购、董事会席位、知情权"
+    },
+    "ma_stage": {
+      "label": "并购投资",
+      "focus_clauses": ["董事会席位/控制权", "排他性", "股权相关"],
+      "description": "重点关注控制权、排他性、竞业限制"
+    }
+  },
+
+  "chart_style": {
+    "font_family": "SimHei",
+    "figure_size": [14, 10],
+    "dpi": 150,
+    "colors": {
+      "high_risk": "#dc2626",
+      "medium_risk": "#f97316",
+      "low_risk": "#eab308",
+      "normal": "#22c55e",
+      "primary": "#2563eb",
+      "secondary": "#60a5fa"
+    }
+  },
+
+  "parse_settings": {
+    "max_pages": 50,
+    "parse_timeout_minutes": 3,
+    "ocr_languages": ["chi_sim", "eng"],
+    "table_detection": true,
+    "attachment_separation": true
+  }
+}

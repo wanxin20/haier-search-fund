@@ -1,0 +1,47 @@
+{
+  "graph_style": {
+    "comment": "产业图谱可视化样式配置",
+    "color_scheme": {
+      "l1_color": "#1a365d",
+      "l2_color": "#2563eb",
+      "l3_color": "#60a5fa",
+      "edge_color": "#94a3b8",
+      "highlight_color": "#dc2626",
+      "warning_color": "#f59e0b",
+      "healthy_color": "#22c55e"
+    },
+    "font": {
+      "family": "SimHei",
+      "title_size": 16,
+      "label_size": 11,
+      "annotation_size": 9
+    },
+    "figure": {
+      "tree_size": [16, 12],
+      "heatmap_size": [14, 10],
+      "chain_size": [18, 8],
+      "dpi": 150
+    }
+  },
+  "health_colors": {
+    "comment": "健康度等级色彩映射",
+    "level_1_excellent": "#22c55e",
+    "level_2_good": "#84cc16",
+    "level_3_fair": "#f59e0b",
+    "level_4_concern": "#f97316",
+    "level_5_high_risk": "#dc2626"
+  },
+  "heatmap": {
+    "cmap": "YlOrRd",
+    "annotation_format": ".1f",
+    "linewidths": 0.5,
+    "linecolor": "white"
+  },
+  "tree": {
+    "node_size_l1": 3000,
+    "node_size_l2": 2000,
+    "node_size_l3": 1200,
+    "layout": "dot",
+    "edge_width": 1.5
+  }
+}
