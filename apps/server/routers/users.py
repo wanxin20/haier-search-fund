@@ -16,8 +16,14 @@ from apps.server.models.user import User
 from apps.server.models.enums import UserRole
 from apps.server.services.user_service import UserService
 from apps.server.schemas.user import (
-    UserUpdate, StatusUpdate, RoleUpdate, ResetPasswordRequest,
-    UserListItem, UserListResponse, UserStatusResponse, UserRoleResponse,
+    UserUpdate,
+    StatusUpdate,
+    RoleUpdate,
+    ResetPasswordRequest,
+    UserListItem,
+    UserListResponse,
+    UserStatusResponse,
+    UserRoleResponse,
 )
 from apps.server.services.auth_service import AuthService
 from apps.server.schemas.common import MessageResponse, IdResponse
@@ -31,10 +37,14 @@ async def list_users(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     role: str | None = None,
-    _admin: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    _admin: User = Depends(
+        require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.GROUP_LEADER)
+    ),
     db: AsyncSession = Depends(get_db),
 ) -> UserListResponse:
-    users, total = await UserService.list_users(db, offset=offset, limit=limit, role=role)
+    users, total = await UserService.list_users(
+        db, offset=offset, limit=limit, role=role
+    )
     return UserListResponse(
         items=[
             UserListItem(
@@ -59,7 +69,10 @@ async def get_user(
     db: AsyncSession = Depends(get_db),
 ) -> UserListItem:
     # 本人可查看自己，admin 可查看任何人
-    if str(current_user.id) != str(user_id) and current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
+    if str(current_user.id) != str(user_id) and current_user.role not in (
+        UserRole.ADMIN,
+        UserRole.SUPER_ADMIN,
+    ):
         raise ForbiddenError(message="只能查看自己的信息")
     u = await UserService.get_user(db, user_id)
     return UserListItem(
@@ -82,17 +95,25 @@ async def update_user(
 ) -> IdResponse:
     # B1: 角色变更仅 SUPER_ADMIN 可操作
     if body.role is not None and _admin.role != UserRole.SUPER_ADMIN:
-        raise ForbiddenError(code="ROLE_CHANGE_DENIED", message="仅超级管理员可修改用户角色")
+        raise ForbiddenError(
+            code="ROLE_CHANGE_DENIED", message="仅超级管理员可修改用户角色"
+        )
     # F2: 禁止修改自己的角色（防止自我降级锁死）
     if body.role is not None and str(_admin.id) == str(user_id):
         raise ForbiddenError(code="SELF_ROLE_CHANGE", message="不能修改自己的角色")
     u = await UserService.update_user(
-        db, user_id,
+        db,
+        user_id,
         display_name=body.display_name,
         email=body.email,
         role=body.role,
     )
-    logger.info("编辑用户: user_id=%s, fields=%s, by admin=%s", user_id, body.model_dump(exclude_none=True), _admin.username)
+    logger.info(
+        "编辑用户: user_id=%s, fields=%s, by admin=%s",
+        user_id,
+        body.model_dump(exclude_none=True),
+        _admin.username,
+    )
     return IdResponse(id=str(u.id), detail="Updated")
 
 
@@ -116,7 +137,12 @@ async def update_user_status(
 ) -> UserStatusResponse:
     """启用/禁用用户"""
     u = await UserService.update_user(db, user_id, status=body.status)
-    logger.info("用户状态变更: user_id=%s, status=%s, by admin=%s", user_id, body.status, _admin.username)
+    logger.info(
+        "用户状态变更: user_id=%s, status=%s, by admin=%s",
+        user_id,
+        body.status,
+        _admin.username,
+    )
     return UserStatusResponse(id=str(u.id), status=u.status)
 
 
@@ -131,7 +157,12 @@ async def update_user_role(
     if str(_admin.id) == str(user_id):
         raise ForbiddenError(code="SELF_ROLE_CHANGE", message="不能修改自己的角色")
     u = await UserService.update_user(db, user_id, role=body.role)
-    logger.info("用户角色变更: user_id=%s, role=%s, by admin=%s", user_id, body.role, _admin.username)
+    logger.info(
+        "用户角色变更: user_id=%s, role=%s, by admin=%s",
+        user_id,
+        body.role,
+        _admin.username,
+    )
     return UserRoleResponse(id=str(u.id), role=u.role)
 
 
