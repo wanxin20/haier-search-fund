@@ -32,7 +32,6 @@ export function Workspace() {
   const [rightOpen, setRightOpen] = useState(() => window.innerWidth >= 1280);
 
   useKeyboardShortcuts({
-    'ctrl+n': () => agent.clear(),
     'ctrl+/': () => setLeftOpen(prev => !prev),
     'ctrl+.': () => setRightOpen(prev => !prev),
   });

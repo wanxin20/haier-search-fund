@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { cloudLogin, cloudLogout, cloudMe, cloudAuthStatus, type CloudUser } from '../lib/cloud-api';
+import { cloudLogin, cloudLogout, cloudAuthStatus, type CloudUser } from '../lib/cloud-api';
 
 interface AuthState {
   loading: boolean;
@@ -20,14 +20,12 @@ export function useAuth() {
     let cancelled = false;
     (async () => {
       try {
-        const { authenticated } = await cloudAuthStatus();
-        if (!authenticated || cancelled) {
+        const result = await cloudAuthStatus();
+        if (cancelled) return;
+        if (result.authenticated && result.user) {
+          setState({ loading: false, authenticated: true, user: result.user, error: null });
+        } else {
           setState({ loading: false, authenticated: false, user: null, error: null });
-          return;
-        }
-        const { user } = await cloudMe();
-        if (!cancelled) {
-          setState({ loading: false, authenticated: true, user, error: null });
         }
       } catch {
         if (!cancelled) {

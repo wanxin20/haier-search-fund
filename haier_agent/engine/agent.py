@@ -85,7 +85,9 @@ class AgentEngine:
         if not is_continuation:
             self._session_title = user_message[:50]
 
-        system_prompt = await self._build_system_prompt(user_message, context or {})
+        system_prompt = await self._build_system_prompt(
+            user_message, context or {}, is_continuation=is_continuation,
+        )
         haier_mcp = build_haier_mcp_server()
 
         options = ClaudeAgentOptions(
@@ -242,7 +244,8 @@ class AgentEngine:
         asyncio.create_task(_sync())
 
     async def _build_system_prompt(
-        self, user_message: str, context: dict[str, Any]
+        self, user_message: str, context: dict[str, Any],
+        *, is_continuation: bool = False,
     ) -> str:
         """Build a system prompt with project context, RAG and memory."""
         # 注入可用技能列表，避免 agent 用 Glob/Bash 盲目搜索
@@ -264,6 +267,8 @@ class AgentEngine:
             "始终使用中文回复，除非用户要求使用其他语言。",
             "你的工作目录是数据沙箱，不包含技能文件——请勿用 Glob/Bash 搜索技能，直接参考下方列表。",
         ]
+        if is_continuation:
+            parts.append("这是一个持续对话会话——你之前已与用户交流过。请基于之前的上下文继续回答，不要说'这是新对话'。")
         if skills_section:
             parts.append(skills_section)
 

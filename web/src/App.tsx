@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, type ComponentType } from 'react';
+import { useState, useEffect, type ComponentType } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Workspace } from './modules/Workspace/Workspace';
@@ -17,6 +17,9 @@ import { AuthProvider, useAuthContext } from './contexts/AuthContext';
 import { ProjectProvider } from './contexts/ProjectContext';
 import { useClientConfig } from './hooks/useClientConfig';
 import Login from './modules/Login/Login';
+import { useTheme } from './hooks/useTheme';
+import { initCloudUrl } from './lib/cloud-api';
+import { getHealth } from './lib/api';
 
 export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'console';
 
@@ -60,7 +63,15 @@ function AnnouncementBar() {
 }
 
 export default function App() {
+  useTheme();
   const [activeModule, setActiveModule] = useState<ModuleType>('workspace');
+
+  // 启动时从 haier_agent 获取云端服务器地址
+  useEffect(() => {
+    getHealth().then(h => {
+      if (h.server_url) initCloudUrl(h.server_url);
+    }).catch(() => {});
+  }, []);
 
   return (
     <AuthProvider>

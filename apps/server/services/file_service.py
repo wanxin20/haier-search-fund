@@ -116,6 +116,7 @@ class FileService:
                 id=str(f.id),
                 name=f.name,
                 path=f.path,
+                parent_id=str(f.directory_id) if f.directory_id else None,
                 size=f.size,
                 mime_type=f.mime_type,
             ))

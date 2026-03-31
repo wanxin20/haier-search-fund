@@ -10,6 +10,9 @@ interface ProjectContextValue {
   error: string | null;
   selectProject: (project: Project) => void;
   addProject: (workspaceId: string, name: string, description?: string) => Promise<Project>;
+  addWorkspace: (name: string, description?: string) => Promise<Workspace>;
+  removeProject: (projectId: string) => Promise<void>;
+  removeWorkspace: (workspaceId: string) => Promise<void>;
   refresh: () => Promise<void>;
 }
 

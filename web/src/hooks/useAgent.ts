@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
-import { postChat, postInterrupt } from '../lib/api';
+import { postChat, postInterrupt, getProjectSession } from '../lib/api';
 
 // ── Event types matching agent_event.schema.json ──
 
@@ -263,6 +263,21 @@ export function useAgent(projectId: string = 'default') {
       abortRef.current?.abort();
     };
   }, []);
+
+  // 切换项目时自动加载该项目的唯一会话（一个项目 = 一个会话）
+  useEffect(() => {
+    let cancelled = false;
+    dispatch({ type: 'CLEAR' });
+    getProjectSession(projectId).then((session) => {
+      if (cancelled) return;
+      if (session) {
+        dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id });
+      }
+    }).catch(() => {
+      // 获取失败时静默处理，用户发送消息时会创建新会话
+    });
+    return () => { cancelled = true; };
+  }, [projectId]);
 
   const send = useCallback(
     async (input: string, context?: Record<string, unknown>) => {

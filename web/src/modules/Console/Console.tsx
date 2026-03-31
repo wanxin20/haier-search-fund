@@ -3,7 +3,7 @@ import { Terminal, Activity, Server, Shield, Cpu, HardDrive, Network, AlertTrian
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getHealth, getSessions, type HealthData, type SessionInfo } from '../../lib/api';
+import { getHealth, type HealthData } from '../../lib/api';
 
 function formatUptime(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -27,7 +27,7 @@ function SandboxPlaceholder() {
 
 export function Console() {
   const [health, setHealth] = useState<HealthData | null>(null);
-  const [recentSessions, setRecentSessions] = useState<SessionInfo[]>([]);
+  const [recentSessions, setRecentSessions] = useState<{ session_id: string; project_id: string; title: string; created_at: string }[]>([]);
 
   useEffect(() => {
     const poll = async () => {
@@ -48,10 +48,7 @@ export function Console() {
     return () => clearInterval(id);
   }, []);
 
-  // Load recent sessions as audit trail
-  useEffect(() => {
-    getSessions().then(s => setRecentSessions(s.slice(0, 5))).catch(() => {});
-  }, []);
+  // 审计事件暂不加载（会话已改为按项目绑定模式）
 
   const healthStatus = health ? (health.status === 'ok' ? '正常' : '异常') : '--';
   const uptimeValue = health ? formatUptime(health.uptime_seconds) : '--';

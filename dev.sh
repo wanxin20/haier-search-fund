@@ -7,22 +7,28 @@
 #       bash dev.sh web       仅前端
 #       bash dev.sh stop      停止全部
 
-set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 PIDS_FILE="$ROOT/.dev-pids"
 
-# 自动检测 Python
+# 自动检测 Python（优先 conda/系统 Python，跳过 MSYS2 自带的）
 detect_python() {
-  if command -v python3 &>/dev/null; then
-    echo "python3"
-  elif command -v python &>/dev/null; then
-    echo "python"
-  elif [ -x "/e/conda/python" ]; then
+  # 优先：conda Python（Windows 上常见路径）
+  if [ -x "/e/conda/python" ]; then
     echo "/e/conda/python"
-  else
-    err "找不到 Python，请确保 python3 或 python 在 PATH 中"
-    exit 1
+    return
   fi
+  # 其次：检查 python3/python 是否有 uvicorn（排除 MSYS2 裸 Python）
+  for cmd in python3 python; do
+    if command -v "$cmd" &>/dev/null; then
+      if "$cmd" -c "import uvicorn" 2>/dev/null; then
+        echo "$cmd"
+        return
+      fi
+    fi
+  done
+  err "找不到安装了项目依赖的 Python"
+  err "请先运行: pip install -e .  (在项目根目录)"
+  exit 1
 }
 
 # 颜色
@@ -42,7 +48,7 @@ kill_port() {
   # Windows: 用 netstat 找占用端口的 PID 并杀掉
   if command -v netstat.exe &>/dev/null; then
     local pids
-    pids=$(netstat.exe -ano 2>/dev/null | grep ":${port} " | grep LISTENING | awk '{print $5}' | sort -u)
+    pids=$(netstat.exe -ano 2>/dev/null | grep -E "[:.]${port} " | grep LISTENING | awk '{print $5}' | sort -u)
     for pid in $pids; do
       if [ -n "$pid" ] && [ "$pid" != "0" ]; then
         taskkill.exe //F //PID "$pid" &>/dev/null && ok "已释放端口 $port (PID $pid)" || true
@@ -62,10 +68,12 @@ stop_all() {
     rm -f "$PIDS_FILE"
     sleep 1
   fi
-  # 确保端口释放
+  # 等待进程退出后再释放端口
+  sleep 2
   kill_port 8000
   kill_port 8765
   kill_port 3000
+  sleep 1
   ok "所有服务已停止"
 }
 

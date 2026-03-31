@@ -45,6 +45,25 @@ def create_sessions_router() -> APIRouter:
             for r in rows
         ]
 
+    @router.get("/sessions/current", response_model=SessionInfo | None)
+    async def get_current_session(
+        project_id: str = Query(...),
+        _=Depends(verify_local_token),
+    ):
+        """获取项目的当前（最新）会话。一个项目只对应一个活跃会话。"""
+        mapper = _mapper()
+        rows = mapper.get_project_sessions(project_id)
+        if not rows:
+            return None
+        # 返回最新的一条（已按 created_at DESC 排序）
+        r = rows[0]
+        return SessionInfo(
+            session_id=r["sdk_session_id"],
+            project_id=r["project_id"],
+            title=r["title"] or "",
+            created_at=r["created_at"] or "",
+        )
+
     @router.delete("/sessions")
     async def delete_session(
         session_id: str = Query(...),

@@ -69,13 +69,14 @@ export async function postInterrupt(sessionId: string): Promise<void> {
 
 // ── Health ──
 
-export type HealthData = {
+export interface HealthData {
   status: string;
   version: string;
   uptime_seconds: number;
   memory_mb: number;
   cpu_percent: number;
-};
+  server_url?: string;
+}
 
 export async function getHealth(): Promise<HealthData> {
   return jsonGet('/health');
@@ -212,12 +213,9 @@ export async function getSkills(): Promise<SkillInfo[]> {
 }
 
 export async function installSkillLocal(skillId: string): Promise<{ ok: boolean; name: string; message: string }> {
-  // 1. 从云端下载技能 zip 包（经 haier_agent 反代）
-  const dlRes = await apiFetch(`/api/proxy/api/skills/${skillId}/download`, {
-    headers: authHeaders(),
-  });
-  if (!dlRes.ok) throw new Error(`下载失败: ${dlRes.status} ${dlRes.statusText}`);
-  const blob = await dlRes.blob();
+  // 1. 从云端直接下载技能 zip 包
+  const { downloadSkillZip } = await import('./cloud-api');
+  const blob = await downloadSkillZip(skillId);
 
   // 2. 把 zip 发给本地 haier_agent 解压到 ~/.claude/skills/
   const form = new FormData();
@@ -285,18 +283,12 @@ export interface SessionInfo {
   created_at: string;
 }
 
-export async function getSessions(projectId: string = 'default'): Promise<SessionInfo[]> {
-  return jsonGet('/agent/sessions', { project_id: projectId });
-}
-
-export async function deleteSession(sessionId: string): Promise<void> {
-  const url = new URL('/agent/sessions', window.location.origin);
-  url.searchParams.set('session_id', sessionId);
-  const res = await apiFetch(url.toString(), {
-    method: 'DELETE',
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+/**
+ * 获取项目的当前会话。一个项目只对应一个活跃会话。
+ * 返回 null 表示该项目还没有会话。
+ */
+export async function getProjectSession(projectId: string): Promise<SessionInfo | null> {
+  return jsonGet('/agent/sessions/current', { project_id: projectId });
 }
 
 // ── File Parsing ──

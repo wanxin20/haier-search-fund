@@ -23,6 +23,7 @@ class HealthResponse(BaseModel):
     uptime_seconds: int
     memory_mb: float
     cpu_percent: float
+    server_url: str = ""
 
 
 def create_health_router() -> APIRouter:
@@ -31,6 +32,7 @@ def create_health_router() -> APIRouter:
     @router.get("/health", response_model=HealthResponse)
     async def health():
         from .. import __version__
+        from ..config import get_settings
 
         try:
             import psutil
@@ -47,6 +49,7 @@ def create_health_router() -> APIRouter:
             uptime_seconds=int(time.time() - _start_time),
             memory_mb=memory_mb,
             cpu_percent=cpu_percent,
+            server_url=get_settings().server_url,
         )
 
     return router

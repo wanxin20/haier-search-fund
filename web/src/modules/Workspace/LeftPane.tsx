@@ -1,13 +1,15 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { FileText, Folder, FolderOpen, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus, Paperclip, Pencil, Plug, ChevronRight, ChevronDown } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getFiles, getMemory, putMemory, deleteMemory, uploadFileWithProgress, indexFile, deleteFile, parseFile, type FileInfo, type MemoryItem } from '../../lib/api';
+import { getMemory, putMemory, deleteMemory, type MemoryItem } from '../../lib/api';
+import { getFileTree, createDirectory, uploadFileVFS, deleteFileVFS, indexFileVFS, downloadFileVFS, type VFSNode } from '../../lib/cloud-api';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../components/ConfirmDialog';
+import { useProjectContext } from '../../contexts/ProjectContext';
 import type { InjectedFile } from './Workspace';
 
 interface LeftPaneProps {
@@ -66,72 +68,88 @@ function formatSize(bytes: number): string {
 // 可索引到知识库的文件类型（服务端 haier_agent/rag/parsers/ 为准，保持同步）
 const INDEXABLE = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.txt', '.md', '.csv']);
 
+/** 从扁平 VFSNode[] 构建 parent_id → children 的映射 */
+function buildChildrenMap(nodes: VFSNode[]): Map<string | null, VFSNode[]> {
+  const map = new Map<string | null, VFSNode[]>();
+  for (const n of nodes) {
+    const key = n.parent_id;
+    const arr = map.get(key);
+    if (arr) arr.push(n);
+    else map.set(key, [n]);
+  }
+  // 目录排前面，同类按名称排序
+  for (const arr of map.values()) {
+    arr.sort((a, b) => {
+      if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }
+  return map;
+}
+
 function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void }) {
-  // 扁平 map 存储：key=目录路径, value=该目录的直接子项
-  const [dirCache, setDirCache] = useState<Record<string, FileInfo[]>>({});
-  const dirCacheRef = useRef(dirCache);
-  dirCacheRef.current = dirCache;
+  const { activeProject } = useProjectContext();
+  const projectId = activeProject?.id ?? '';
+
+  // 扁平节点列表，childrenMap 由 useMemo 自动派生
+  const [nodes, setNodes] = useState<VFSNode[]>([]);
+  const childrenMap = useMemo(() => buildChildrenMap(nodes), [nodes]);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [loadingDirs, setLoadingDirs] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [indexing, setIndexing] = useState<string | null>(null);
   const [injecting, setInjecting] = useState<string | null>(null);
+  const [creatingDir, setCreatingDir] = useState(false);
+  const [newDirName, setNewDirName] = useState('');
   const toast = useToast();
   const confirm = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = toast.show;
 
-  // 加载某个目录的子项
-  const loadDir = useCallback(async (dirPath: string) => {
-    setLoadingDirs(prev => new Set(prev).add(dirPath));
+  // 一次性加载整棵树
+  const loadTree = useCallback(async () => {
+    if (!projectId) return;
+    setLoading(true);
+    setError(null);
     try {
-      const data = await getFiles(dirPath);
-      setDirCache(prev => ({ ...prev, [dirPath]: data }));
+      const data = await getFileTree(projectId);
+      setNodes(data);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '加载失败');
     } finally {
-      setLoadingDirs(prev => { const next = new Set(prev); next.delete(dirPath); return next; });
+      setLoading(false);
     }
-  }, []);
+  }, [projectId]);
 
-  // 初始加载根目录
-  useEffect(() => { loadDir(''); }, [loadDir]);
+  useEffect(() => { loadTree(); }, [loadTree]);
 
-  const rootLoading = loadingDirs.has('') && !dirCache[''];
+  const rootNodes = childrenMap.get(null) ?? [];
 
-  // 刷新：清空缓存，重新加载根 + 所有已展开目录
+  // 刷新
   const handleRefresh = useCallback(async () => {
-    setDirCache({});
     setError(null);
-    await loadDir('');
-    for (const dir of expanded) {
-      loadDir(dir);
-    }
-  }, [expanded, loadDir]);
+    await loadTree();
+  }, [loadTree]);
 
-  // 展开/折叠目录（用 ref 读 dirCache 避免 stale closure）
-  const toggleDir = useCallback((dirPath: string) => {
+  // 展开/折叠目录
+  const toggleDir = useCallback((nodeId: string) => {
     setExpanded(prev => {
       const next = new Set(prev);
-      if (next.has(dirPath)) {
-        next.delete(dirPath);
-      } else {
-        next.add(dirPath);
-        if (!dirCacheRef.current[dirPath]) {
-          loadDir(dirPath);
-        }
-      }
+      if (next.has(nodeId)) next.delete(nodeId);
+      else next.add(nodeId);
       return next;
     });
-  }, [loadDir]);
+  }, []);
 
-  // 上传到根目录
-  const handleUpload = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
+  // 上传文件（可指定目标目录）
+  // 用 ref 而非 state：避免 setState 异步导致 onFileInputChange 读到旧值
+  const uploadTargetDirRef = useRef<string | undefined>(undefined);
+  const handleUpload = useCallback(async (fileList: FileList | null, directoryId?: string) => {
+    if (!fileList || fileList.length === 0 || !projectId) return;
     setUploading(true);
     setError(null);
     try {
@@ -140,7 +158,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
       for (let i = 0; i < fileList.length; i++) {
         setUploadProgress(0);
         try {
-          await uploadFileWithProgress(fileList[i], '', (pct) => setUploadProgress(pct));
+          await uploadFileVFS(projectId, fileList[i], directoryId, (pct) => setUploadProgress(pct));
           succeeded++;
         } catch {
           errors.push(fileList[i].name);
@@ -154,22 +172,35 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
       } else {
         showToast(`${fileList.length} 个文件上传成功`);
       }
-      // 刷新根目录
-      await loadDir('');
+      await loadTree();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '上传失败');
     } finally {
       setUploading(false);
+      uploadTargetDirRef.current = undefined;
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  };
+  }, [projectId, showToast, loadTree]);
+
+  // 点击目录上传按钮：记住目标目录，打开文件选择器
+  const handleUploadToDir = useCallback((dirId: string) => {
+    uploadTargetDirRef.current = dirId;
+    setExpanded(prev => new Set(prev).add(dirId));
+    fileInputRef.current?.click();
+  }, []);
+
+  // 文件选择器 onChange：从 ref 读取目标目录（同步，无闭包过期问题）
+  const onFileInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    handleUpload(e.target.files, uploadTargetDirRef.current);
+  }, [handleUpload]);
 
   // 索引
-  const handleIndex = async (path: string) => {
-    setIndexing(path);
+  const handleIndex = async (fileId: string) => {
+    if (!projectId) return;
+    setIndexing(fileId);
     try {
-      const res = await indexFile(path);
-      showToast(`已索引 ${res.chunks} 个文本块`);
+      await indexFileVFS(fileId, projectId);
+      showToast('索引任务已提交');
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '索引失败');
     } finally {
@@ -177,8 +208,8 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     }
   };
 
-  // 删除：从 dirCache 中移除节点（纯前端）
-  const handleDelete = async (filePath: string, name: string) => {
+  // 删除
+  const handleDelete = async (fileId: string, name: string) => {
     const ok = await confirm({
       title: '删除文件',
       description: `确定要删除「${name}」吗？此操作不可撤销。`,
@@ -187,53 +218,78 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     });
     if (!ok) return;
     try {
-      await deleteFile(filePath);
+      await deleteFileVFS(fileId);
       showToast(`已删除 ${name}`);
-      // 从 dirCache 中移除该项
-      const parentPath = filePath.includes('/') ? filePath.substring(0, filePath.lastIndexOf('/')) : '';
-      setDirCache(prev => {
-        const parentFiles = prev[parentPath];
-        if (!parentFiles) return prev;
-        return { ...prev, [parentPath]: parentFiles.filter(f => f.path !== filePath) };
-      });
+      // 前端移除节点，childrenMap 由 useMemo 自动重建
+      setNodes(prev => prev.filter(n => n.id !== fileId));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '删除失败');
     }
   };
 
-  // 注入
-  const handleInject = async (file: FileInfo) => {
-    setInjecting(file.path);
+  // 注入：下载文件内容并注入对话
+  const handleInject = async (node: VFSNode) => {
+    setInjecting(node.id);
     try {
-      const parsed = await parseFile(file.path);
-      onInjectFile({ name: file.name, path: file.path, content: parsed.content });
-      showToast(parsed.truncated ? `已注入 ${file.name}（内容已截断）` : `已注入 ${file.name}`);
+      const blob = await downloadFileVFS(node.id);
+      const content = await blob.text();
+      onInjectFile({ name: node.name, path: node.path, content });
+      showToast(`已注入 ${node.name}`);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '解析失败');
+      setError(e instanceof Error ? e.message : '下载失败');
     } finally {
       setInjecting(null);
     }
   };
 
-  // 拖拽上传
+  // 创建文件夹
+  const handleCreateDir = async () => {
+    if (!newDirName.trim() || !projectId) return;
+    setCreatingDir(true);
+    try {
+      await createDirectory(projectId, newDirName.trim());
+      showToast(`已创建文件夹「${newDirName.trim()}」`);
+      setNewDirName('');
+      await loadTree();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '创建失败');
+    } finally {
+      setCreatingDir(false);
+    }
+  };
+
+  // 拖拽到目录节点上传
+  const handleDropToDir = useCallback((dirId: string | null, files: FileList) => {
+    handleUpload(files, dirId ?? undefined);
+    // 展开目标目录
+    if (dirId) setExpanded(prev => new Set(prev).add(dirId));
+  }, [handleUpload]);
+
+  // 外层容器拖拽（上传到根目录）
   const [dragOver, setDragOver] = useState(false);
   const onDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setDragOver(true); }, []);
   const onDragLeave = useCallback(() => setDragOver(false), []);
-  const handleUploadRef = useRef(handleUpload);
-  handleUploadRef.current = handleUpload;
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(false);
-    handleUploadRef.current(e.dataTransfer.files);
-  }, []);
+    handleUpload(e.dataTransfer.files);
+  }, [handleUpload]);
 
-  const rootFiles = dirCache[''] ?? [];
-
-  // 搜索过滤：在所有已加载的文件中搜索
+  // 搜索过滤
   const matchesSearch = useCallback((name: string) => {
     if (!search) return true;
     return name.toLowerCase().includes(search.toLowerCase());
   }, [search]);
+
+  // 未选择项目时的提示
+  if (!projectId) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-center px-4">
+        <Folder className="w-8 h-8 text-zinc-700 mb-2" />
+        <p className="text-sm text-zinc-500">请先选择一个项目</p>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -243,7 +299,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
       onDrop={onDrop}
       aria-label="拖拽上传文件"
     >
-      <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => handleUpload((e.target as HTMLInputElement).files)} />
+      <input ref={fileInputRef} type="file" multiple className="hidden" onChange={onFileInputChange} />
 
       {/* Toolbar */}
       <div className="flex gap-2 mb-3 shrink-0">
@@ -256,13 +312,33 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
             className="pl-8 bg-zinc-900 border-zinc-800 text-sm h-9"
           />
         </div>
-        <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-400 hover:text-indigo-400" onClick={() => fileInputRef.current?.click()} disabled={uploading} title="上传文件（根目录）">
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-400 hover:text-indigo-400" onClick={() => { uploadTargetDirRef.current = undefined; fileInputRef.current?.click(); }} disabled={uploading} title="上传文件">
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
         </Button>
         <Button variant="ghost" size="icon" className="h-9 w-9 text-zinc-400 hover:text-zinc-100" onClick={handleRefresh} title="刷新">
           <RefreshCw className="w-4 h-4" />
         </Button>
       </div>
+
+      {/* 新建文件夹（内联输入） */}
+      {creatingDir ? (
+        <div className="flex gap-1.5 mb-2 shrink-0">
+          <Input
+            placeholder="文件夹名称"
+            value={newDirName}
+            onChange={(e) => setNewDirName((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleCreateDir(); if (e.key === 'Escape') setCreatingDir(false); }}
+            className="bg-zinc-900 border-zinc-800 text-sm h-8 flex-1"
+            autoFocus
+          />
+          <Button size="sm" className="h-8 text-xs bg-indigo-600 hover:bg-indigo-700" onClick={handleCreateDir}>创建</Button>
+          <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setCreatingDir(false)}>取消</Button>
+        </div>
+      ) : (
+        <button onClick={() => setCreatingDir(true)} className="flex items-center gap-1.5 mb-2 text-xs text-zinc-500 hover:text-indigo-400 transition-colors shrink-0">
+          <Plus className="w-3.5 h-3.5" /> 新建文件夹
+        </button>
+      )}
 
       {/* Toast */}
       {toast.message && (
@@ -286,14 +362,14 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
 
       {/* File tree */}
       <ScrollArea className="flex-1 -mx-4 px-4">
-        {rootLoading && <div className="text-sm text-zinc-500 py-4 text-center">加载中...</div>}
+        {loading && <div className="text-sm text-zinc-500 py-4 text-center">加载中...</div>}
         {error && (
           <div className="flex items-center gap-2 text-sm text-red-400 py-4">
             <AlertCircle className="w-4 h-4" /> {error}
           </div>
         )}
 
-        {!rootLoading && !error && rootFiles.length === 0 && (
+        {!loading && !error && rootNodes.length === 0 && (
           <div className="text-center py-8 text-zinc-500">
             <Upload className="w-8 h-8 mx-auto mb-2 text-zinc-700" />
             <p className="text-sm">拖拽文件到这里上传</p>
@@ -302,21 +378,23 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
         )}
 
         <div className="space-y-0.5" role="tree" aria-label="文件树">
-          {rootFiles.filter(f => f.is_dir || matchesSearch(f.name)).map((f) => (
+          {rootNodes.filter(n => n.type === 'directory' || matchesSearch(n.name)).map((n) => (
             <FileTreeNode
-              key={f.path}
-              file={f}
+              key={n.id}
+              node={n}
               depth={0}
-              dirCache={dirCache}
+              childrenMap={childrenMap}
               expanded={expanded}
-              loadingDirs={loadingDirs}
               indexing={indexing}
               injecting={injecting}
+              uploading={uploading}
               matchesSearch={matchesSearch}
               onToggle={toggleDir}
               onIndex={handleIndex}
               onInject={handleInject}
               onDelete={handleDelete}
+              onUploadToDir={handleUploadToDir}
+              onDropToDir={handleDropToDir}
             />
           ))}
         </div>
@@ -327,45 +405,52 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
 
 // 递归树节点组件
 function FileTreeNode({
-  file, depth, dirCache, expanded, loadingDirs, indexing, injecting, matchesSearch,
-  onToggle, onIndex, onInject, onDelete,
+  node, depth, childrenMap, expanded, indexing, injecting, uploading, matchesSearch,
+  onToggle, onIndex, onInject, onDelete, onUploadToDir, onDropToDir,
 }: {
-  file: FileInfo;
+  node: VFSNode;
   depth: number;
-  dirCache: Record<string, FileInfo[]>;
+  childrenMap: Map<string | null, VFSNode[]>;
   expanded: Set<string>;
-  loadingDirs: Set<string>;
   indexing: string | null;
   injecting: string | null;
+  uploading: boolean;
   matchesSearch: (name: string) => boolean;
-  onToggle: (path: string) => void;
-  onIndex: (path: string) => void;
-  onInject: (file: FileInfo) => void;
-  onDelete: (path: string, name: string) => void;
+  onToggle: (id: string) => void;
+  onIndex: (id: string) => void;
+  onInject: (node: VFSNode) => void;
+  onDelete: (id: string, name: string) => void;
+  onUploadToDir: (dirId: string) => void;
+  onDropToDir: (dirId: string | null, files: FileList) => void;
 }) {
-  const isExpanded = expanded.has(file.path);
-  const isLoading = loadingDirs.has(file.path);
-  const children = dirCache[file.path];
-  const ext = file.name.includes('.') ? '.' + file.name.split('.').pop()!.toLowerCase() : '';
-  const canIndex = !file.is_dir && INDEXABLE.has(ext);
-  const isIndexing = indexing === file.path;
+  const isDir = node.type === 'directory';
+  const isExpanded = expanded.has(node.id);
+  const children = childrenMap.get(node.id);
+  const ext = node.name.includes('.') ? '.' + node.name.split('.').pop()!.toLowerCase() : '';
+  const canIndex = !isDir && INDEXABLE.has(ext);
+  const isIndexing = indexing === node.id;
+
+  // 目录节点的拖拽高亮（仅目录使用）
+  const [dirDragOver, setDirDragOver] = useState(false);
 
   return (
     <div role="treeitem">
       <div
-        className="group flex items-center gap-0.5 py-1 hover:bg-zinc-800/50 rounded-md"
+        className={`group flex items-center gap-0.5 py-1 rounded-md ${
+          dirDragOver ? 'bg-indigo-500/20 ring-1 ring-indigo-500/50' : 'hover:bg-zinc-800/50'
+        }`}
         style={{ paddingLeft: `${depth * 16 + 8}px`, paddingRight: '8px' }}
+        onDragOver={isDir ? (e) => { e.preventDefault(); e.stopPropagation(); setDirDragOver(true); } : undefined}
+        onDragLeave={isDir ? (e) => { e.stopPropagation(); setDirDragOver(false); } : undefined}
+        onDrop={isDir ? (e) => {
+          e.preventDefault(); e.stopPropagation(); setDirDragOver(false);
+          if (e.dataTransfer.files.length > 0) onDropToDir(node.id, e.dataTransfer.files);
+        } : undefined}
       >
         {/* 展开/折叠指示器 */}
-        {file.is_dir ? (
-          <button onClick={() => onToggle(file.path)} className="p-0.5 shrink-0 text-zinc-500 hover:text-zinc-300">
-            {isLoading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronRight className="w-3.5 h-3.5" />
-            )}
+        {isDir ? (
+          <button onClick={() => onToggle(node.id)} className="p-0.5 shrink-0 text-zinc-500 hover:text-zinc-300">
+            {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
         ) : (
           <span className="w-[18px] shrink-0" />
@@ -373,61 +458,66 @@ function FileTreeNode({
 
         {/* 图标 + 文件名 */}
         <button
-          onClick={() => file.is_dir ? onToggle(file.path) : onInject(file)}
+          onClick={() => isDir ? onToggle(node.id) : onInject(node)}
           className="flex items-center gap-1.5 flex-1 min-w-0 text-left"
         >
-          {file.is_dir ? (
+          {isDir ? (
             isExpanded ? <FolderOpen className="w-4 h-4 text-amber-400 shrink-0" /> : <Folder className="w-4 h-4 text-amber-400 shrink-0" />
           ) : (
             <FileText className="w-4 h-4 text-zinc-400 shrink-0" />
           )}
-          <span className="text-sm text-zinc-300 truncate">{file.name}</span>
-          {!file.is_dir && <span className="text-[10px] text-zinc-500 shrink-0">{formatSize(file.size)}</span>}
+          <span className="text-sm text-zinc-300 truncate">{node.name}</span>
+          {!isDir && node.size != null && <span className="text-[10px] text-zinc-500 shrink-0">{formatSize(node.size)}</span>}
         </button>
 
         {/* 操作按钮 */}
         <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          {isDir && (
+            <button onClick={() => onUploadToDir(node.id)} disabled={uploading} className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10" title="上传文件到此目录">
+              <Upload className="w-3.5 h-3.5" />
+            </button>
+          )}
           {canIndex && (
-            <button onClick={() => onIndex(file.path)} disabled={isIndexing} className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10" title="索引到知识库">
+            <button onClick={() => onIndex(node.id)} disabled={isIndexing} className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10" title="索引到知识库">
               {isIndexing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
             </button>
           )}
-          {!file.is_dir && (
-            <button onClick={() => onInject(file)} disabled={injecting === file.path} className="p-1 rounded text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10" title="注入到对话上下文">
-              {injecting === file.path ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
+          {!isDir && (
+            <button onClick={() => onInject(node)} disabled={injecting === node.id} className="p-1 rounded text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10" title="注入到对话上下文">
+              {injecting === node.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
             </button>
           )}
-          {!file.is_dir && (
-            <button onClick={() => onDelete(file.path, file.name)} className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10" title="删除">
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <button onClick={() => onDelete(node.id, node.name)} className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10" title="删除">
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
       {/* 子节点 */}
-      {file.is_dir && isExpanded && children && (
+      {isDir && isExpanded && (
         <div role="group">
-          {children.filter(c => c.is_dir || matchesSearch(c.name)).map((child) => (
+          {(children ?? []).filter(c => c.type === 'directory' || matchesSearch(c.name)).map((child) => (
             <FileTreeNode
-              key={child.path}
-              file={child}
+              key={child.id}
+              node={child}
               depth={depth + 1}
-              dirCache={dirCache}
+              childrenMap={childrenMap}
               expanded={expanded}
-              loadingDirs={loadingDirs}
               indexing={indexing}
               injecting={injecting}
+              uploading={uploading}
               matchesSearch={matchesSearch}
               onToggle={onToggle}
               onIndex={onIndex}
               onInject={onInject}
               onDelete={onDelete}
+              onUploadToDir={onUploadToDir}
+              onDropToDir={onDropToDir}
             />
           ))}
-          {children.length === 0 && (
+          {(!children || children.length === 0) && (
             <div style={{ paddingLeft: `${(depth + 1) * 16 + 8}px` }} className="text-xs text-zinc-600 py-1">
-              空目录
+              {dirDragOver ? '松开以上传到此目录' : '空目录'}
             </div>
           )}
         </div>

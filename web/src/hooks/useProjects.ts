@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getProjects, getWorkspaces, createProject, createWorkspace, type Project, type Workspace } from '../lib/cloud-api';
+import { getProjects, getWorkspaces, createProject, createWorkspace, deleteProject, deleteWorkspace, type Project, type Workspace } from '../lib/cloud-api';
 
 interface ProjectsState {
   loading: boolean;
@@ -21,16 +21,10 @@ export function useProjects() {
   const refresh = useCallback(async () => {
     setState(s => ({ ...s, loading: true }));
     try {
-      let [workspaces, projects] = await Promise.all([
+      const [workspaces, projects] = await Promise.all([
         getWorkspaces(),
         getProjects(),
       ]);
-
-      // 全新用户没有 workspace 时自动创建默认工作空间
-      if (workspaces.length === 0) {
-        const ws = await createWorkspace({ name: '默认工作空间' });
-        workspaces = [ws];
-      }
 
       setState(s => ({
         ...s,
@@ -53,12 +47,55 @@ export function useProjects() {
     setState(s => ({ ...s, activeProject: project }));
   }, []);
 
+  // 乐观更新：操作成功后直接更新本地状态，后台静默 refresh 保持一致性
+
   const addProject = useCallback(async (workspaceId: string, name: string, description?: string) => {
     const project = await createProject({ workspace_id: workspaceId, name, description });
-    await refresh();
-    setState(s => ({ ...s, activeProject: project }));
+    // 立即更新 UI
+    setState(s => ({
+      ...s,
+      projects: [...s.projects, project],
+      activeProject: project,
+    }));
+    // 后台同步（不阻塞 UI）
+    refresh();
     return project;
   }, [refresh]);
 
-  return { ...state, refresh, selectProject, addProject };
+  const addWorkspace = useCallback(async (name: string, description?: string) => {
+    const ws = await createWorkspace({ name, description });
+    setState(s => ({
+      ...s,
+      workspaces: [...s.workspaces, ws],
+    }));
+    refresh();
+    return ws;
+  }, [refresh]);
+
+  const removeProject = useCallback(async (projectId: string) => {
+    await deleteProject(projectId);
+    setState(s => ({
+      ...s,
+      projects: s.projects.filter(p => p.id !== projectId),
+      activeProject: s.activeProject?.id === projectId
+        ? s.projects.find(p => p.id !== projectId) ?? null
+        : s.activeProject,
+    }));
+    refresh();
+  }, [refresh]);
+
+  const removeWorkspace = useCallback(async (workspaceId: string) => {
+    await deleteWorkspace(workspaceId);
+    setState(s => ({
+      ...s,
+      workspaces: s.workspaces.filter(w => w.id !== workspaceId),
+      projects: s.projects.filter(p => p.workspace_id !== workspaceId),
+      activeProject: s.activeProject?.workspace_id === workspaceId
+        ? s.projects.find(p => p.workspace_id !== workspaceId) ?? null
+        : s.activeProject,
+    }));
+    refresh();
+  }, [refresh]);
+
+  return { ...state, refresh, selectProject, addProject, addWorkspace, removeProject, removeWorkspace };
 }

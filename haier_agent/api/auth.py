@@ -29,6 +29,9 @@ class LoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     ok: bool
     user: dict | None = None
+    cloud_token: str | None = None
+    cloud_refresh_token: str | None = None
+    server_url: str | None = None
     error: str | None = None
 
 
@@ -55,7 +58,13 @@ async def login(req: LoginRequest, _=Depends(verify_local_token)):
         user_data = data.get("user")
         if not user_data:
             user_data = await client.get("/api/auth/me")
-        return LoginResponse(ok=True, user=user_data)
+        return LoginResponse(
+            ok=True,
+            user=user_data,
+            cloud_token=token,
+            cloud_refresh_token=refresh or None,
+            server_url=settings.server_url,
+        )
     except Exception as exc:
         logger.warning("login_failed", error=str(exc))
         return LoginResponse(ok=False, error=str(exc))
@@ -94,6 +103,21 @@ async def auth_status(_=Depends(verify_local_token)):
     """Check if cloud auth token exists (without validating it)."""
     token = get_api_token()
     return {"authenticated": token is not None}
+
+
+class SyncTokenRequest(BaseModel):
+    cloud_token: str
+    cloud_refresh_token: str | None = None
+
+
+@router.post("/sync-token")
+async def sync_token(req: SyncTokenRequest, _=Depends(verify_local_token)):
+    """前端直连云端登录后，把 token 同步给 haier_agent 存入 keyring。"""
+    store_api_token(req.cloud_token)
+    if req.cloud_refresh_token:
+        store_refresh_token(req.cloud_refresh_token)
+    logger.info("cloud_token_synced")
+    return {"ok": True}
 
 
 @router.post("/token/refresh")
