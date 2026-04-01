@@ -259,6 +259,23 @@
   .hover\:border-zinc-700:hover { border-color: var(--th-border) !important; }
 }
 
+/* ── Glassmorphism 复用工具类 ── */
+[data-theme="haier"] .glass-card {
+  border: 1px solid var(--glass-border, rgba(77,108,248,0.08));
+  box-shadow: var(--glass-shadow-sm, 0 2px 8px rgba(77,108,248,0.06));
+  border-radius: var(--radius, 0.75rem);
+}
+[data-theme="haier"] .glass-dialog {
+  background: #fff;
+  border: 1px solid var(--border, rgba(77,108,248,0.12));
+  box-shadow: 0 20px 60px rgba(30,45,107,0.15);
+  border-radius: 1rem;
+}
+[data-theme="haier"] .glass-popover {
+  border: 1px solid var(--border, rgba(77,108,248,0.12));
+  box-shadow: 0 12px 40px rgba(77,108,248,0.12);
+}
+
 /* ── Markdown prose theme overrides ── */
 .prose blockquote {
   border-left-color: var(--th-accent, #818cf8);
