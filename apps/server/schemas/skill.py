@@ -7,7 +7,15 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+# ── 工作流时间线步骤 ─────────────────────────────────────────
+
+class WorkflowTimelineStep(BaseModel):
+    """工作流时间线单步骤"""
+    step: int = Field(..., ge=1, description="步骤序号")
+    title: str = Field(..., max_length=30, description="步骤标题")
 
 
 # ── 请求 ──────────────────────────────────────────────────────
@@ -37,6 +45,7 @@ class SkillUpdate(BaseModel):
     license: str | None = None
     compatibility: str | None = None
     allowed_tools: str | None = None
+    workflow_timeline: list[WorkflowTimelineStep] | None = None  # 手动编辑时间线
 
 
 class ReviewRequest(BaseModel):
@@ -69,11 +78,12 @@ class SkillResponse(BaseModel):
 
 
 class SkillDetailResponse(SkillResponse):
-    """技能详情（含完整 Markdown 内容、附件列表、审核历史）"""
+    """技能详情（含完整 Markdown 内容、附件列表、审核历史、工作流时间线）"""
     content: str
     license: str | None = None
     compatibility: str | None = None
     allowed_tools: str | None = None
+    workflow_timeline: list[WorkflowTimelineStep] = []
     files: list[SkillFileResponse] = []
     reviews: list[SkillReviewItem] = []
 

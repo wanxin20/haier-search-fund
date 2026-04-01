@@ -122,6 +122,9 @@ async def update_config(
     elif cfg.key == "knowledge_index":
         from apps.server.services.knowledge_service import invalidate_index_config_cache
         invalidate_index_config_cache()
+    elif cfg.key == "timeline_llm":
+        from apps.server.services.timeline_service import invalidate_timeline_llm_cache
+        invalidate_timeline_llm_cache()
 
     return IdResponse(id=str(cfg.id), detail="Updated")
 

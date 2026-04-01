@@ -78,6 +78,11 @@ class Skill(UUIDMixin, TimestampMixin, Base):
     downloads: Mapped[int] = mapped_column(Integer, default=0)
     is_public: Mapped[bool] = mapped_column(Boolean, default=False)
 
+    # ── 工作流时间线（AI 从 content 提取） ──
+    workflow_timeline: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB, default=list,
+    )  # [{"step": 1, "title": "..."}, ...]
+
     # ── 旧字段（兼容，后续版本可删除） ──
     code: Mapped[str] = mapped_column(Text, nullable=False, default="")
     manifest: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

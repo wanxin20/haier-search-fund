@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Button, Card, Col, Collapse, Form, Input, Popconfirm, Row, Select, Space,
@@ -6,11 +6,13 @@ import {
 } from "antd";
 import {
   ArrowLeftOutlined, CodeOutlined, DeleteOutlined, FileTextOutlined,
-  PaperClipOutlined, UploadOutlined,
+  HolderOutlined, PaperClipOutlined, PlusOutlined, ReloadOutlined,
+  UploadOutlined,
 } from "@ant-design/icons";
 import type { AxiosError } from "axios";
 import type {
   SkillCategoryItem, SkillDetailRecord, SkillFileRecord, ApiErrorResponse,
+  WorkflowTimelineStep,
 } from "../types";
 import {
   createSkill,
@@ -21,6 +23,7 @@ import {
   previewSkillMd,
   uploadSkillFile,
   deleteSkillFile,
+  regenerateTimeline,
 } from "../services/skills";
 
 const { TextArea } = Input;
@@ -42,6 +45,19 @@ export default function SkillCreate() {
   const [preview, setPreview] = useState<string>("");
   const [activeTab, setActiveTab] = useState<string>("edit");
   const [submitting, setSubmitting] = useState(false);
+
+  /* ── 工作流时间线状态 ── */
+  type StepWithKey = WorkflowTimelineStep & { _key: string };
+  const [timelineSteps, setTimelineSteps] = useState<StepWithKey[]>([]);
+  const [regenerating, setRegenerating] = useState(false);
+  const dragIndexRef = useRef<number | null>(null);
+
+  /** 为时间线步骤添加稳定的客户端 key（保留已有 key） */
+  const withKeys = (steps: WorkflowTimelineStep[]): StepWithKey[] =>
+    steps.map((s, i) => ({
+      ...s,
+      _key: (s as StepWithKey)._key || `step-${i}-${s.title}`,
+    }));
 
   /* ── 附件管理状态（仅编辑模式可用） ── */
   const [files, setFiles] = useState<SkillFileRecord[]>([]);
@@ -71,6 +87,7 @@ export default function SkillCreate() {
         allowed_tools: s.allowed_tools,
       });
       setFiles(s.files || []);
+      setTimelineSteps(withKeys(s.workflow_timeline || []));
     });
   };
   useEffect(loadSkill, [id, form]);
@@ -81,7 +98,10 @@ export default function SkillCreate() {
       const values = await form.validateFields();
       setSubmitting(true);
       if (isEdit) {
-        await updateSkill(id!, values);
+        await updateSkill(id!, {
+          ...values,
+          workflow_timeline: timelineSteps.map(({ step, title }) => ({ step, title })),
+        });
         message.success("已保存");
         loadSkill();
       } else {
@@ -108,7 +128,10 @@ export default function SkillCreate() {
 
       let skillId: string = id || "";
       if (isEdit) {
-        await updateSkill(id!, values);
+        await updateSkill(id!, {
+          ...values,
+          workflow_timeline: timelineSteps.map(({ step, title }) => ({ step, title })),
+        });
       } else {
         const res = await createSkill(values);
         skillId = res.data.id;
@@ -153,6 +176,66 @@ export default function SkillCreate() {
       setPreview(lines.join("\n"));
     }
     setActiveTab("preview");
+  };
+
+  /* ── 时间线操作 ── */
+
+  /** 添加步骤 */
+  const handleAddStep = () => {
+    setTimelineSteps((prev) => [
+      ...prev,
+      { step: prev.length + 1, title: "", _key: crypto.randomUUID() },
+    ]);
+  };
+
+  /** 修改步骤标题 */
+  const handleStepChange = (index: number, title: string) => {
+    setTimelineSteps((prev) =>
+      prev.map((item, i) => (i === index ? { ...item, title } : item))
+    );
+  };
+
+  /** 删除步骤 */
+  const handleRemoveStep = (index: number) => {
+    setTimelineSteps((prev) =>
+      prev.filter((_, i) => i !== index).map((item, i) => ({ ...item, step: i + 1 }))
+    );
+  };
+
+  /** 拖拽排序（使用 ref 避免 dragover 高频事件中的 stale state） */
+  const handleDragStart = (index: number) => { dragIndexRef.current = index; };
+  const handleDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    const di = dragIndexRef.current;
+    if (di === null || di === index) return;
+    dragIndexRef.current = index;
+    setTimelineSteps((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(di, 1);
+      next.splice(index, 0, moved);
+      return next.map((item, i) => ({ ...item, step: i + 1 }));
+    });
+  };
+  const handleDragEnd = () => { dragIndexRef.current = null; };
+
+  /** 从内容重新生成时间线 */
+  const handleRegenerateTimeline = async () => {
+    if (!id) {
+      message.warning("请先保存技能后再生成时间线");
+      return;
+    }
+    setRegenerating(true);
+    try {
+      const res = await regenerateTimeline(id);
+      setTimelineSteps(withKeys(res.data.workflow_timeline || []));
+      message.success("时间线已重新生成");
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "生成失败",
+      );
+    } finally {
+      setRegenerating(false);
+    }
   };
 
   /* ── 附件操作 ── */
@@ -330,6 +413,80 @@ export default function SkillCreate() {
             >
               {preview || "（无内容）"}
             </pre>
+          )}
+        </Card>
+
+        {/* ── 工作流时间线编辑 ── */}
+        <Card
+          title={`工作流程时间线 (${timelineSteps.length})`}
+          style={{ marginBottom: 16 }}
+          extra={
+            <Space>
+              <Button
+                size="small"
+                icon={<PlusOutlined />}
+                onClick={handleAddStep}
+              >
+                添加步骤
+              </Button>
+              {isEdit && (
+                <Button
+                  size="small"
+                  icon={<ReloadOutlined />}
+                  loading={regenerating}
+                  onClick={handleRegenerateTimeline}
+                >
+                  从内容重新生成
+                </Button>
+              )}
+            </Space>
+          }
+        >
+          {timelineSteps.length === 0 ? (
+            <div style={{ color: "#999", textAlign: "center", padding: 32 }}>
+              {isEdit
+                ? "暂无时间线，点击「从内容重新生成」或「添加步骤」"
+                : "保存技能后可从内容自动生成，或手动添加步骤"}
+            </div>
+          ) : (
+            <div>
+              {timelineSteps.map((item, index) => (
+                <div
+                  key={item._key}
+                  draggable
+                  onDragStart={() => handleDragStart(index)}
+                  onDragOver={(e) => handleDragOver(e, index)}
+                  onDragEnd={handleDragEnd}
+                  style={{
+                    display: "flex",
+                    gap: 8,
+                    marginBottom: 8,
+                    alignItems: "center",
+                    padding: "4px 0",
+                    borderRadius: 4,
+                    cursor: "grab",
+                  }}
+                >
+                  <HolderOutlined style={{ color: "#999", cursor: "grab" }} />
+                  <Tag color="blue" style={{ minWidth: 60, textAlign: "center" }}>
+                    步骤 {item.step}
+                  </Tag>
+                  <Input
+                    value={item.title}
+                    onChange={(e) => handleStepChange(index, e.target.value)}
+                    placeholder="步骤描述（不超过 30 字）"
+                    maxLength={30}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={() => handleRemoveStep(index)}
+                  />
+                </div>
+              ))}
+            </div>
           )}
         </Card>
 

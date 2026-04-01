@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Button, Card, Collapse, Descriptions, Input, List, Popconfirm, Space, Tabs, Tag,
-  Upload, Select, message,
+  Button, Card, Collapse, Descriptions, Empty, Input, List, Popconfirm, Space,
+  Tabs, Tag, Timeline, Upload, Select, message,
 } from "antd";
 import {
   ArrowLeftOutlined, CodeOutlined, DeleteOutlined, DownloadOutlined,
-  EditOutlined, FileTextOutlined, PaperClipOutlined, UploadOutlined,
+  EditOutlined, FileTextOutlined, PaperClipOutlined, ReloadOutlined,
+  UploadOutlined,
 } from "@ant-design/icons";
 import type { AxiosError } from "axios";
 import type { SkillDetailRecord, ApiErrorResponse } from "../types";
@@ -22,6 +23,7 @@ import {
   uploadSkillFile,
   deleteSkillFile,
   previewSkillMd,
+  regenerateTimeline,
 } from "../services/skills";
 
 /** 状态颜色映射 */
@@ -65,6 +67,7 @@ export default function SkillDetail() {
   const [contentView, setContentView] = useState<"rendered" | "source">("rendered");
   const [uploadFileType, setUploadFileType] = useState("reference");
   const [uploadFilePath, setUploadFilePath] = useState("");
+  const [regenerating, setRegenerating] = useState(false);
 
   /** 加载技能详情 */
   const fetchSkill = () => {
@@ -128,6 +131,23 @@ export default function SkillDetail() {
       message.error(
         (err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败",
       );
+    }
+  };
+
+  /** 重新生成时间线 */
+  const handleRegenerateTimeline = async () => {
+    if (!id) return;
+    setRegenerating(true);
+    try {
+      const res = await regenerateTimeline(id);
+      setSkill((prev) => prev ? { ...prev, workflow_timeline: res.data.workflow_timeline } : prev);
+      message.success("时间线已重新生成");
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "生成失败",
+      );
+    } finally {
+      setRegenerating(false);
     }
   };
 
@@ -248,6 +268,43 @@ export default function SkillDetail() {
                     {skill.description || "—"}
                   </Descriptions.Item>
                 </Descriptions>
+              </Card>
+            ),
+          },
+          {
+            key: "workflow",
+            label: `工作流程 (${skill.workflow_timeline?.length || 0})`,
+            children: (
+              <Card
+                extra={
+                  canEdit && (
+                    <Button
+                      icon={<ReloadOutlined />}
+                      loading={regenerating}
+                      onClick={handleRegenerateTimeline}
+                    >
+                      从内容重新生成
+                    </Button>
+                  )
+                }
+              >
+                {skill.workflow_timeline?.length > 0 ? (
+                  <Timeline
+                    items={skill.workflow_timeline.map((item) => ({
+                      color: "blue",
+                      children: (
+                        <span>
+                          <Tag color="blue" style={{ marginRight: 8 }}>
+                            步骤 {item.step}
+                          </Tag>
+                          {item.title}
+                        </span>
+                      ),
+                    }))}
+                  />
+                ) : (
+                  <Empty description="暂无工作流程，请点击「从内容重新生成」" />
+                )}
               </Card>
             ),
           },

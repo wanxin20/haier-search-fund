@@ -125,7 +125,7 @@ class SkillService:
         compatibility: str | None = None,
         allowed_tools: str | None = None,
     ) -> Skill:
-        """创建技能（草稿状态）。"""
+        """创建技能（草稿状态）。content 非空时标记待生成时间线。"""
         _validate_slug(slug)
         if len(content) > MAX_CONTENT_LENGTH:
             raise BusinessError(message=f"技能内容超过最大长度 {MAX_CONTENT_LENGTH} 字符")
@@ -145,6 +145,8 @@ class SkillService:
         )
         db.add(skill)
         await db.flush()
+        # 标记需要后台生成时间线（由 Router 层发起后台任务）
+        skill._need_timeline = bool(content and content.strip())  # type: ignore[attr-defined]
         return skill
 
     @staticmethod
@@ -170,11 +172,17 @@ class SkillService:
         license_: str | None = None,
         compatibility: str | None = None,
         allowed_tools: str | None = None,
+        workflow_timeline: list[dict[str, Any]] | None = None,
     ) -> Skill:
-        """更新技能字段（仅作者或管理员可操作）。"""
+        """更新技能字段（仅作者或管理员可操作）。
+
+        当 content 变更时标记需要后台重新生成时间线；
+        当显式传入 workflow_timeline 时直接覆盖（手动编辑场景）。
+        """
         skill: Skill = await SkillService.get_skill(db, skill_id)
         _check_owner_or_admin(skill, current_user)
 
+        content_changed: bool = False
         if name is not None:
             skill.name = name
         if description is not None:
@@ -182,6 +190,7 @@ class SkillService:
         if content is not None:
             if len(content) > MAX_CONTENT_LENGTH:
                 raise BusinessError(message=f"技能内容超过最大长度 {MAX_CONTENT_LENGTH} 字符")
+            content_changed = content != skill.content
             skill.content = content
         if category is not None:
             skill.category = category
@@ -195,7 +204,13 @@ class SkillService:
             skill.compatibility = compatibility
         if allowed_tools is not None:
             skill.allowed_tools = allowed_tools
+        # 手动编辑时间线：直接写入，不触发 AI 重新生成
+        if workflow_timeline is not None:
+            skill.workflow_timeline = workflow_timeline
+            content_changed = False  # 手动编辑优先，不再自动覆盖
         await db.flush()
+        # 标记是否需要后台重新生成时间线（content 变更 且 未手动传入 timeline）
+        skill._need_timeline = content_changed  # type: ignore[attr-defined]
         return skill
 
     @staticmethod
@@ -619,6 +634,8 @@ class SkillService:
 
         await db.flush()
         logger.info("从压缩包导入技能成功: slug=%s, 附件数=%d", slug, file_count)
+        # 标记需要后台生成时间线
+        skill._need_timeline = bool(body and body.strip())  # type: ignore[attr-defined]
         return skill
 
     # ── SKILL.md 生成 ─────────────────────────────────────────
