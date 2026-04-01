@@ -40,6 +40,7 @@ export default function Projects() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // 工作空间筛选
   const [workspaces, setWorkspaces] = useState<WsRecord[]>([]);
@@ -50,10 +51,10 @@ export default function Projects() {
   const [editing, setEditing] = useState<ProjectRecord | null>(null);
   const [form] = Form.useForm<CreateProjectRequest & UpdateProjectRequest>();
 
-  const fetchProjects = (p = page, wsId = filterWsId) => {
+  const fetchProjects = (p = page, wsId = filterWsId, size = pageSize) => {
     setLoading(true);
     const params: { offset: number; limit: number; workspace_id?: string } = {
-      offset: (p - 1) * 20, limit: 20,
+      offset: (p - 1) * size, limit: size,
     };
     if (wsId) params.workspace_id = wsId;
     listProjects(params)
@@ -68,7 +69,7 @@ export default function Projects() {
   };
 
   useEffect(() => { fetchWorkspaces(); }, []);
-  useEffect(() => { fetchProjects(); }, [page, filterWsId]);
+  useEffect(() => { fetchProjects(); }, [page, pageSize, filterWsId]);
 
   // ── 阶段切换 ────────────────────────────────────────────────
 
@@ -230,7 +231,17 @@ export default function Projects() {
 
       <Table
         columns={columns} dataSource={data} rowKey="id" loading={loading}
-        pagination={{ current: page, total, pageSize: 20, onChange: setPage }}
+        pagination={{
+          current: page,
+          total,
+          pageSize,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (p, size) => {
+            if (size !== pageSize) { setPageSize(size); setPage(1); }
+            else { setPage(p); }
+          },
+        }}
       />
 
       {/* 创建/编辑项目 */}

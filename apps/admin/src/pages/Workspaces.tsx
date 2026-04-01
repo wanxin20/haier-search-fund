@@ -36,6 +36,7 @@ export default function Workspaces() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // 创建/编辑工作空间
   const [wsModalOpen, setWsModalOpen] = useState(false);
@@ -55,14 +56,14 @@ export default function Workspaces() {
   const [addMemberLoading, setAddMemberLoading] = useState(false);
   const [memberSearchText, setMemberSearchText] = useState("");
 
-  const fetchWorkspaces = (p = page) => {
+  const fetchWorkspaces = (p = page, size = pageSize) => {
     setLoading(true);
-    listWorkspaces({ offset: (p - 1) * 20, limit: 20 })
+    listWorkspaces({ offset: (p - 1) * size, limit: size })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchWorkspaces(); }, [page]);
+  useEffect(() => { fetchWorkspaces(); }, [page, pageSize]);
 
   // ── 工作空间 CRUD ──────────────────────────────────────────
 
@@ -239,7 +240,17 @@ export default function Workspaces() {
 
       <Table
         columns={columns} dataSource={data} rowKey="id" loading={loading}
-        pagination={{ current: page, total, pageSize: 20, onChange: setPage }}
+        pagination={{
+          current: page,
+          total,
+          pageSize,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (p, size) => {
+            if (size !== pageSize) { setPageSize(size); setPage(1); }
+            else { setPage(p); }
+          },
+        }}
       />
 
       {/* 创建/编辑工作空间 */}

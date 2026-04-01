@@ -33,6 +33,7 @@ export default function Users() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // 创建用户
   const [createOpen, setCreateOpen] = useState(false);
@@ -48,14 +49,14 @@ export default function Users() {
   const [resetTarget, setResetTarget] = useState<UserRecord | null>(null);
   const [resetForm] = Form.useForm<{ new_password: string }>();
 
-  const fetchUsers = (p = page) => {
+  const fetchUsers = (p = page, size = pageSize) => {
     setLoading(true);
-    listUsers({ offset: (p - 1) * 20, limit: 20 })
+    listUsers({ offset: (p - 1) * size, limit: size })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchUsers(); }, [page]);
+  useEffect(() => { fetchUsers(); }, [page, pageSize]);
 
   // ── 创建 ────────────────────────────────────────────────────
 
@@ -184,7 +185,17 @@ export default function Users() {
 
       <Table
         columns={columns} dataSource={data} rowKey="id" loading={loading}
-        pagination={{ current: page, total, pageSize: 20, onChange: setPage }}
+        pagination={{
+          current: page,
+          total,
+          pageSize,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (p, size) => {
+            if (size !== pageSize) { setPageSize(size); setPage(1); }
+            else { setPage(p); }
+          },
+        }}
       />
 
       {/* 创建用户 */}

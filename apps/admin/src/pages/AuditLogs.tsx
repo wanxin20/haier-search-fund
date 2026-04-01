@@ -9,18 +9,19 @@ export default function AuditLogs() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [action, setAction] = useState<string | undefined>();
   const [resourceType, setResourceType] = useState<string | undefined>();
   const [detailModal, setDetailModal] = useState<{ open: boolean; data: Record<string, unknown> | null }>({ open: false, data: null });
 
-  const fetch = (p = page) => {
+  const fetch = (p = page, size = pageSize) => {
     setLoading(true);
-    listAuditLogs({ offset: (p - 1) * 20, limit: 20, action, resource_type: resourceType })
+    listAuditLogs({ offset: (p - 1) * size, limit: size, action, resource_type: resourceType })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetch(); }, [page, action, resourceType]);
+  useEffect(() => { fetch(); }, [page, pageSize, action, resourceType]);
 
   const columns: ColumnsType<AuditRecord> = [
     { title: "操作", dataIndex: "action", key: "action", width: 80 },
@@ -59,7 +60,17 @@ export default function AuditLogs() {
       </Space>
       <Table
         columns={columns} dataSource={data} rowKey="id" loading={loading}
-        pagination={{ current: page, total, pageSize: 20, onChange: setPage }}
+        pagination={{
+          current: page,
+          total,
+          pageSize,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (p, size) => {
+            if (size !== pageSize) { setPageSize(size); setPage(1); }
+            else { setPage(p); }
+          },
+        }}
       />
       <Modal title="详情" open={detailModal.open} onCancel={() => setDetailModal({ open: false, data: null })} footer={null}>
         <pre style={{ maxHeight: 400, overflow: "auto" }}>{JSON.stringify(detailModal.data, null, 2)}</pre>

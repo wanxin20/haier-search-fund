@@ -49,14 +49,16 @@ export default function Skills() {
   const [data, setData] = useState<SkillRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [tab, setTab] = useState<string | undefined>(undefined);
   const [category, setCategory] = useState<string | undefined>(undefined);
   const [categories, setCategories] = useState<SkillCategoryItem[]>([]);
 
   /** 加载技能列表 */
-  const fetchSkills = (status?: string, cat?: string) => {
+  const fetchSkills = (status?: string, cat?: string, p = page, size = pageSize) => {
     setLoading(true);
-    listSkills({ status, category: cat, limit: 100 })
+    listSkills({ status, category: cat, offset: (p - 1) * size, limit: size })
       .then((res) => {
         setData(res.data.items);
         setTotal(res.data.total);
@@ -71,7 +73,7 @@ export default function Skills() {
 
   useEffect(() => {
     fetchSkills(tab, category);
-  }, [tab, category]);
+  }, [tab, category, page, pageSize]);
 
   /** 提交审核 */
   const handleSubmit = async (id: string) => {
@@ -240,7 +242,7 @@ export default function Skills() {
       <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>
         <Tabs
           activeKey={tab || "all"}
-          onChange={(k) => setTab(k === "all" ? undefined : k)}
+          onChange={(k) => { setTab(k === "all" ? undefined : k); setPage(1); }}
           items={[
             { key: "all", label: "全部" },
             { key: "submitted", label: "待审核" },
@@ -255,7 +257,7 @@ export default function Skills() {
           allowClear
           style={{ width: 150 }}
           value={category}
-          onChange={(v) => setCategory(v)}
+          onChange={(v) => { setCategory(v); setPage(1); }}
           options={categories.map((c) => ({ label: c.label, value: c.code }))}
         />
       </div>
@@ -265,7 +267,17 @@ export default function Skills() {
         dataSource={data}
         rowKey="id"
         loading={loading}
-        pagination={{ total, pageSize: 100 }}
+        pagination={{
+          current: page,
+          total,
+          pageSize,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (p, size) => {
+            if (size !== pageSize) { setPageSize(size); setPage(1); }
+            else { setPage(p); }
+          },
+        }}
       />
     </div>
   );
