@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
-import { postChat, postInterrupt, getProjectSession } from '../lib/api';
+import { postChat, postInterrupt, getProjectSession, getSessionMessages } from '../lib/api';
 
 // ── Event types matching agent_event.schema.json ──
 
@@ -55,6 +55,12 @@ export interface UsageEvent {
   type: 'usage';
   input_tokens: number;
   output_tokens: number;
+  /** 美元费用（仅 final=true 时携带） */
+  total_cost_usd?: number;
+  /** true = ResultMessage（轮次汇总，用于累加），false/undefined = 中间更新（仅刷新显示） */
+  final?: boolean;
+  /** SDK 实际使用的模型名 */
+  model?: string;
 }
 
 export interface DoneEvent {
@@ -92,8 +98,14 @@ export interface ChatMessage {
 // ── State ──
 
 export interface TokenUsage {
+  /** 最新一轮的输入 token（近似当前上下文占用） */
   inputTokens: number;
+  /** 会话累计输出 token */
   outputTokens: number;
+  /** 会话累计费用（美元） */
+  costUsd: number;
+  /** SDK 实际使用的模型名 */
+  model: string | null;
 }
 
 interface AgentState {
@@ -115,9 +127,9 @@ type Action =
   | { type: 'DONE' }
   | { type: 'ERROR'; message: string }
   | { type: 'SET_SESSION'; id: string }
-  | { type: 'SET_USAGE'; usage: TokenUsage }
+  | { type: 'SET_USAGE'; usage: TokenUsage; final: boolean }
   | { type: 'CLEAR' }
-  | { type: 'LOAD_SESSION'; sessionId: string }
+  | { type: 'LOAD_SESSION'; sessionId: string; messages?: ChatMessage[] }
   | { type: 'RECONNECTING' }
   | { type: 'CONNECTED' };
 
@@ -218,14 +230,38 @@ function reducer(state: AgentState, action: Action): AgentState {
     case 'SET_SESSION':
       return { ...state, sessionId: action.id };
 
-    case 'SET_USAGE':
-      return { ...state, usage: action.usage };
+    case 'SET_USAGE': {
+      const prev = state.usage;
+      const model = action.usage.model || prev?.model || null;
+      if (action.final) {
+        // ResultMessage 轮次汇总：outputTokens 和 costUsd 跨轮累加
+        return {
+          ...state,
+          usage: {
+            inputTokens: action.usage.inputTokens,
+            outputTokens: (prev?.outputTokens ?? 0) + action.usage.outputTokens,
+            costUsd: (prev?.costUsd ?? 0) + action.usage.costUsd,
+            model,
+          },
+        };
+      }
+      // 中间 AssistantMessage：仅替换显示值，不累加
+      return {
+        ...state,
+        usage: {
+          inputTokens: action.usage.inputTokens,
+          outputTokens: prev?.outputTokens ?? 0,
+          costUsd: prev?.costUsd ?? 0,
+          model,
+        },
+      };
+    }
 
     case 'CLEAR':
       return { messages: [], isRunning: false, error: null, sessionId: null, usage: null, connectionStatus: 'idle' };
 
     case 'LOAD_SESSION':
-      return { messages: [], isRunning: false, error: null, sessionId: action.sessionId, usage: null, connectionStatus: 'idle' };
+      return { messages: action.messages ?? [], isRunning: false, error: null, sessionId: action.sessionId, usage: null, connectionStatus: 'idle' };
 
     case 'RECONNECTING':
       return { ...state, connectionStatus: 'reconnecting' };
@@ -264,14 +300,29 @@ export function useAgent(projectId: string = 'default') {
     };
   }, []);
 
-  // 切换项目时自动加载该项目的唯一会话（一个项目 = 一个会话）
+  // 切换项目时自动加载该项目的唯一会话 + 历史消息
   useEffect(() => {
     let cancelled = false;
     dispatch({ type: 'CLEAR' });
-    getProjectSession(projectId).then((session) => {
-      if (cancelled) return;
-      if (session) {
-        dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id });
+    getProjectSession(projectId).then(async (session) => {
+      if (cancelled || !session) return;
+      // 尝试从 SDK 存储恢复历史消息
+      try {
+        const raw = await getSessionMessages(session.session_id);
+        if (cancelled) return;
+        const messages: ChatMessage[] = raw.map((m, i) => ({
+          id: `hist-${i}`,
+          role: m.role as 'user' | 'assistant',
+          content: m.content,
+          thinking: m.thinking,
+          toolCalls: [],
+          toolResults: [],
+          artifacts: [],
+        }));
+        dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, messages });
+      } catch {
+        // 消息加载失败，至少恢复 sessionId 以便后续发消息能 resume
+        if (!cancelled) dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id });
       }
     }).catch(() => {
       // 获取失败时静默处理，用户发送消息时会创建新会话
@@ -302,7 +353,7 @@ export function useAgent(projectId: string = 'default') {
           try {
             const r = await postChat(
               input,
-              { projectId, sessionId: sessionRef.current ?? undefined, context: context ?? contextRef.current },
+              { projectId, sessionId: sessionRef.current ?? undefined, context: contextRef.current ? { ...contextRef.current, ...context } : context },
               ctrl.signal,
             );
 
@@ -339,8 +390,7 @@ export function useAgent(projectId: string = 'default') {
 
         dispatch({ type: 'CONNECTED' });
 
-        // Clear one-shot context now that the request has been accepted
-        contextRef.current = undefined;
+        // 项目上下文（contextRef）保持不变，每次发送都带上
 
         // Read correlation_id from header immediately so stop() can interrupt
         // the server-side SDK process during streaming (before session event arrives).
@@ -392,7 +442,13 @@ export function useAgent(projectId: string = 'default') {
               case 'usage':
                 dispatch({
                   type: 'SET_USAGE',
-                  usage: { inputTokens: event.input_tokens, outputTokens: event.output_tokens },
+                  final: !!event.final,
+                  usage: {
+                    inputTokens: event.input_tokens,
+                    outputTokens: event.output_tokens,
+                    costUsd: event.total_cost_usd ?? 0,
+                    model: event.model ?? null,
+                  },
                 });
                 break;
               case 'done':
@@ -440,5 +496,33 @@ export function useAgent(projectId: string = 'default') {
     dispatch({ type: 'LOAD_SESSION', sessionId });
   }, []);
 
-  return { ...state, send, stop, clear, setContext, loadSession };
+  /** 切换到指定会话，加载其历史消息 */
+  const switchSession = useCallback(async (targetSessionId: string) => {
+    abortRef.current?.abort();
+    dispatch({ type: 'CLEAR' });
+    try {
+      const raw = await getSessionMessages(targetSessionId);
+      const messages: ChatMessage[] = raw.map((m, i) => ({
+        id: `hist-${i}`,
+        role: m.role as 'user' | 'assistant',
+        content: m.content,
+        thinking: m.thinking,
+        toolCalls: [],
+        toolResults: [],
+        artifacts: [],
+      }));
+      dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId, messages });
+    } catch {
+      // 消息加载失败，至少恢复 sessionId 以便后续发消息能 resume
+      dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId });
+    }
+  }, []);
+
+  /** 新建会话：清空状态，下次发消息时后端自动创建新 session */
+  const newSession = useCallback(() => {
+    abortRef.current?.abort();
+    dispatch({ type: 'CLEAR' });
+  }, []);
+
+  return { ...state, send, stop, clear, setContext, loadSession, switchSession, newSession };
 }

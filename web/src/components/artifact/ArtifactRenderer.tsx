@@ -44,7 +44,7 @@ export function ArtifactRenderer({ artifact }: ArtifactRendererProps) {
 
   // Fallback: raw JSON
   return (
-    <div className="p-4 bg-zinc-900/80" style={{ border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 2px 8px rgba(77,108,248,0.06)', borderRadius: '0.75rem' }}>
+    <div className="p-4 bg-zinc-900/80 glass-card">
       <Badge variant="outline" className="text-indigo-400 border-indigo-500/30 mb-2">
         {artifact_type}
       </Badge>

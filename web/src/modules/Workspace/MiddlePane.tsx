@@ -325,7 +325,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
           </ScrollArea>
 
           {/* Input Area */}
-          <div className="p-4 shrink-0" style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)', boxShadow: '0 -1px 3px rgba(77,108,248,0.06)' }}>
+          <div className="p-4 shrink-0 backdrop-blur-lg" style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', boxShadow: '0 -1px 3px rgba(77,108,248,0.06)' }}>
               {injectedFiles.length > 0 && (
                 <div className="max-w-3xl mx-auto mb-2 flex flex-wrap gap-1.5">
                   {injectedFiles.map((f) => (
@@ -376,7 +376,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
 
                     {/* 附件选择弹出面板 */}
                     {filePicker.isOpen && (
-                      <div className="absolute bottom-full left-0 mb-2 w-72 max-h-64 bg-white rounded-xl overflow-hidden z-50" style={{ border: '1px solid rgba(77,108,248,0.12)', boxShadow: '0 12px 40px rgba(77,108,248,0.12)' }}>
+                      <div className="absolute bottom-full left-0 mb-2 w-72 max-h-64 bg-white rounded-xl overflow-hidden z-50 glass-popover">
                         <div className="p-2 border-b border-zinc-800">
                           <div className="relative">
                             <Search className="absolute left-2 top-2 h-3.5 w-3.5 text-zinc-500" />
@@ -416,7 +416,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
 
                     {/* 技能选择弹出面板 */}
                     {skillPicker.isOpen && (
-                      <div className="absolute bottom-full left-0 mb-2 w-72 max-h-64 bg-white rounded-xl overflow-hidden z-50" style={{ border: '1px solid rgba(77,108,248,0.12)', boxShadow: '0 12px 40px rgba(77,108,248,0.12)' }}>
+                      <div className="absolute bottom-full left-0 mb-2 w-72 max-h-64 bg-white rounded-xl overflow-hidden z-50 glass-popover">
                         <div className="p-2 border-b border-zinc-800">
                           <div className="relative">
                             <Search className="absolute left-2 top-2 h-3.5 w-3.5 text-zinc-500" />

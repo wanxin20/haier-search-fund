@@ -31,19 +31,6 @@ class SessionNotFoundError(AgentError):
         self.session_id = session_id
 
 
-class MemoryError(AgentError):
-    """Raised on memory read/write failures."""
-
-    def __init__(self, detail: str):
-        super().__init__(detail, code="MEMORY_ERROR")
-
-
-class SyncError(AgentError):
-    """Raised on cloud sync failures."""
-
-    def __init__(self, detail: str):
-        super().__init__(detail, code="SYNC_ERROR")
-
 
 class EmbeddingError(AgentError):
     """Raised when an embedding operation fails."""

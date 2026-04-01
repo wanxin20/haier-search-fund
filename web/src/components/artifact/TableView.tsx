@@ -30,7 +30,7 @@ export function TableView({ headers, rows }: TableViewProps) {
       >
         <Download className="w-4 h-4" />
       </button>
-      <div className="w-full bg-zinc-900/80 overflow-auto max-h-96" style={{ border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 2px 8px rgba(77,108,248,0.06)', borderRadius: '0.75rem' }}>
+      <div className="w-full bg-zinc-900/80 overflow-auto max-h-96 glass-card">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-zinc-800 bg-zinc-800/50">

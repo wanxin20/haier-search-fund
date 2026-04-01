@@ -165,38 +165,6 @@ export async function deleteFile(path: string): Promise<void> {
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
 }
 
-// ── Memory ──
-
-export interface MemoryItem {
-  key: string;
-  value: string;
-  category: string;
-}
-
-export async function getMemory(category?: string): Promise<MemoryItem[]> {
-  return jsonGet('/agent/memory', category ? { category } : undefined);
-}
-
-// ── Memory mutations ──
-
-export async function putMemory(key: string, value: string, category: string = 'general'): Promise<void> {
-  const res = await apiFetch(`${baseUrl()}/agent/memory`, {
-    method: 'PUT',
-    headers: authHeaders(),
-    body: JSON.stringify({ key, value, category }),
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-}
-
-export async function deleteMemory(key: string): Promise<void> {
-  const url = new URL('/agent/memory', window.location.origin);
-  url.searchParams.set('key', key);
-  const res = await apiFetch(url.toString(), {
-    method: 'DELETE',
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-}
 
 // ── Skills ──
 
@@ -284,11 +252,45 @@ export interface SessionInfo {
 }
 
 /**
- * 获取项目的当前会话。一个项目只对应一个活跃会话。
+ * 获取项目的最近会话（按 created_at DESC 取第一条）。
  * 返回 null 表示该项目还没有会话。
  */
 export async function getProjectSession(projectId: string): Promise<SessionInfo | null> {
   return jsonGet('/agent/sessions/current', { project_id: projectId });
+}
+
+/** 获取项目的所有会话列表（按创建时间降序） */
+export async function listProjectSessions(projectId: string): Promise<SessionInfo[]> {
+  return jsonGet('/agent/sessions', { project_id: projectId });
+}
+
+/** 删除会话 */
+export async function deleteSession(sessionId: string): Promise<void> {
+  await apiFetch(`${baseUrl()}/agent/sessions?session_id=${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+}
+
+/** 重命名会话 */
+export async function renameSession(sessionId: string, title: string): Promise<void> {
+  await apiFetch(`${baseUrl()}/agent/sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'PATCH',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+}
+
+/** 会话历史消息（精简格式） */
+export interface SessionMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  thinking?: string;
+}
+
+/** 获取某个会话的历史消息 */
+export async function getSessionMessages(sessionId: string): Promise<SessionMessage[]> {
+  return jsonGet(`/agent/sessions/${sessionId}/messages`);
 }
 
 // ── File Parsing ──

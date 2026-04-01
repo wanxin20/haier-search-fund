@@ -129,13 +129,7 @@ export function WorkspaceMembersModal({ workspace, onClose }: Props) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent
-        className="sm:max-w-md"
-        style={{
-          background: '#fff',
-          border: '1px solid rgba(77,108,248,0.12)',
-          boxShadow: '0 20px 60px rgba(30,45,107,0.15)',
-          borderRadius: '1rem',
-        }}
+        className="sm:max-w-md glass-dialog"
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

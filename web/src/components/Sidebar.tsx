@@ -21,7 +21,7 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
   ];
 
   return (
-    <div className="w-16 hover:w-48 transition-all duration-300 ease-in-out flex flex-col items-center py-4 z-50 group overflow-hidden shrink-0" style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', boxShadow: '1px 0 0 var(--glass-border, rgba(77,108,248,0.08))' }}>
+    <div className="w-16 hover:w-48 transition-all duration-300 ease-in-out flex flex-col items-center py-4 z-50 group overflow-hidden shrink-0 backdrop-blur-[20px]" style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', boxShadow: '1px 0 0 var(--glass-border, rgba(77,108,248,0.08))' }}>
       <div className="mb-8 flex items-center justify-center w-full">
         <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 shadow-md" style={{ background: 'linear-gradient(135deg, #4d6cf8, #7b93ff)' }}>
           <span className="font-bold text-white text-sm">H</span>

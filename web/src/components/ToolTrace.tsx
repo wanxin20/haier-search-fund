@@ -18,8 +18,7 @@ export function ToolTrace({ toolCalls, toolResults, className = '' }: ToolTraceP
 
   return (
     <div
-      className={`${className} overflow-hidden transition-colors`}
-      style={{ border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 1px 4px rgba(77,108,248,0.04)', borderRadius: '0.75rem' }}
+      className={`${className} overflow-hidden transition-colors glass-card`}
       aria-label="工具调用详情"
     >
       <button

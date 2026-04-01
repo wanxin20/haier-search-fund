@@ -7,6 +7,7 @@ Produces events conforming to shared/schemas/agent_event.schema.json:
 from __future__ import annotations
 
 import json
+import os
 from typing import Any
 
 from claude_agent_sdk.types import (
@@ -21,6 +22,34 @@ from claude_agent_sdk.types import (
     ThinkingBlock,
     ToolResultBlock,
 )
+
+
+# ── 常量 ──────────────────────────────────────────────────────────────────
+
+# 文件产物内容最大长度（50KB），避免 SSE 负载过大
+_MAX_ARTIFACT_CONTENT_LEN = 50_000
+
+# 文件内容低于此阈值不生成产物（过滤错误消息、小配置文件等）
+_READ_ARTIFACT_MIN_LEN = 500
+
+# ── 跨消息状态：追踪 Read 工具调用，待结果返回时生成 file 产物 ──
+# key: ToolUseBlock.id (call_id), value: file_path
+# 单进程客户端 Agent，模块级状态安全；条目在结果处理时 pop 自清理。
+_pending_reads: dict[str, str] = {}
+
+
+# ── 内部辅助 ──────────────────────────────────────────────────────────────
+
+def _make_file_artifact(file_path: str, content: str | None = None) -> dict[str, Any]:
+    """构造 file 类型 artifact 事件，内容超过阈值自动截断。"""
+    data: dict[str, Any] = {
+        "file_name": os.path.basename(file_path),
+        "file_path": file_path,
+    }
+    if isinstance(content, str) and content:
+        data["content"] = content[:_MAX_ARTIFACT_CONTENT_LEN]
+        data["truncated"] = len(content) > _MAX_ARTIFACT_CONTENT_LEN
+    return {"type": "artifact", "artifact_type": "file", "data": data}
 
 
 def _try_extract_artifact(text: str) -> dict[str, Any] | None:
@@ -103,8 +132,37 @@ def message_to_sse_events(message: Any) -> list[dict[str, Any]]:
                     "tool": block.name,
                     "input": block.input,
                 })
+                # Read 工具读取文件 → 记录 call_id，待结果返回时生成 file 产物
+                if block.name == "Read" and isinstance(block.input, dict):
+                    read_path = block.input.get("file_path", "")
+                    if read_path:
+                        _pending_reads[block.id] = read_path
+                # Write 工具创建文件 → 自动生成 file 类型产物（携带文件内容供前端预览）
+                elif block.name == "Write" and isinstance(block.input, dict):
+                    file_path = block.input.get("file_path", "")
+                    if file_path:
+                        events.append(_make_file_artifact(
+                            file_path, block.input.get("content", ""),
+                        ))
             elif isinstance(block, ThinkingBlock):
                 events.append({"type": "thinking", "content": block.thinking})
+
+        # 中间轮次 token 用量（多工具调用时实时更新前端进度条）
+        usage = getattr(message, "usage", None)
+        if usage and isinstance(usage, dict):
+            in_tok = usage.get("input_tokens", 0)
+            out_tok = usage.get("output_tokens", 0)
+            if in_tok or out_tok:
+                usage_evt: dict[str, Any] = {
+                    "type": "usage",
+                    "input_tokens": in_tok,
+                    "output_tokens": out_tok,
+                }
+                # AssistantMessage 携带实际使用的模型名
+                model = getattr(message, "model", None)
+                if model:
+                    usage_evt["model"] = model
+                events.append(usage_evt)
 
     # ── TaskNotificationMessage：工具/技能执行完成通知 ───────────────────
     elif isinstance(message, TaskNotificationMessage):
@@ -132,6 +190,10 @@ def message_to_sse_events(message: Any) -> list[dict[str, Any]]:
                     artifact = _try_extract_artifact(content_text)
                     if artifact:
                         events.append(artifact)
+                    # Read 工具结果 → 生成 file 产物供前端产物区预览
+                    pending_path = _pending_reads.pop(block.tool_use_id, None)
+                    if pending_path and len(content_text) >= _READ_ARTIFACT_MIN_LEN:
+                        events.append(_make_file_artifact(pending_path, content_text))
                     events.append({
                         "type": "tool_result",
                         "call_id": block.tool_use_id,

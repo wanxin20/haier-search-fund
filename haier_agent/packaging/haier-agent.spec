@@ -19,7 +19,6 @@ a = Analysis(
         'haier_agent.server',
         'haier_agent.engine',
         'haier_agent.engine.client_pool',
-        'haier_agent.memory',
         'haier_agent.rag',
         'haier_agent.skills',
         'haier_agent.skills.external_config',

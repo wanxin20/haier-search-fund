@@ -473,6 +473,11 @@ export async function uploadFileVFS(
   });
 }
 
+/** 获取文件下载地址（供 agent 系统提示引用） */
+export function getFileDownloadUrl(fileId: string): string {
+  return `${cloudBaseUrl()}/api/files/${fileId}/download`;
+}
+
 /** 下载文件 */
 export async function downloadFileVFS(fileId: string): Promise<Blob> {
   const res = await cloudFetch(`/api/files/${fileId}/download`, { headers: cloudHeaders() });

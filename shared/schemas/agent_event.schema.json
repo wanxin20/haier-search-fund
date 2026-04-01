@@ -142,7 +142,7 @@
 
     "UsageEvent": {
       "type": "object",
-      "description": "本次推理的 token 用量统计，紧随 session 事件发送",
+      "description": "token 用量统计。中间轮次(final 缺省)实时更新，ResultMessage 轮次(final=true)用于累加",
       "required": ["type", "input_tokens", "output_tokens"],
       "properties": {
         "type": { "const": "usage" },
@@ -153,6 +153,18 @@
         "output_tokens": {
           "type": "integer",
           "description": "输出 token 数"
+        },
+        "final": {
+          "type": "boolean",
+          "description": "true 表示 ResultMessage 轮次汇总（前端累加 outputTokens/costUsd）"
+        },
+        "total_cost_usd": {
+          "type": "number",
+          "description": "会话累计费用（美元），仅 final=true 时携带"
+        },
+        "model": {
+          "type": "string",
+          "description": "SDK 实际使用的模型 ID，如 claude-sonnet-4-20250514"
         }
       },
       "additionalProperties": false

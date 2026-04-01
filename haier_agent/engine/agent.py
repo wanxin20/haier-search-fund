@@ -6,33 +6,30 @@ import asyncio
 import uuid
 from typing import Any, AsyncIterator
 
-from claude_agent_sdk import ClaudeSDKClient
+from claude_agent_sdk import (
+    ClaudeSDKClient,
+    CLIConnectionError,
+    CLINotFoundError,
+    ProcessError,
+)
 from claude_agent_sdk.types import (
+    AssistantMessage,
     ClaudeAgentOptions,
     ResultMessage,
     StreamEvent,
 )
 from .client_pool import get_client
-try:
-    from claude_agent_sdk.exceptions import InterruptedError as SDKInterruptedError
-except ImportError:
-    SDKInterruptedError = None  # type: ignore[assignment,misc]
 
 from ..config import AppSettings, get_settings
 from ..engine.tools import build_haier_mcp_server
 from ..engine.session import SessionMapper
 from ..engine.events import message_to_sse_events
 from ..errors import AgentError
-from ..memory.manager import MemoryManager
 from ..rag.retriever import Retriever
 from ..skills.registry import SkillRegistry
 from ..utils.logger import get_logger
 
 logger = get_logger(__name__)
-
-
-class _NeverError(Exception):
-    """Sentinel exception that is never raised; used when SDKInterruptedError is unavailable."""
 
 
 # Project stages from shared/schemas/project_stages.json — hardcoded for portability
@@ -64,7 +61,6 @@ class AgentEngine:
         self.session_id = session_id or str(uuid.uuid4())
         self.project_id = project_id
         self.session_mapper = SessionMapper(self.settings.db_path, self.settings.sdk_cwd)
-        self.memory_mgr = MemoryManager(self.settings)
         self.retriever = Retriever(self.settings)
         self._session_title = ""
 
@@ -126,6 +122,8 @@ class AgentEngine:
                     # 跟踪是否已通过 StreamEvent 流式输出了文本，
                     # 若是则跳过 AssistantMessage 里的重复 text 事件
                     streamed_text = False
+                    # 记录 SDK 实际使用的模型名（从 AssistantMessage.model 获取）
+                    actual_model: str | None = None
 
                     async for message in client.receive_response():
                         msg_type_name = type(message).__name__
@@ -136,6 +134,8 @@ class AgentEngine:
                         )
                         if isinstance(message, StreamEvent):
                             streamed_text = True
+                        if isinstance(message, AssistantMessage):
+                            actual_model = getattr(message, "model", None) or actual_model
 
                         sse_events = message_to_sse_events(message)
                         if sse_events:
@@ -174,23 +174,33 @@ class AgentEngine:
                             }
                             usage = getattr(message, "usage", None)
                             if usage:
-                                yield {
+                                _get = usage.get if isinstance(usage, dict) else lambda k, d=0: getattr(usage, k, d)
+                                usage_event: dict[str, Any] = {
                                     "type": "usage",
-                                    "input_tokens": getattr(usage, "input_tokens", 0),
-                                    "output_tokens": getattr(usage, "output_tokens", 0),
+                                    "input_tokens": _get("input_tokens", 0),
+                                    "output_tokens": _get("output_tokens", 0),
+                                    "final": True,
                                 }
+                                cost = getattr(message, "total_cost_usd", None)
+                                if cost is not None:
+                                    usage_event["total_cost_usd"] = cost
+                                if actual_model:
+                                    usage_event["model"] = actual_model
+                                yield usage_event
 
-                            # Fire-and-forget memory sync for real projects
-                            if self.project_id and self.project_id != "default":
-                                full_text = "".join(response_parts)
-                                self._schedule_memory_sync(user_message, full_text, self.project_id)
                 finally:
                     _active_clients.pop(correlation_id, None)
                     if self.session_id != correlation_id:
                         _active_clients.pop(self.session_id, None)
-        except SDKInterruptedError if SDKInterruptedError is not None else _NeverError:
-            logger.info("agent_interrupted", session_id=correlation_id)
-            yield {"type": "error", "message": "用户中断推理", "code": "INTERRUPTED"}
+        except CLINotFoundError as exc:
+            logger.error("sdk_cli_not_found", error=str(exc))
+            yield {"type": "error", "message": "推理引擎未安装", "code": "SDK_NOT_FOUND"}
+        except CLIConnectionError as exc:
+            logger.error("sdk_connection_failed", error=str(exc))
+            yield {"type": "error", "message": "推理引擎连接失败", "code": "SDK_CONNECTION"}
+        except ProcessError as exc:
+            logger.error("sdk_process_error", error=str(exc), exit_code=exc.exit_code)
+            yield {"type": "error", "message": f"推理引擎进程异常: {exc}", "code": "SDK_PROCESS"}
         except Exception as exc:
             error_msg = str(exc)
             logger.error("agent_run_error", error=error_msg)
@@ -214,40 +224,11 @@ class AgentEngine:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _schedule_memory_sync(
-        self, user_message: str, assistant_text: str, project_id: str
-    ) -> None:
-        """Fire-and-forget background task to extract and push memory."""
-        import anthropic
-        from ..memory.sync import MemorySyncClient
-
-        settings = self.settings
-
-        async def _sync():
-            try:
-                sync_client = MemorySyncClient(
-                    settings,
-                    anthropic_client=anthropic.AsyncAnthropic(
-                        api_key=settings.anthropic_api_key,
-                        base_url=settings.anthropic_base_url or None,
-                    ),
-                )
-                messages = [
-                    {"role": "user", "content": user_message},
-                    {"role": "assistant", "content": assistant_text},
-                ]
-                await sync_client.extract_and_push(project_id, messages)
-                await sync_client.close()
-            except Exception as exc:
-                logger.warning("background_memory_sync_failed", error=str(exc))
-
-        asyncio.create_task(_sync())
-
     async def _build_system_prompt(
         self, user_message: str, context: dict[str, Any],
         *, is_continuation: bool = False,
     ) -> str:
-        """Build a system prompt with project context, RAG and memory."""
+        """Build a system prompt with project context and RAG."""
         # 注入可用技能列表，避免 agent 用 Glob/Bash 盲目搜索
         reg = SkillRegistry()
         reg.scan()
@@ -267,8 +248,6 @@ class AgentEngine:
             "始终使用中文回复，除非用户要求使用其他语言。",
             "你的工作目录是数据沙箱，不包含技能文件——请勿用 Glob/Bash 搜索技能，直接参考下方列表。",
         ]
-        if is_continuation:
-            parts.append("这是一个持续对话会话——你之前已与用户交流过。请基于之前的上下文继续回答，不要说'这是新对话'。")
         if skills_section:
             parts.append(skills_section)
 
@@ -290,28 +269,30 @@ class AgentEngine:
                 parts.append(f"行业: {project_industry}")
             parts.append("--- 结束 ---\n")
 
-        rag_result, mem_result = await asyncio.gather(
-            asyncio.to_thread(self.retriever.search, user_message, top_k=5),
-            asyncio.to_thread(self.memory_mgr.list_long_term),
-            return_exceptions=True,
-        )
-
-        if isinstance(rag_result, Exception):
-            logger.warning("rag_retrieval_failed", error=str(rag_result))
+        try:
+            rag_result = await asyncio.to_thread(
+                self.retriever.search, user_message, top_k=5,
+            )
+        except Exception as exc:
+            logger.warning("rag_retrieval_failed", error=str(exc))
+            rag_result = None
             parts.append("\n[注意: 知识库暂时不可用，仅基于自身知识回答]\n")
-        elif rag_result:
+
+        if rag_result:
             parts.append("\n--- 相关知识库内容 ---")
             for hit in rag_result:
                 parts.append(f"[来源: {hit.get('source', '?')}]\n{hit['text']}")
             parts.append("--- 结束 ---\n")
 
-        if isinstance(mem_result, Exception):
-            logger.warning("memory_load_failed", error=str(mem_result))
-            parts.append("\n[注意: 记忆系统暂时不可用]\n")
-        elif mem_result:
-            parts.append("\n--- 用户记忆 ---")
-            for key, value, _cat in mem_result[:20]:
-                parts.append(f"- {key}: {value}")
+        # 用户引用的附件（文件名 + 下载地址），模型可通过 WebFetch 获取内容
+        attached = context.get("attached_files")
+        if attached and isinstance(attached, list):
+            parts.append("\n--- 用户引用的文件 ---")
+            for f in attached:
+                name = f.get("name", "")
+                url = f.get("download_url", "")
+                parts.append(f"- {name}  下载地址: {url}")
+            parts.append("如需查看文件内容，请使用 WebFetch 工具访问上述下载地址获取。")
             parts.append("--- 结束 ---\n")
 
         if context.get("extra_instructions"):

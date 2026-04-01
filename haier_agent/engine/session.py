@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import os
+import re
+import unicodedata
+from pathlib import Path
 from typing import Any
 
 from claude_agent_sdk import (
-    list_sessions as sdk_list_sessions,
     get_session_messages as sdk_get_session_messages,
 )
 
@@ -49,6 +52,15 @@ class SessionMapper:
                 (sdk_session_id, project_id, title),
             )
 
+    def update_title(self, sdk_session_id: str, title: str) -> bool:
+        """更新会话标题。返回是否成功更新。"""
+        with self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE session_map SET title = ? WHERE sdk_session_id = ?",
+                (title, sdk_session_id),
+            )
+            return cur.rowcount > 0
+
     def get_project_sessions(self, project_id: str) -> list[dict[str, Any]]:
         """List all sessions for a project, enriched with SDK session info."""
         with self._conn() as conn:
@@ -69,13 +81,35 @@ class SessionMapper:
         return row["project_id"] if row else None
 
     def delete(self, sdk_session_id: str) -> bool:
-        """Remove a session mapping."""
+        """Remove a session mapping and clean up SDK storage."""
         with self._conn() as conn:
             cur = conn.execute(
                 "DELETE FROM session_map WHERE sdk_session_id = ?",
                 (sdk_session_id,),
             )
-            return cur.rowcount > 0
+            deleted = cur.rowcount > 0
+        # Best-effort: 清理 SDK 磁盘上的 .jsonl 会话文件
+        self._cleanup_sdk_session_file(sdk_session_id)
+        return deleted
+
+    def _cleanup_sdk_session_file(self, session_id: str) -> None:
+        """尝试删除 SDK 存储的会话文件。
+
+        路径规则: ~/.claude/projects/<sanitize(realpath(cwd))>/<session_id>.jsonl
+        内联路径计算，不依赖 SDK 内部 API，升级安全。
+        """
+        try:
+            cwd = self.sdk_cwd
+            if not cwd:
+                return
+            config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
+            resolved = unicodedata.normalize("NFC", os.path.realpath(cwd))
+            sanitized = re.sub(r"[^a-zA-Z0-9]", "-", resolved)
+            session_file = Path(config_dir) / "projects" / sanitized / f"{session_id}.jsonl"
+            session_file.unlink(missing_ok=True)
+            logger.info("sdk_session_file_deleted", path=str(session_file))
+        except Exception as exc:
+            logger.debug("sdk_session_cleanup_skipped", error=str(exc))
 
     # ------------------------------------------------------------------
     # SDK session data access (delegates to SDK)
@@ -86,7 +120,3 @@ class SessionMapper:
         return sdk_get_session_messages(
             sdk_session_id, directory=self.sdk_cwd, limit=limit
         )
-
-    def list_all_sdk_sessions(self, limit: int = 50):
-        """List SDK sessions (for admin/debug purposes)."""
-        return sdk_list_sessions(directory=self.sdk_cwd, limit=limit)

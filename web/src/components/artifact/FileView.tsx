@@ -68,7 +68,7 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
   /* 没有内容时仅显示文件卡片 */
   if (!hasContent) {
     return (
-      <div className="flex items-center gap-3 p-3 bg-zinc-900/60" style={{ border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 2px 8px rgba(77,108,248,0.06)', borderRadius: '0.75rem' }}>
+      <div className="flex items-center gap-3 p-3 bg-zinc-900/60 glass-card">
         <FileIcon lang={lang} md={md} />
         <div className="min-w-0 flex-1">
           <div className="text-sm text-zinc-200 truncate">{fileName}</div>
@@ -79,7 +79,7 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
   }
 
   return (
-    <div className="overflow-hidden bg-zinc-900/60" style={{ border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 2px 8px rgba(77,108,248,0.06)', borderRadius: '0.75rem' }}>
+    <div className="overflow-hidden bg-zinc-900/60 glass-card">
       {/* 文件头部 */}
       <div className="flex items-center gap-2 px-3 py-2 bg-zinc-800/40 border-b border-zinc-800/60">
         <button

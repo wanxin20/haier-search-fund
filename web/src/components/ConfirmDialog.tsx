@@ -59,13 +59,7 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
       <Dialog open={open} onOpenChange={(val) => { if (!val) handleCancel(); }}>
         <DialogContent
           showCloseButton={false}
-          className="text-zinc-800"
-          style={{
-            background: '#fff',
-            border: '1px solid rgba(77,108,248,0.12)',
-            boxShadow: '0 20px 60px rgba(30,45,107,0.15)',
-            borderRadius: '1rem',
-          }}
+          className="text-zinc-800 glass-dialog"
         >
           <DialogHeader>
             <DialogTitle className="text-zinc-800">{options.title}</DialogTitle>

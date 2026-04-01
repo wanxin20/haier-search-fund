@@ -5,7 +5,6 @@ from fastapi import FastAPI
 from .chat import create_chat_router
 from .interrupt import create_interrupt_router
 from .files import create_files_router
-from .memory import create_memory_router
 from .skills import create_skills_router
 from .health import create_health_router
 from .sessions import create_sessions_router
@@ -22,7 +21,6 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(create_chat_router(), prefix="/agent", tags=["chat"])
     app.include_router(create_interrupt_router(), prefix="/agent", tags=["interrupt"])
     app.include_router(create_files_router(), prefix="/agent", tags=["files"])
-    app.include_router(create_memory_router(), prefix="/agent", tags=["memory"])
     app.include_router(create_skills_router(), prefix="/agent", tags=["skills"])
     app.include_router(create_sessions_router(), prefix="/agent", tags=["sessions"])
     app.include_router(create_parse_router(), prefix="/agent", tags=["files"])
