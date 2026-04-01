@@ -49,7 +49,8 @@ export function MermaidView({ code }: MermaidViewProps) {
       </button>
       <div
         ref={containerRef}
-        className="w-full p-4 rounded-lg border border-zinc-800 bg-zinc-900/80 overflow-auto [&_svg]:max-w-full"
+        className="w-full p-4 bg-zinc-900/80 overflow-auto [&_svg]:max-w-full"
+        style={{ border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 2px 8px rgba(77,108,248,0.06)', borderRadius: '0.75rem' }}
       />
     </div>
   );

@@ -1,0 +1,142 @@
+import { useState, useCallback, useMemo } from 'react';
+import { FileText, FileCode, Copy, Check, ChevronDown, ChevronRight, Download, AlertTriangle } from 'lucide-react';
+import { MarkdownContent } from '../MarkdownContent';
+import { downloadBlob } from '../../lib/download';
+
+interface FileViewProps {
+  fileName: string;
+  content?: string;
+  mimeType?: string;
+  truncated?: boolean;
+}
+
+/** 文件扩展名 → 语言映射（模块级常量，避免每次调用重建） */
+const LANG_MAP: Record<string, string> = {
+  py: 'python', js: 'javascript', ts: 'typescript', tsx: 'tsx', jsx: 'jsx',
+  json: 'json', yaml: 'yaml', yml: 'yaml', toml: 'toml', xml: 'xml',
+  html: 'html', css: 'css', scss: 'scss', sql: 'sql', sh: 'bash',
+  bash: 'bash', zsh: 'bash', rs: 'rust', go: 'go', java: 'java',
+  kt: 'kotlin', rb: 'ruby', php: 'php', c: 'c', cpp: 'cpp', h: 'c',
+  cs: 'csharp', swift: 'swift', r: 'r', lua: 'lua', dart: 'dart',
+};
+
+/** 根据文件扩展名推断语言，用于代码高亮 */
+function detectLanguage(fileName: string): string | null {
+  const ext = fileName.split('.').pop()?.toLowerCase();
+  return ext ? (LANG_MAP[ext] ?? null) : null;
+}
+
+/** 判断是否为 markdown 文件 */
+function isMarkdown(fileName: string): boolean {
+  return /\.(md|mdx|markdown)$/i.test(fileName);
+}
+
+/** 文件图标选择（接收预计算结果，避免重复解析） */
+function FileIcon({ lang, md }: { lang: string | null; md: boolean }) {
+  if (md) return <FileText className="w-4 h-4 text-blue-400" />;
+  if (lang) return <FileCode className="w-4 h-4 text-emerald-400" />;
+  return <FileText className="w-4 h-4 text-indigo-400" />;
+}
+
+export function FileView({ fileName, content, mimeType, truncated }: FileViewProps) {
+  const [expanded, setExpanded] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const hasContent = typeof content === 'string' && content.length > 0;
+  const md = isMarkdown(fileName);
+  const lang = useMemo(() => detectLanguage(fileName), [fileName]);
+  const canPreview = hasContent && (md || lang !== null);
+  // 缓存 code fence 字符串，避免 copy/expand 等无关状态变化时重建，保护 MarkdownContent 的 memo
+  const codeFenceContent = useMemo(
+    () => (canPreview && lang) ? `\`\`\`${lang}\n${content}\n\`\`\`` : null,
+    [canPreview, lang, content],
+  );
+
+  const handleCopy = useCallback(() => {
+    if (!content) return;
+    navigator.clipboard.writeText(content).then(
+      () => { setCopied(true); setTimeout(() => setCopied(false), 2000); },
+      () => { /* clipboard unavailable — silently ignore */ },
+    );
+  }, [content]);
+
+  const handleDownload = useCallback(() => {
+    if (!content) return;
+    const blob = new Blob([content], { type: mimeType || 'text/plain;charset=utf-8' });
+    downloadBlob(blob, fileName);
+  }, [content, fileName, mimeType]);
+
+  /* 没有内容时仅显示文件卡片 */
+  if (!hasContent) {
+    return (
+      <div className="flex items-center gap-3 p-3 bg-zinc-900/60" style={{ border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 2px 8px rgba(77,108,248,0.06)', borderRadius: '0.75rem' }}>
+        <FileIcon lang={lang} md={md} />
+        <div className="min-w-0 flex-1">
+          <div className="text-sm text-zinc-200 truncate">{fileName}</div>
+          {mimeType && <div className="text-xs text-zinc-500">{mimeType}</div>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden bg-zinc-900/60" style={{ border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 2px 8px rgba(77,108,248,0.06)', borderRadius: '0.75rem' }}>
+      {/* 文件头部 */}
+      <div className="flex items-center gap-2 px-3 py-2 bg-zinc-800/40 border-b border-zinc-800/60">
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="flex items-center gap-2 flex-1 min-w-0 text-left hover:text-zinc-100 transition-colors"
+        >
+          {expanded ? <ChevronDown className="w-3.5 h-3.5 text-zinc-500 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />}
+          <FileIcon lang={lang} md={md} />
+          <span className="text-sm text-zinc-200 truncate">{fileName}</span>
+          {lang && <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">{lang}</span>}
+          {md && <span className="text-[10px] text-blue-400/70 uppercase tracking-wider shrink-0">preview</span>}
+        </button>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            onClick={handleCopy}
+            className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
+            title="复制内容"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            onClick={handleDownload}
+            className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
+            title="下载文件"
+          >
+            <Download className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* 文件内容 */}
+      {expanded && (
+        <div className="overflow-auto max-h-[500px]">
+          {md ? (
+            /* Markdown 渲染预览 */
+            <div className="p-4">
+              <MarkdownContent content={content!} />
+            </div>
+          ) : codeFenceContent ? (
+            /* 代码文件 — 用 MarkdownContent 渲染 code fence 以获得 rehype-highlight 语法高亮 */
+            <div className="p-4">
+              <MarkdownContent content={codeFenceContent} />
+            </div>
+          ) : (
+            /* 纯文本 / 无法识别的文件类型 */
+            <pre className="p-4 text-xs text-zinc-300 leading-relaxed whitespace-pre-wrap break-all">{content}</pre>
+          )}
+
+          {truncated && (
+            <div className="flex items-center gap-2 px-3 py-2 border-t border-zinc-800/50 text-xs text-amber-400/80 bg-amber-500/5">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>文件内容已截断，仅显示前 50,000 字符</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
