@@ -9,7 +9,14 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File as FastAPIFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Query,
+    UploadFile,
+    File as FastAPIFile,
+)
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -50,7 +57,9 @@ router = APIRouter(prefix="/api/skills", tags=["skills"])
 
 
 async def _generate_timeline_background(
-    skill_id: UUID, content: str, dispatched_at: str,
+    skill_id: UUID,
+    content: str,
+    dispatched_at: str,
 ) -> None:
     """后台任务：调用 LLM 提取时间线并写入数据库，不阻塞主请求。
 
@@ -65,18 +74,23 @@ async def _generate_timeline_background(
                 # 防竞态：若技能在后台执行期间被更新过，放弃写入
                 if skill.updated_at and skill.updated_at.isoformat() > dispatched_at:
                     logger.info(
-                        "后台时间线生成跳过: skill_id=%s（技能已被更新）", skill_id,
+                        "后台时间线生成跳过: skill_id=%s（技能已被更新）",
+                        skill_id,
                     )
                     return
                 skill.workflow_timeline = timeline
                 await db.commit()
-                logger.info("后台时间线生成完成: skill_id=%s, steps=%d", skill_id, len(timeline))
+                logger.info(
+                    "后台时间线生成完成: skill_id=%s, steps=%d", skill_id, len(timeline)
+                )
     except Exception as e:
         logger.error("后台时间线生成失败: skill_id=%s, error=%s", skill_id, e)
 
 
 async def _dispatch_timeline_if_needed(
-    s: Skill, background_tasks: BackgroundTasks, db: AsyncSession,
+    s: Skill,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession,
 ) -> None:
     """若技能标记了 _need_timeline，先提交事务再调度后台任务。
 
@@ -88,7 +102,9 @@ async def _dispatch_timeline_if_needed(
         await db.commit()
         background_tasks.add_task(
             _generate_timeline_background,
-            s.id, s.content, s.updated_at.isoformat() if s.updated_at else "",
+            s.id,
+            s.content,
+            s.updated_at.isoformat() if s.updated_at else "",
         )
 
 
@@ -204,9 +220,7 @@ async def my_skills(
 async def upload_skill_archive(
     background_tasks: BackgroundTasks,
     file: UploadFile = FastAPIFile(...),
-    current_user: User = Depends(
-        require_role(UserRole.DEVELOPER, UserRole.ADMIN, UserRole.SUPER_ADMIN),
-    ),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SkillResponse:
     """上传标准格式压缩包（zip/rar）导入技能。
@@ -310,8 +324,11 @@ async def update_skill(
         license_=body.license,
         compatibility=body.compatibility,
         allowed_tools=body.allowed_tools,
-        workflow_timeline=[s.model_dump() for s in body.workflow_timeline]
-        if body.workflow_timeline is not None else None,
+        workflow_timeline=(
+            [s.model_dump() for s in body.workflow_timeline]
+            if body.workflow_timeline is not None
+            else None
+        ),
     )
     await _dispatch_timeline_if_needed(s, background_tasks, db)
     return _to_skill_response(s)
