@@ -205,6 +205,58 @@
     --tw-prose-th-borders: var(--th-border);
     --tw-prose-td-borders: var(--th-border);
   }
+
+  /* ── Glassmorphism 效果层 ── */
+  --th-page-gradient: linear-gradient(135deg, #f0f4ff 0%, #e8eeff 40%, #f5f8ff 100%);
+  --glass-bg: rgba(255, 255, 255, 0.6);
+  --glass-bg-strong: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(77, 108, 248, 0.08);
+  --glass-shadow: 0 8px 32px rgba(77, 108, 248, 0.08);
+  --glass-shadow-sm: 0 2px 8px rgba(77, 108, 248, 0.06);
+  --th-divider-shadow: 0 1px 0 rgba(77, 108, 248, 0.06);
+  --radius: 0.75rem;
+
+  /* ── shadcn 基础变量覆盖 ── */
+  --background: #ffffff;
+  --foreground: #1e2d6b;
+  --card: #ffffff;
+  --card-foreground: #1e2d6b;
+  --popover: #ffffff;
+  --popover-foreground: #1e2d6b;
+  --border: rgba(77, 108, 248, 0.12);
+  --input: rgba(77, 108, 248, 0.12);
+  --ring: #4d6cf8;
+  --muted: #f5f8ff;
+  --muted-foreground: #5c6ea8;
+  --accent: #edf1fc;
+  --accent-foreground: #1e2d6b;
+  --secondary: #f0f4ff;
+  --secondary-foreground: #1e2d6b;
+  --primary: #4d6cf8;
+  --primary-foreground: #ffffff;
+
+  /* ── 缺失覆盖补全 ── */
+  .text-zinc-600 { color: #7c8fa8 !important; }
+  .text-zinc-700 { color: #6b7a99 !important; }
+  .text-zinc-800 { color: #5a6a8a !important; }
+  .bg-zinc-600 { background-color: #c8d0e4 !important; }
+  .bg-zinc-800\/30 { background-color: color-mix(in srgb, var(--th-bg-elevated) 30%, transparent) !important; }
+  .bg-zinc-800\/40 { background-color: color-mix(in srgb, var(--th-bg-elevated) 40%, transparent) !important; }
+  .bg-zinc-800\/80 { background-color: color-mix(in srgb, var(--th-bg-elevated) 80%, transparent) !important; }
+  .bg-zinc-700\/50 { background-color: color-mix(in srgb, var(--th-bg-elevated) 70%, transparent) !important; }
+  .bg-zinc-600\/50 { background-color: color-mix(in srgb, var(--th-bg-elevated) 60%, transparent) !important; }
+  .border-zinc-800\/30 { border-color: color-mix(in srgb, var(--th-border) 30%, transparent) !important; }
+  .border-zinc-800\/60 { border-color: color-mix(in srgb, var(--th-border) 60%, transparent) !important; }
+  .hover\:bg-zinc-800\/30:hover { background-color: color-mix(in srgb, var(--th-bg-elevated) 30%, transparent) !important; }
+  .hover\:bg-zinc-800\/50:hover { background-color: color-mix(in srgb, var(--th-bg-elevated) 50%, transparent) !important; }
+  .hover\:bg-zinc-600\/50:hover { background-color: color-mix(in srgb, var(--th-bg-elevated) 60%, transparent) !important; }
+  .hover\:bg-zinc-700\/50:hover { background-color: color-mix(in srgb, var(--th-bg-elevated) 70%, transparent) !important; }
+  .hover\:text-zinc-200:hover { color: var(--th-text-primary) !important; }
+  .hover\:text-zinc-300:hover { color: var(--th-text-secondary) !important; }
+  .hover\:text-indigo-300:hover { color: var(--th-accent) !important; }
+  .hover\:bg-indigo-500\/10:hover { background-color: var(--th-accent-dim) !important; }
+  .focus\:border-indigo-500:focus { border-color: var(--th-accent) !important; }
+  .hover\:border-zinc-700:hover { border-color: var(--th-border) !important; }
 }
 
 /* ── Markdown prose theme overrides ── */
