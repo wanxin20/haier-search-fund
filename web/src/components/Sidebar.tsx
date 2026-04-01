@@ -21,9 +21,9 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
   ];
 
   return (
-    <div className="w-16 hover:w-48 transition-all duration-300 ease-in-out bg-zinc-900 border-r border-zinc-800 flex flex-col items-center py-4 z-50 group overflow-hidden shrink-0">
+    <div className="w-16 hover:w-48 transition-all duration-300 ease-in-out flex flex-col items-center py-4 z-50 group overflow-hidden shrink-0" style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', boxShadow: '1px 0 0 var(--glass-border, rgba(77,108,248,0.08))' }}>
       <div className="mb-8 flex items-center justify-center w-full">
-        <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center shrink-0">
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 shadow-md" style={{ background: 'linear-gradient(135deg, #4d6cf8, #7b93ff)' }}>
           <span className="font-bold text-white text-sm">H</span>
         </div>
         <span className="ml-3 font-semibold text-zinc-100 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-300">
@@ -43,10 +43,10 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
                       onClick={() => setActiveModule(item.id)}
                       aria-label={item.label}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`flex items-center w-full p-2 rounded-lg transition-colors ${
+                      className={`flex items-center w-full p-2 rounded-lg transition-all ${
                         isActive
-                          ? 'bg-indigo-600/20 text-indigo-400'
-                          : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+                          ? 'bg-indigo-600/20 text-indigo-400 border-l-[3px] border-indigo-500 pl-[5px]'
+                          : 'text-zinc-400 hover:bg-white/40 hover:text-zinc-100 border-l-[3px] border-transparent pl-[5px]'
                       }`}
                     >
                       <item.icon className="w-5 h-5 shrink-0 mx-1" />
@@ -66,7 +66,7 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
       </nav>
 
       <div className="mt-auto w-full px-2">
-        <div className="flex items-center w-full p-2 border-t border-zinc-800 pt-4">
+        <div className="flex items-center w-full p-2 pt-4" style={{ boxShadow: '0 -1px 0 var(--glass-border, rgba(77,108,248,0.08))' }}>
           <Avatar className="w-8 h-8 shrink-0 mx-1">
             <AvatarFallback>{user?.display_name?.[0] ?? 'U'}</AvatarFallback>
           </Avatar>
