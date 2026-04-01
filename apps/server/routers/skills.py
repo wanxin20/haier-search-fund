@@ -9,16 +9,17 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, UploadFile, File as FastAPIFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File as FastAPIFile
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.server.db.session import get_db
+from apps.server.db.session import get_db, async_session_factory
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.rbac import require_role
 from apps.server.models.enums import SkillStatus, UserRole
 from apps.server.models.skill import Skill, SkillFile
 from apps.server.models.user import User
+from apps.server.middleware.errors import BusinessError
 from apps.server.schemas.common import MessageResponse
 from apps.server.dependencies.project_access import check_project_access
 from apps.server.schemas.skill import (
@@ -37,11 +38,58 @@ from apps.server.schemas.skill import (
     SkillReviewItem,
     SkillUpdate,
 )
-from apps.server.services.skill_service import SkillService
+from apps.server.services.skill_service import SkillService, _check_owner_or_admin
+from apps.server.services.timeline_service import extract_timeline
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/skills", tags=["skills"])
+
+
+# ── 后台任务：异步生成时间线 ──────────────────────────────────
+
+
+async def _generate_timeline_background(
+    skill_id: UUID, content: str, dispatched_at: str,
+) -> None:
+    """后台任务：调用 LLM 提取时间线并写入数据库，不阻塞主请求。
+
+    通过 dispatched_at 时间戳防止竞态：若技能在后台任务执行期间被手动编辑，
+    updated_at 会晚于 dispatched_at，此时放弃写入以保留用户的手动修改。
+    """
+    try:
+        async with async_session_factory() as db:
+            timeline = await extract_timeline(db, content)
+            if timeline:
+                skill = await SkillService.get_skill(db, skill_id)
+                # 防竞态：若技能在后台执行期间被更新过，放弃写入
+                if skill.updated_at and skill.updated_at.isoformat() > dispatched_at:
+                    logger.info(
+                        "后台时间线生成跳过: skill_id=%s（技能已被更新）", skill_id,
+                    )
+                    return
+                skill.workflow_timeline = timeline
+                await db.commit()
+                logger.info("后台时间线生成完成: skill_id=%s, steps=%d", skill_id, len(timeline))
+    except Exception as e:
+        logger.error("后台时间线生成失败: skill_id=%s, error=%s", skill_id, e)
+
+
+async def _dispatch_timeline_if_needed(
+    s: Skill, background_tasks: BackgroundTasks, db: AsyncSession,
+) -> None:
+    """若技能标记了 _need_timeline，先提交事务再调度后台任务。
+
+    FastAPI 的 BackgroundTasks 在 get_db() 依赖 cleanup 之前执行，
+    后台任务使用独立 session，若主事务未 commit 则查不到技能。
+    此处提前 commit 确保数据可见，get_db() 的后续 commit 为空操作。
+    """
+    if getattr(s, "_need_timeline", False):
+        await db.commit()
+        background_tasks.add_task(
+            _generate_timeline_background,
+            s.id, s.content, s.updated_at.isoformat() if s.updated_at else "",
+        )
 
 
 # ── 辅助函数 ──────────────────────────────────────────────────
@@ -84,6 +132,7 @@ def _to_detail_response(s: Skill) -> SkillDetailResponse:
         license=s.license,
         compatibility=s.compatibility,
         allowed_tools=s.allowed_tools,
+        workflow_timeline=s.workflow_timeline or [],
         files=[
             SkillFileResponse(
                 id=str(f.id),
@@ -153,6 +202,7 @@ async def my_skills(
 
 @router.post("/upload-archive")
 async def upload_skill_archive(
+    background_tasks: BackgroundTasks,
     file: UploadFile = FastAPIFile(...),
     current_user: User = Depends(
         require_role(UserRole.DEVELOPER, UserRole.ADMIN, UserRole.SUPER_ADMIN),
@@ -162,7 +212,7 @@ async def upload_skill_archive(
     """上传标准格式压缩包（zip/rar）导入技能。
 
     压缩包需包含 SKILL.md（含 frontmatter）以及可选的 scripts/references/assets 目录。
-    解析成功后创建草稿状态技能，压缩包不落盘。
+    解析成功后创建草稿状态技能，压缩包不落盘。导入后后台自动生成时间线。
     """
     content_bytes: bytes = await file.read()
     filename: str = file.filename or "unknown.zip"
@@ -172,6 +222,7 @@ async def upload_skill_archive(
         content_bytes,
         filename,
     )
+    await _dispatch_timeline_if_needed(s, background_tasks, db)
     return _to_skill_response(s)
 
 
@@ -201,12 +252,13 @@ async def list_skills(
 @router.post("")
 async def create_skill(
     body: SkillCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(
         require_role(UserRole.DEVELOPER, UserRole.ADMIN, UserRole.SUPER_ADMIN),
     ),
     db: AsyncSession = Depends(get_db),
 ) -> SkillResponse:
-    """创建技能（草稿状态），需要 developer 及以上权限"""
+    """创建技能（草稿状态），需要 developer 及以上权限。content 非空时后台生成时间线。"""
     s: Skill = await SkillService.create_skill(
         db,
         author_id=current_user.id,
@@ -221,6 +273,7 @@ async def create_skill(
         compatibility=body.compatibility,
         allowed_tools=body.allowed_tools,
     )
+    await _dispatch_timeline_if_needed(s, background_tasks, db)
     return _to_skill_response(s)
 
 
@@ -239,10 +292,11 @@ async def get_skill(
 async def update_skill(
     skill_id: UUID,
     body: SkillUpdate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SkillResponse:
-    """更新技能（仅作者或管理员可操作）"""
+    """更新技能（仅作者或管理员可操作）。content 变更时后台重新生成时间线。"""
     s: Skill = await SkillService.update_skill(
         db,
         skill_id,
@@ -256,7 +310,10 @@ async def update_skill(
         license_=body.license,
         compatibility=body.compatibility,
         allowed_tools=body.allowed_tools,
+        workflow_timeline=[s.model_dump() for s in body.workflow_timeline]
+        if body.workflow_timeline is not None else None,
     )
+    await _dispatch_timeline_if_needed(s, background_tasks, db)
     return _to_skill_response(s)
 
 
@@ -341,6 +398,26 @@ async def install_skill(
         installation_id=str(inst.id),
         installed_version=inst.installed_version,
     )
+
+
+# ── 时间线重新生成 ──────────────────────────────────────────
+
+
+@router.post("/{skill_id}/regenerate-timeline")
+async def regenerate_timeline(
+    skill_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SkillDetailResponse:
+    """从技能 content 重新生成工作流时间线（同步执行，覆盖现有）。仅作者或管理员可操作。"""
+    s: Skill = await SkillService.get_skill(db, skill_id)
+    _check_owner_or_admin(s, current_user)
+    if not s.content or not s.content.strip():
+        raise BusinessError(message="技能内容为空，无法生成时间线")
+    timeline = await extract_timeline(db, s.content)
+    s.workflow_timeline = timeline
+    await db.flush()
+    return _to_detail_response(s)
 
 
 # ── 下载与预览 ───────────────────────────────────────────────

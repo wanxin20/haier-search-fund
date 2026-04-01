@@ -35,12 +35,19 @@ export interface SkillReviewRecord {
   created_at: string | null;
 }
 
-/** 技能详情（含 content、附件、审核历史） */
+/** 工作流时间线步骤 */
+export interface WorkflowTimelineStep {
+  step: number;
+  title: string;
+}
+
+/** 技能详情（含 content、附件、审核历史、工作流时间线） */
 export interface SkillDetailRecord extends SkillRecord {
   content: string;
   license: string | null;
   compatibility: string | null;
   allowed_tools: string | null;
+  workflow_timeline: WorkflowTimelineStep[];
   files: SkillFileRecord[];
   reviews: SkillReviewRecord[];
 }
@@ -70,6 +77,7 @@ export interface SkillUpdateRequest {
   license?: string;
   compatibility?: string;
   allowed_tools?: string;
+  workflow_timeline?: WorkflowTimelineStep[];
 }
 
 /** 审核请求 */

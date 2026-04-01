@@ -140,6 +140,13 @@ export function deleteSkillFile(
   return api.delete(`/skills/${skillId}/files/${fileId}`);
 }
 
+/** 重新生成工作流时间线 */
+export function regenerateTimeline(
+  skillId: string
+): Promise<AxiosResponse<SkillDetailRecord>> {
+  return api.post(`/skills/${skillId}/regenerate-timeline`);
+}
+
 /** 上传标准格式压缩包导入技能 */
 export function uploadSkillArchive(
   file: File
