@@ -2,7 +2,7 @@
 name: company-analysis
 description: 公司全面分析智能体 — 基于企业内部深度保密数据与外部公开数据的分类、安全、标准化接入，  打造分层分类 OnePage 核心看板（概览层-维度层-明细层），动生成标准化企业运营分析报告，  支持 Word/PDF 导出，适配投资决策会议快速抓重点、深度查明细的需求。
 license: Apache-2.0
-compatibility: Python 3.11+ (pandas, matplotlib, python-docx)
+compatibility: Python 3.11+ (matplotlib, pandas, python-docx, markdown, weasyprint)
 allowed-tools: Bash(python:*) Read Write Glob Grep WebSearch WebFetch
 metadata:
   category: research

@@ -2,7 +2,7 @@
 name: investment-screening
 description: 投资标的筛选智能体 — 基于企业评价(60分)+技术评价(30分)+集团合作赋分(10分)三位一体  双定量评价模型，支持可配置权重/阈值/模型组合模板，实现漏斗式(初筛→复筛)标的分层筛选，  输出重点优势企业推荐名单。
 license: Apache-2.0
-compatibility: Python 3.11+ (pandas, matplotlib)
+compatibility: Python 3.11+ (matplotlib)
 allowed-tools: Bash(python:*) Read Write Glob Grep WebSearch WebFetch
 metadata:
   category: research

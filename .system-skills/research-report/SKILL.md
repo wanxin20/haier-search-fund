@@ -2,7 +2,7 @@
 name: research-report
 description: 帮助用户自动生成投资研究报告。当用户需要对某个行业或公司进行深度分析、撰写投研报告时使用此技能。支持数据采集、财务分析、行业对比和报告排版。
 license: Apache-2.0 
-compatibility: 需要 Python 3.11+ 和 pandas、matplotlib
+compatibility: Python 3.11+ (matplotlib, pandas)
 allowed-tools: Bash(python:*) Read Write Glob Grep
 metadata:
   category: research

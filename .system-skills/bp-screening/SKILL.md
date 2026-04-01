@@ -2,7 +2,7 @@
 name: bp-screening
 description: BP识别与初筛智能体 — 支持多格式商业计划书（BP）智能解析、关键信息结构化提取、  可预设自定义规则自动初筛、结构化JSON输出、企业主体一键入库，  实现从非结构化BP到标准化数据的全流程自动化处理。
 license: Apache-2.0
-compatibility: Python 3.11+ (pandas)
+compatibility: Python 3.11+ (pdfplumber, python-docx, python-pptx)
 allowed-tools: Bash(python:*) Read Write Glob Grep WebSearch WebFetch
 metadata:
   category: research

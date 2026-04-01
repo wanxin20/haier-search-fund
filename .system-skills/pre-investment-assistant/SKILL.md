@@ -2,7 +2,7 @@
 name: pre-investment-assistant
 description: 投前助手智能体 — 投资协议关键条款自动识别与结构化提取、条款风险智能提示、  时间节点提取与日程联动、投后条款履约跟踪，以及重要事件及时提醒。  覆盖"上传-解析-条款提取-AI风险提醒-日程联动-投后跟进"全流程。
 license: Apache-2.0
-compatibility: Python 3.11+ (pandas, pdfplumber, python-docx, pytesseract, matplotlib)
+compatibility: Python 3.11+ (pdfplumber, python-docx, Pillow, pytesseract)
 allowed-tools: Bash(python:*) Read Write Glob Grep WebSearch WebFetch
 metadata:
   category: research

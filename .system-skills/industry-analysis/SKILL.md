@@ -2,7 +2,7 @@
 name: industry-analysis
 description: 产业分析智能体 — 支持产业图谱搭建（一级-二级-三级层级）、多维可视化、  交易热点AI分析、健康度量化评价与预警、薄弱环节识别与投资方向参考，  输出标准化产业分析报告。
 license: Apache-2.0
-compatibility: Python 3.11+ (pandas, matplotlib, networkx)
+compatibility: Python 3.11+ (matplotlib, numpy)
 allowed-tools: Bash (python:*)  Read  Write  Glob  Grep  WebSearch  WebFetch
 metadata:
   category: research

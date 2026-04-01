@@ -2,7 +2,7 @@
 name: financial-report
 description: 财务报告识别智能体 — 支持多格式财报（PDF/Excel/图片）智能识别与结构化提取，  财务三表（资产负债表、利润表、现金流量表）数据编辑校验，标准化入库，  AI 财务经营分析与风险预警，标准化 API 接口对接投资业务系统。
 license: Apache-2.0
-compatibility: Python 3.11+ (pandas, openpyxl, pdfplumber, Pillow, matplotlib)
+compatibility: Python 3.11+ (matplotlib, numpy, pandas, pdfplumber)
 allowed-tools: Bash(python:*) Read Write Glob Grep WebSearch WebFetch
 metadata:
   category: finance
