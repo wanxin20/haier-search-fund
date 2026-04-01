@@ -1,22 +1,28 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { FileText, Folder, FolderOpen, Search, Database, BrainCircuit, BookOpen, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus, Paperclip, Pencil, Plug, ChevronRight, ChevronDown } from 'lucide-react';
+import { FileText, Folder, FolderOpen, Search, Database, RefreshCw, AlertCircle, Upload, Trash2, Zap, Loader2, Plus, Paperclip, Pencil, Plug, ChevronRight, ChevronDown, Activity, MessageSquare, Check, X } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
-import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getMemory, putMemory, deleteMemory, type MemoryItem } from '../../lib/api';
-import { getFileTree, createDirectory, uploadFileVFS, deleteFileVFS, indexFileVFS, downloadFileVFS, type VFSNode } from '../../lib/cloud-api';
+import { listProjectSessions, deleteSession, renameSession, type SessionInfo } from '../../lib/api';
+import { getFileTree, createDirectory, uploadFileVFS, deleteFileVFS, indexFileVFS, type VFSNode } from '../../lib/cloud-api';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { useProjectContext } from '../../contexts/ProjectContext';
+import type { TokenUsage } from '../../hooks/useAgent';
 import type { InjectedFile } from './Workspace';
 
 interface LeftPaneProps {
   onInjectFile: (file: InjectedFile) => void;
+  injectedFiles: InjectedFile[];
+  usage: TokenUsage | null;
+  projectId: string;
+  currentSessionId: string | null;
+  onSwitchSession: (sessionId: string) => Promise<void>;
+  onNewSession: () => void;
 }
 
-export function LeftPane({ onInjectFile }: LeftPaneProps) {
+export function LeftPane({ onInjectFile, injectedFiles, usage, projectId, currentSessionId, onSwitchSession, onNewSession }: LeftPaneProps) {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       <div className="p-4 border-b border-zinc-800 shrink-0">
@@ -31,7 +37,7 @@ export function LeftPane({ onInjectFile }: LeftPaneProps) {
           <TabsList className="w-full grid grid-cols-3 bg-zinc-900 border border-zinc-800">
             <TabsTrigger value="files" className="text-xs text-zinc-400 hover:text-white transition-colors">文件</TabsTrigger>
             <TabsTrigger value="mcp" className="text-xs text-zinc-400 hover:text-white transition-colors">MCP</TabsTrigger>
-            <TabsTrigger value="context" className="text-xs text-zinc-400 hover:text-white transition-colors">记忆</TabsTrigger>
+            <TabsTrigger value="context" className="text-xs text-zinc-400 hover:text-white transition-colors">上下文</TabsTrigger>
           </TabsList>
         </div>
 
@@ -50,7 +56,14 @@ export function LeftPane({ onInjectFile }: LeftPaneProps) {
         </TabsContent>
 
         <TabsContent value="context" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
-          <MemoryTab />
+          <ContextTab
+            injectedFiles={injectedFiles}
+            usage={usage}
+            projectId={projectId}
+            currentSessionId={currentSessionId}
+            onSwitchSession={onSwitchSession}
+            onNewSession={onNewSession}
+          />
         </TabsContent>
       </Tabs>
     </div>
@@ -101,7 +114,6 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [indexing, setIndexing] = useState<string | null>(null);
-  const [injecting, setInjecting] = useState<string | null>(null);
   const [creatingDir, setCreatingDir] = useState(false);
   const [newDirName, setNewDirName] = useState('');
   const toast = useToast();
@@ -227,19 +239,10 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
     }
   };
 
-  // 注入：下载文件内容并注入对话
-  const handleInject = async (node: VFSNode) => {
-    setInjecting(node.id);
-    try {
-      const blob = await downloadFileVFS(node.id);
-      const content = await blob.text();
-      onInjectFile({ name: node.name, path: node.path, content });
-      showToast(`已注入 ${node.name}`);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '下载失败');
-    } finally {
-      setInjecting(null);
-    }
+  // 注入文件引用到对话（不下载内容，由 agent 自行读取）
+  const handleInject = (node: VFSNode) => {
+    onInjectFile({ id: node.id, name: node.name, path: node.path, size: node.size });
+    showToast(`已引用 ${node.name}`);
   };
 
   // 创建文件夹
@@ -386,7 +389,6 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
               childrenMap={childrenMap}
               expanded={expanded}
               indexing={indexing}
-              injecting={injecting}
               uploading={uploading}
               matchesSearch={matchesSearch}
               onToggle={toggleDir}
@@ -405,7 +407,7 @@ function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) => void
 
 // 递归树节点组件
 function FileTreeNode({
-  node, depth, childrenMap, expanded, indexing, injecting, uploading, matchesSearch,
+  node, depth, childrenMap, expanded, indexing, uploading, matchesSearch,
   onToggle, onIndex, onInject, onDelete, onUploadToDir, onDropToDir,
 }: {
   node: VFSNode;
@@ -413,7 +415,6 @@ function FileTreeNode({
   childrenMap: Map<string | null, VFSNode[]>;
   expanded: Set<string>;
   indexing: string | null;
-  injecting: string | null;
   uploading: boolean;
   matchesSearch: (name: string) => boolean;
   onToggle: (id: string) => void;
@@ -483,8 +484,8 @@ function FileTreeNode({
             </button>
           )}
           {!isDir && (
-            <button onClick={() => onInject(node)} disabled={injecting === node.id} className="p-1 rounded text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10" title="注入到对话上下文">
-              {injecting === node.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Paperclip className="w-3.5 h-3.5" />}
+            <button onClick={() => onInject(node)} className="p-1 rounded text-zinc-500 hover:text-emerald-400 hover:bg-emerald-500/10" title="引用到对话">
+              <Paperclip className="w-3.5 h-3.5" />
             </button>
           )}
           <button onClick={() => onDelete(node.id, node.name)} className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-500/10" title="删除">
@@ -504,7 +505,6 @@ function FileTreeNode({
               childrenMap={childrenMap}
               expanded={expanded}
               indexing={indexing}
-              injecting={injecting}
               uploading={uploading}
               matchesSearch={matchesSearch}
               onToggle={onToggle}
@@ -526,216 +526,307 @@ function FileTreeNode({
   );
 }
 
-// ── Memory Tab ──
+// ── Context Tab ──
 
-function MemoryTab() {
-  const [memories, setMemories] = useState<MemoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [showAdd, setShowAdd] = useState(false);
-  const [newKey, setNewKey] = useState('');
-  const [newValue, setNewValue] = useState('');
-  const [newCategory, setNewCategory] = useState('general');
-  const [saving, setSaving] = useState(false);
-  const toast = useToast();
-  const reqId = useRef(0);
+function formatTokens(n: number): string {
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
+  return String(n);
+}
 
-  const load = async () => {
-    const id = ++reqId.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getMemory();
-      if (id !== reqId.current) return;
-      setMemories(data);
-    } catch (e: unknown) {
-      if (id !== reqId.current) return;
-      setError(e instanceof Error ? e.message : '加载失败');
-    } finally {
-      if (id === reqId.current) setLoading(false);
-    }
-  };
+/**
+ * 将 SDK 模型 ID 格式化为可读名称。
+ * 支持格式:
+ *   "claude-sonnet-4-20250514"   → "Claude Sonnet 4"
+ *   "claude-opus-4-1-20250514"   → "Claude Opus 4.1"
+ *   "claude-3-5-sonnet-20241022" → "Claude Sonnet 3.5"
+ */
+function formatModelName(model: string): string {
+  // 新格式: claude-{family}-{ver}(-{date})
+  const newFmt = model.match(/^claude-([a-z]+)-(\d+(?:[.-]\d+)?)/);
+  if (newFmt) {
+    const family = newFmt[1].charAt(0).toUpperCase() + newFmt[1].slice(1);
+    const version = newFmt[2].replace('-', '.');
+    return `Claude ${family} ${version}`;
+  }
+  // 旧格式: claude-{major}-{minor}-{family}(-{date})
+  const oldFmt = model.match(/^claude-(\d+)-(\d+)-([a-z]+)/);
+  if (oldFmt) {
+    const family = oldFmt[3].charAt(0).toUpperCase() + oldFmt[3].slice(1);
+    return `Claude ${family} ${oldFmt[1]}.${oldFmt[2]}`;
+  }
+  return model;
+}
 
-  useEffect(() => { load(); }, []);
+interface ContextTabProps {
+  injectedFiles: InjectedFile[];
+  usage: TokenUsage | null;
+  projectId: string;
+  currentSessionId: string | null;
+  onSwitchSession: (sessionId: string) => Promise<void>;
+  onNewSession: () => void;
+}
 
-  const showToastMsg = toast.show;
+function ContextTab({ injectedFiles, usage, projectId, currentSessionId, onSwitchSession, onNewSession }: ContextTabProps) {
+
+  // ── 会话列表状态 ──
+  const [sessions, setSessions] = useState<SessionInfo[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const confirm = useConfirm();
 
-  const handleAdd = async () => {
-    if (!newKey.trim() || !newValue.trim()) return;
-    setSaving(true);
+  const loadSessions = useCallback(async () => {
+    if (!projectId) return;
+    setSessionsLoading(true);
     try {
-      await putMemory(newKey.trim(), newValue.trim(), newCategory.trim() || 'general');
-      showToastMsg('记忆已保存');
-      setNewKey('');
-      setNewValue('');
-      setNewCategory('general');
-      setShowAdd(false);
-      await load();
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '保存失败');
+      const data = await listProjectSessions(projectId);
+      setSessions(data);
+    } catch {
+      // 静默处理
     } finally {
-      setSaving(false);
+      setSessionsLoading(false);
     }
-  };
+  }, [projectId]);
 
-  const handleDelete = async (key: string) => {
+  // 项目切换时重新加载会话列表
+  useEffect(() => { loadSessions(); }, [loadSessions]);
+
+  // 当 currentSessionId 变化且不在列表中时（新建会话后），刷新一次列表
+  const refreshedForSession = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      currentSessionId &&
+      currentSessionId !== refreshedForSession.current &&
+      sessions.length > 0 &&
+      !sessions.some(s => s.session_id === currentSessionId)
+    ) {
+      refreshedForSession.current = currentSessionId;
+      loadSessions();
+    }
+  }, [currentSessionId, sessions, loadSessions]);
+
+  const handleSessionChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value;
+    if (value === '__new__') {
+      onNewSession();
+    } else if (value) {
+      onSwitchSession(value);
+    }
+  }, [onSwitchSession, onNewSession]);
+
+  const handleDeleteSession = useCallback(async () => {
+    if (!currentSessionId) return;
+    const currentTitle = sessions.find(s => s.session_id === currentSessionId)?.title || '当前会话';
     const ok = await confirm({
-      title: '删除记忆',
-      description: `确定要删除记忆「${key}」吗？此操作不可撤销。`,
+      title: '删除会话',
+      description: `确定要删除「${currentTitle}」吗？对话记录将永久丢失。`,
       confirmLabel: '删除',
       variant: 'destructive',
     });
     if (!ok) return;
     try {
-      await deleteMemory(key);
-      showToastMsg('已删除');
-      await load();
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '删除失败');
+      await deleteSession(currentSessionId);
+      // 切换到下一个可用会话，或新建空会话
+      const remaining = sessions.filter(s => s.session_id !== currentSessionId);
+      if (remaining.length > 0) {
+        await onSwitchSession(remaining[0].session_id);
+      } else {
+        onNewSession();
+      }
+      await loadSessions();
+    } catch {
+      // 静默处理
     }
-  };
+  }, [currentSessionId, sessions, confirm, onSwitchSession, onNewSession, loadSessions]);
 
-  const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [editValue, setEditValue] = useState('');
+  const handleStartRename = useCallback((session: SessionInfo) => {
+    setRenamingId(session.session_id);
+    setRenameValue(session.title);
+  }, []);
 
-  const startEdit = (m: MemoryItem) => {
-    setEditingKey(m.key);
-    setEditValue(m.value);
-  };
-
-  const handleEdit = async (key: string, category: string) => {
-    if (!editValue.trim()) return;
+  const handleConfirmRename = useCallback(async () => {
+    if (!renamingId || !renameValue.trim()) return;
     try {
-      await putMemory(key, editValue.trim(), category);
-      showToastMsg('已更新');
-      setEditingKey(null);
-      await load();
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '更新失败');
+      await renameSession(renamingId, renameValue.trim());
+      setRenamingId(null);
+      await loadSessions();
+    } catch {
+      // 静默处理
     }
-  };
+  }, [renamingId, renameValue, loadSessions]);
 
-  // Group by category
-  const grouped = memories.reduce<Record<string, MemoryItem[]>>((acc, m) => {
-    (acc[m.category] ??= []).push(m);
-    return acc;
-  }, {});
+  // 上下文占用计算 — 用最新一轮 inputTokens 近似当前上下文窗口占用
+  // 模型上下文窗口: Sonnet/Opus 4 均为 200K
+  const MAX_CONTEXT = 200_000;
+  const { contextTokens, contextPct } = useMemo(() => {
+    const ctx = usage?.inputTokens ?? 0;
+    return { contextTokens: ctx, contextPct: Math.min(100, Math.round((ctx / MAX_CONTEXT) * 100)) };
+  }, [usage]);
+
+  /** 格式化会话时间 */
+  const formatSessionDate = (dateStr: string) => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    const now = new Date();
+    const diff = now.getTime() - d.getTime();
+    if (diff < 86400000) return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    if (diff < 604800000) return d.toLocaleDateString('zh-CN', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+  };
 
   return (
     <ScrollArea className="flex-1 -mx-4 px-4">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider flex items-center gap-2">
-          <BrainCircuit className="w-4 h-4" /> 长期记忆
-        </h3>
-        <div className="flex gap-1">
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-indigo-400" onClick={() => setShowAdd(!showAdd)} title="新增记忆">
-            <Plus className="w-3 h-3" />
-          </Button>
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-zinc-100" onClick={load}>
-            <RefreshCw className="w-3 h-3" />
-          </Button>
-        </div>
-      </div>
+      <div className="space-y-5">
 
-      {/* Toast */}
-      {toast.message && (
-        <div className="mb-2 px-3 py-1.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400">
-          {toast.message}
-        </div>
-      )}
-
-      {/* Add form */}
-      {showAdd && (
-        <div className="mb-4 p-3 rounded-lg bg-zinc-900 border border-zinc-800 space-y-2">
-          <Input
-            placeholder="键 (key)"
-            value={newKey}
-            onChange={(e) => setNewKey((e.target as HTMLInputElement).value)}
-            className="bg-zinc-800 border-zinc-700 text-sm h-8"
-          />
-          <Input
-            placeholder="值 (value)"
-            value={newValue}
-            onChange={(e) => setNewValue((e.target as HTMLInputElement).value)}
-            className="bg-zinc-800 border-zinc-700 text-sm h-8"
-          />
-          <Input
-            placeholder="分类 (默认 general)"
-            value={newCategory}
-            onChange={(e) => setNewCategory((e.target as HTMLInputElement).value)}
-            className="bg-zinc-800 border-zinc-700 text-sm h-8"
-          />
-          <div className="flex gap-2 justify-end">
-            <Button variant="ghost" size="sm" onClick={() => setShowAdd(false)} className="text-xs h-7">取消</Button>
-            <Button size="sm" onClick={handleAdd} disabled={saving || !newKey.trim() || !newValue.trim()} className="text-xs h-7 bg-indigo-600 hover:bg-indigo-700">
-              {saving ? '保存中...' : '保存'}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {loading && <div className="text-sm text-zinc-500 py-4 text-center">加载中...</div>}
-      {error && <div className="text-sm text-red-400 py-2">{error}</div>}
-      {!loading && memories.length === 0 && (
-        <div className="text-sm text-zinc-500 py-4 text-center">暂无记忆</div>
-      )}
-
-      <div className="space-y-4" role="list" aria-label="记忆列表">
-        {(Object.entries(grouped) as [string, MemoryItem[]][]).map(([category, items]) => (
-          <div key={category}>
-            <div className="text-xs text-zinc-500 uppercase tracking-wider mb-2 flex items-center gap-2">
-              <BookOpen className="w-3 h-3" />
-              {category}
-              <Badge variant="secondary" className="text-[10px] bg-zinc-800">{items.length}</Badge>
-            </div>
-            <div className="space-y-1">
-              {items.map((m) => (
-                <div key={m.key} className="group p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs">
-                  {editingKey === m.key ? (
-                    <div className="space-y-1.5">
-                      <div className="text-zinc-300 font-medium">{m.key}</div>
-                      <Input
-                        value={editValue}
-                        onChange={(e) => setEditValue((e.target as HTMLInputElement).value)}
-                        className="bg-zinc-800 border-zinc-700 text-sm h-7"
-                        autoFocus
-                        onKeyDown={(e) => { if (e.key === 'Enter') handleEdit(m.key, m.category); if (e.key === 'Escape') setEditingKey(null); }}
-                      />
-                      <div className="flex gap-1.5 justify-end">
-                        <Button variant="ghost" size="sm" onClick={() => setEditingKey(null)} className="text-[10px] h-6 px-2">取消</Button>
-                        <Button size="sm" onClick={() => handleEdit(m.key, m.category)} className="text-[10px] h-6 px-2 bg-indigo-600 hover:bg-indigo-700">保存</Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-start gap-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="text-zinc-300 font-medium">{m.key}</div>
-                        <div className="text-zinc-500 mt-0.5 line-clamp-2">{m.value}</div>
-                      </div>
-                      <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 shrink-0">
-                        <button
-                          onClick={() => startEdit(m)}
-                          className="p-1 text-zinc-500 hover:text-indigo-400"
-                          title="编辑"
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(m.key)}
-                          className="p-1 text-zinc-500 hover:text-red-400"
-                          title="删除"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
+        {/* ── Section 1: 会话切换 ── */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider flex items-center gap-2">
+              <MessageSquare className="w-4 h-4" /> 会话
+            </h3>
+            <div className="flex gap-1">
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-indigo-400" onClick={onNewSession} title="新建会话">
+                <Plus className="w-3 h-3" />
+              </Button>
+              {currentSessionId && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-zinc-400 hover:text-indigo-400"
+                    onClick={() => {
+                      const s = sessions.find(s => s.session_id === currentSessionId);
+                      if (s) handleStartRename(s);
+                    }}
+                    title="重命名会话"
+                  >
+                    <Pencil className="w-3 h-3" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="h-7 w-7 text-zinc-400 hover:text-red-400" onClick={handleDeleteSession} title="删除当前会话">
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </>
+              )}
             </div>
           </div>
-        ))}
+
+          {/* 会话下拉选择器 */}
+          <div className="bg-zinc-900 rounded-lg border border-zinc-800 overflow-hidden">
+            {renamingId ? (
+              <div className="flex items-center gap-1 p-2">
+                <Input
+                  value={renameValue}
+                  onChange={(e) => setRenameValue((e.target as HTMLInputElement).value)}
+                  className="bg-zinc-800 border-zinc-700 text-sm h-7 flex-1"
+                  autoFocus
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleConfirmRename();
+                    if (e.key === 'Escape') setRenamingId(null);
+                  }}
+                />
+                <button onClick={handleConfirmRename} className="p-1 text-emerald-400 hover:text-emerald-300" title="确认">
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button onClick={() => setRenamingId(null)} className="p-1 text-zinc-500 hover:text-zinc-300" title="取消">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <select
+                value={currentSessionId ?? ''}
+                onChange={handleSessionChange}
+                className="w-full bg-zinc-900 text-zinc-200 text-sm px-3 py-2.5 border-0 outline-none cursor-pointer appearance-none"
+                style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%2371717a\' stroke-width=\'2\'%3E%3Cpath d=\'M6 9l6 6 6-6\'/%3E%3C/svg%3E")', backgroundRepeat: 'no-repeat', backgroundPosition: 'right 8px center' }}
+              >
+                {!currentSessionId && <option value="">新会话</option>}
+                {sessions.map(s => (
+                  <option key={s.session_id} value={s.session_id}>
+                    {s.title || '未命名会话'} — {formatSessionDate(s.created_at)}
+                  </option>
+                ))}
+                <option value="__new__">+ 新建会话</option>
+              </select>
+            )}
+          </div>
+
+          {sessionsLoading && (
+            <div className="flex items-center gap-2 text-zinc-500 text-xs">
+              <Loader2 className="w-3 h-3 animate-spin" /> 加载会话列表...
+            </div>
+          )}
+
+          {!sessionsLoading && sessions.length > 0 && (
+            <div className="text-xs text-zinc-500">
+              共 {sessions.length} 个会话
+            </div>
+          )}
+        </div>
+
+        {/* ── Section 2: 当前上下文 ── */}
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider flex items-center gap-2">
+            <Paperclip className="w-4 h-4" /> 当前上下文
+          </h3>
+          <div className="bg-zinc-900 rounded-lg p-3 border border-zinc-800 text-sm text-zinc-300">
+            {injectedFiles.length === 0 ? (
+              <p className="text-zinc-500 text-xs">暂无注入文件</p>
+            ) : (
+              <div className="space-y-1.5">
+                {injectedFiles.map(f => (
+                  <div key={f.id} className="flex items-center gap-2">
+                    <FileText className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span className="text-xs truncate flex-1">{f.name}</span>
+                    {f.size != null && <span className="text-[10px] text-zinc-600 shrink-0">{formatSize(f.size)}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── Section 3: 资源使用情况 ── */}
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium text-zinc-400 uppercase tracking-wider flex items-center gap-2">
+            <Activity className="w-4 h-4" /> 资源使用情况
+          </h3>
+          <div className="bg-zinc-900 rounded-lg p-3 border border-zinc-800 text-sm text-zinc-300 space-y-3">
+            {/* 当前模型 */}
+            {usage?.model && (
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-zinc-500">模型</span>
+                <span className="text-indigo-400 font-mono">{formatModelName(usage.model)}</span>
+              </div>
+            )}
+            {/* 上下文窗口占用 */}
+            <div>
+              <div className="flex justify-between mb-1 text-xs">
+                <span>上下文占用</span>
+                <span className="text-indigo-400">{usage ? `${formatTokens(contextTokens)} / 200K` : '—'}</span>
+              </div>
+              <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${contextPct > 80 ? 'bg-amber-500' : ''}`}
+                  style={{ width: `${contextPct}%`, ...(contextPct <= 80 ? { background: 'linear-gradient(90deg, #4d6cf8, #7b93ff)' } : {}) }}
+                />
+              </div>
+            </div>
+            {/* 输入/输出/费用明细 */}
+            {usage && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
+                <span>输入: {formatTokens(usage.inputTokens)}</span>
+                <span>输出: {formatTokens(usage.outputTokens)}</span>
+                {usage.costUsd > 0 && <span className="text-amber-400">${usage.costUsd.toFixed(4)}</span>}
+              </div>
+            )}
+            {/* 注入文件数量 */}
+            <div className="flex items-center gap-2 text-xs">
+              <div className={`w-2 h-2 rounded-full ${injectedFiles.length > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
+              <span>已注入 {injectedFiles.length} 个文件</span>
+            </div>
+          </div>
+        </div>
+
       </div>
     </ScrollArea>
   );
