@@ -57,15 +57,24 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
     <ConfirmContext value={confirm}>
       {children}
       <Dialog open={open} onOpenChange={(val) => { if (!val) handleCancel(); }}>
-        <DialogContent showCloseButton={false} className="bg-zinc-900 border border-zinc-700 text-zinc-100">
+        <DialogContent
+          showCloseButton={false}
+          className="text-zinc-800"
+          style={{
+            background: '#fff',
+            border: '1px solid rgba(77,108,248,0.12)',
+            boxShadow: '0 20px 60px rgba(30,45,107,0.15)',
+            borderRadius: '1rem',
+          }}
+        >
           <DialogHeader>
-            <DialogTitle className="text-zinc-100">{options.title}</DialogTitle>
-            <DialogDescription className="text-zinc-400">
+            <DialogTitle className="text-zinc-800">{options.title}</DialogTitle>
+            <DialogDescription className="text-zinc-500">
               {options.description}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="bg-zinc-900/50 border-zinc-800">
-            <Button variant="outline" onClick={handleCancel} className="border-zinc-700 text-zinc-300 hover:bg-zinc-800">
+          <DialogFooter className="bg-zinc-50 border-zinc-200">
+            <Button variant="outline" onClick={handleCancel} className="border-zinc-300 text-zinc-600 hover:bg-zinc-100">
               {options.cancelLabel ?? '取消'}
             </Button>
             <Button
