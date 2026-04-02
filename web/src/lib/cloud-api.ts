@@ -211,9 +211,8 @@ export async function cloudAuthStatus(): Promise<{ authenticated: boolean; user?
  * 从 haier_agent 的 /health 或配置获取，或使用默认值。
  */
 export function initCloudUrl(serverUrl: string) {
-  if (!localStorage.getItem(CLOUD_URL_KEY)) {
-    localStorage.setItem(CLOUD_URL_KEY, serverUrl);
-  }
+  // 始终以 haier_agent 返回的 server_url 为准，覆盖旧值
+  localStorage.setItem(CLOUD_URL_KEY, serverUrl);
 }
 
 // ── Projects ──

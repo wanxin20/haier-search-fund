@@ -13,7 +13,7 @@ class AppSettings(BaseSettings):
     chroma_path: str = ""
     skills_dir: str = ""
     port: int = Field(default=8765, ge=1024, le=65535)
-    server_url: str = "https://api.haier-agent.com"
+    server_url: str = ""
     default_model: str = "claude-sonnet-4-20250514"
     anthropic_api_key: str = ""
     anthropic_base_url: str = ""
@@ -34,9 +34,7 @@ class AppSettings(BaseSettings):
         extra = "ignore"
 
     def model_post_init(self, __context):  # type: ignore[override]
-        base_dir = Path(
-            os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent")
-        )
+        base_dir = Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent"))
         base_dir.mkdir(parents=True, exist_ok=True)
         if not self.db_path:
             self.db_path = str(base_dir / "local.db")
