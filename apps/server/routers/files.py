@@ -100,10 +100,11 @@ async def upload(
         visibility=visibility,
     )
 
+    # 先提交文件记录，确保后续操作（索引、返回）都基于已落库的数据
+    await db.commit()
+
     index_on_upload = await _should_index_on_upload(db)
     if index_on_upload:
-        # 提前提交事务，确保后台索引任务能通过独立 session 查到文件记录
-        await db.commit()
         background_tasks.add_task(
             _auto_index_file, str(f.id), str(project_id), str(user.id),
         )
