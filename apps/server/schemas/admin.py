@@ -19,7 +19,6 @@ class RecentAudit(BaseModel):
 
 class DashboardResponse(BaseModel):
     users: int
-    workspaces: int
     projects: int
     projects_by_stage: dict[str, int]  # OK: simple str->int mapping
     files: int

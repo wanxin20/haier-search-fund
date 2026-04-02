@@ -1,4 +1,4 @@
-"""Project CRUD routes with stage management."""
+"""Project CRUD routes with stage management and member management."""
 
 from __future__ import annotations
 
@@ -13,20 +13,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
-from apps.server.middleware.errors import ForbiddenError
+from apps.server.middleware.rbac import require_permission
 from apps.server.models.audit import AuditLog
 from apps.server.models.project import Project
 from apps.server.models.user import User
-from apps.server.services.project_service import ProjectService
+from apps.server.services.project_service import ProjectService, ProjectMemberService
 from apps.server.schemas.project import (
     ProjectCreate, ProjectUpdate, StageUpdate,
     ProjectResponse, ProjectListResponse,
+    ProjectMemberResponse, ProjectMemberListResponse, AddProjectMemberRequest,
     TimelineEvent, TimelineEventDetail, TimelineResponse,
 )
 from apps.server.schemas.common import MessageResponse
 from apps.server.dependencies.project_access import (
-    _is_admin, _is_workspace_member, _is_workspace_owner,
-    require_project_access,
+    _is_admin,
+    require_project_access, require_project_owner_or_admin,
 )
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -37,34 +38,28 @@ def _to_project_response(p: Project) -> ProjectResponse:
         id=str(p.id),
         name=p.name,
         description=p.description,
-        workspace_id=str(p.workspace_id),
         owner_id=str(p.owner_id) if p.owner_id else None,
         stage=p.stage,
         priority=p.priority,
+        member_count=len(p.members) if p.members else 0,
         created_at=p.created_at.isoformat() if p.created_at else None,
         updated_at=p.updated_at.isoformat() if p.updated_at else None,
     )
 
 
+# ── 项目 CRUD ────────────────────────────────────────────────
+
+
 @router.get("")
 async def list_projects(
-    workspace_id: UUID | None = Query(None),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ProjectListResponse:
-    """列出项目。
-
-    - 传 workspace_id：返回该工作空间下所有项目（需为成员）
-    - 不传：返回用户所有所在工作空间的项目（admin 返回全部）
-    """
-    if workspace_id and not _is_admin(current_user):
-        if not await _is_workspace_member(db, workspace_id, current_user.id):
-            raise ForbiddenError(code="NOT_WORKSPACE_MEMBER", message="您不是该工作空间的成员")
-
+    """列出项目。admin 查看全部；其他用户查看自己是成员的项目。"""
     items, total = await ProjectService.list_projects(
-        db, workspace_id=workspace_id, offset=offset, limit=limit, current_user=current_user
+        db, offset=offset, limit=limit, current_user=current_user
     )
     return ProjectListResponse(
         items=[_to_project_response(p) for p in items],
@@ -75,19 +70,14 @@ async def list_projects(
 @router.post("")
 async def create_project(
     body: ProjectCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_permission("project:write")),
     db: AsyncSession = Depends(get_db),
 ) -> ProjectResponse:
-    """创建项目。仅 workspace owner（组长）或 admin 可创建。"""
-    if not _is_admin(current_user) and not await _is_workspace_owner(db, body.workspace_id, current_user.id):
-        raise ForbiddenError(
-            code="NOT_WORKSPACE_OWNER",
-            message="仅工作空间创建者（组长）或管理员可在该工作空间下创建项目",
-        )
+    """创建项目。GROUP_LEADER / ADMIN / SUPER_ADMIN 可创建，创建者自动成为组长。"""
     p = await ProjectService.create_project(
-        db, body.workspace_id, current_user.id, body.name, body.description
+        db, current_user.id, body.name, body.description
     )
-    logger.info("创建项目: name=%s, workspace_id=%s, by user=%s", body.name, body.workspace_id, current_user.username)
+    logger.info("创建项目: name=%s, by user=%s", body.name, current_user.username)
     return _to_project_response(p)
 
 
@@ -122,7 +112,7 @@ async def delete_project(
     current_user: User = Depends(require_project_access()),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    """删除项目（仅 workspace owner 或 admin）。"""
+    """删除项目（仅项目组长或 admin）。"""
     await ProjectService.delete_project(db, project_id, current_user)
     logger.info("删除项目: project_id=%s, by user=%s", project_id, current_user.username)
     return MessageResponse(detail="已删除")
@@ -185,3 +175,72 @@ async def project_timeline(
             for log in logs
         ],
     )
+
+
+# ── 项目成员管理 ──────────────────────────────────────────────
+
+
+@router.get("/{project_id}/members")
+async def list_members(
+    project_id: UUID,
+    _user: User = Depends(require_project_access()),
+    db: AsyncSession = Depends(get_db),
+) -> ProjectMemberListResponse:
+    """列出项目所有成员。"""
+    members = await ProjectMemberService.list_members(db, project_id)
+    return ProjectMemberListResponse(
+        items=[
+            ProjectMemberResponse(
+                user_id=str(m.user_id),
+                username=m.user.username if m.user else "",
+                display_name=m.user.display_name if m.user else None,
+                role=m.role,
+                joined_at=m.created_at.isoformat() if m.created_at else None,
+            )
+            for m in members
+        ],
+        total=len(members),
+    )
+
+
+@router.post("/{project_id}/members")
+async def add_member(
+    project_id: UUID,
+    body: AddProjectMemberRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ProjectMemberResponse:
+    """添加项目成员（仅组长或管理员可操作）。"""
+    member = await ProjectMemberService.add_member(
+        db, project_id, UUID(body.user_id), current_user
+    )
+    # 重新查询以获取 user 关系
+    from sqlalchemy.orm import selectinload
+    from apps.server.models.project import ProjectMember
+    result = await db.execute(
+        select(ProjectMember)
+        .options(selectinload(ProjectMember.user))
+        .where(ProjectMember.id == member.id)
+    )
+    m = result.scalar_one()
+    logger.info("添加项目成员: project_id=%s, user_id=%s, by user=%s", project_id, body.user_id, current_user.username)
+    return ProjectMemberResponse(
+        user_id=str(m.user_id),
+        username=m.user.username if m.user else "",
+        display_name=m.user.display_name if m.user else None,
+        role=m.role,
+        joined_at=m.created_at.isoformat() if m.created_at else None,
+    )
+
+
+@router.delete("/{project_id}/members/{user_id}")
+async def remove_member(
+    project_id: UUID,
+    user_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """移除项目成员（仅组长或管理员可操作）。"""
+    await ProjectMemberService.remove_member(db, project_id, user_id, current_user)
+    logger.info("移除项目成员: project_id=%s, user_id=%s, by user=%s", project_id, user_id, current_user.username)
+    return MessageResponse(detail="已移除成员")

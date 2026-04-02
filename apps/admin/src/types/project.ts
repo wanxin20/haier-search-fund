@@ -2,16 +2,15 @@ export interface ProjectRecord {
   id: string;
   name: string;
   description: string | null;
-  workspace_id: string;
   owner_id: string | null;
   stage: string;
   priority: string;
+  member_count: number | null;
   created_at: string | null;
   updated_at?: string | null;
 }
 
 export interface CreateProjectRequest {
-  workspace_id: string;
   name: string;
   description?: string;
 }
@@ -26,6 +25,21 @@ export interface StageUpdateRequest {
   stage: string;
 }
 
+// ── 项目成员 ─────────────────────────────────────────────────
+
+export interface ProjectMember {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  role: "owner" | "member";
+  joined_at: string | null;
+}
+
+export interface ProjectMemberListResponse {
+  items: ProjectMember[];
+  total: number;
+}
+
 // ── 文件树 ────────────────────────────────────────────────────
 
 export interface FileTreeNode {
@@ -36,6 +50,10 @@ export interface FileTreeNode {
   parent_id: string | null;
   size: number | null;
   mime_type: string | null;
+  visibility?: "personal" | "project";
+  owner_id?: string | null;
+  shared_file_id?: string | null;
+  shared_from_id?: string | null;
   children?: FileTreeNode[];
 }
 

@@ -5,13 +5,16 @@ import uuid as uuid_mod
 from typing import BinaryIO
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.server.middleware.errors import NotFoundError
+from apps.server.middleware.errors import ConflictError, ForbiddenError, NotFoundError
 from apps.server.models.file import Directory, File
+from apps.server.models.enums import FileVisibility
+from apps.server.models.user import User
 from apps.server.schemas.file import FileTreeNode
 from apps.server.storage.base import FileStorage
+from apps.server.dependencies.project_access import _is_admin, _is_project_owner
 
 
 class FileService:
@@ -54,6 +57,8 @@ class FileService:
         filename: str,
         data: BinaryIO,
         mime_type: str | None = None,
+        owner_id: UUID | None = None,
+        visibility: str = FileVisibility.PROJECT,
     ) -> File:
         content = data.read()
         checksum = hashlib.sha256(content).hexdigest()
@@ -84,6 +89,8 @@ class FileService:
             size=size,
             storage_key=storage_key,
             checksum=checksum,
+            owner_id=owner_id,
+            visibility=visibility,
         )
         db.add(file_record)
         await db.flush()
@@ -97,16 +104,36 @@ class FileService:
         content = await self._storage.load(file_record.storage_key)
         return file_record, content
 
-    async def get_tree(self, db: AsyncSession, project_id: UUID) -> list[FileTreeNode]:
-        """Return a flat list of directories and files for a project."""
+    async def get_tree(
+        self,
+        db: AsyncSession,
+        project_id: UUID,
+        current_user: User | None = None,
+    ) -> list[FileTreeNode]:
+        """返回项目的目录树（文件 + 目录），按可见性过滤。
+
+        返回规则：
+        - visibility=project 的文件（所有项目成员可见）
+        - visibility=personal 且 owner_id=当前用户 的文件（仅自己可见）
+        """
         dirs_result = await db.execute(
             select(Directory)
             .where(Directory.project_id == project_id)
             .order_by(Directory.path)
         )
-        files_result = await db.execute(
-            select(File).where(File.project_id == project_id).order_by(File.path)
-        )
+
+        # 文件查询：项目文件 + 当前用户的个人文件
+        file_q = select(File).where(File.project_id == project_id)
+        if current_user and not _is_admin(current_user):
+            from sqlalchemy import or_
+            file_q = file_q.where(
+                or_(
+                    File.visibility == FileVisibility.PROJECT,
+                    (File.visibility == FileVisibility.PERSONAL) & (File.owner_id == current_user.id),
+                )
+            )
+        files_result = await db.execute(file_q.order_by(File.path))
+
         tree: list[FileTreeNode] = []
         for d in dirs_result.scalars().all():
             tree.append(
@@ -128,15 +155,122 @@ class FileService:
                     parent_id=str(f.directory_id) if f.directory_id else None,
                     size=f.size,
                     mime_type=f.mime_type,
+                    visibility=f.visibility,
+                    owner_id=str(f.owner_id) if f.owner_id else None,
+                    shared_file_id=str(f.shared_file_id) if f.shared_file_id else None,
+                    shared_from_id=str(f.shared_from_id) if f.shared_from_id else None,
                 )
             )
         return tree
 
-    async def delete_file(self, db: AsyncSession, file_id: UUID) -> None:
+    async def share_to_project(
+        self,
+        db: AsyncSession,
+        file_id: UUID,
+        current_user: User,
+    ) -> File:
+        """将个人文件共享到项目（复制一份记录，共用物理文件）。
+
+        规则：
+        1. 原文件必须是 personal 且 owner_id=当前用户
+        2. shared_file_id 非空则已共享，禁止重复
+        3. 创建新 File 记录 B（visibility=project, shared_from_id=A.id）
+        4. 回写 A.shared_file_id = B.id
+        """
+        result = await db.execute(select(File).where(File.id == file_id))
+        original = result.scalar_one_or_none()
+        if not original:
+            raise NotFoundError("文件不存在")
+
+        if original.visibility != FileVisibility.PERSONAL:
+            raise ForbiddenError(code="NOT_PERSONAL_FILE", message="仅个人文件可共享到项目")
+
+        if original.owner_id != current_user.id and not _is_admin(current_user):
+            raise ForbiddenError(code="NOT_FILE_OWNER", message="仅文件所有者可执行共享操作")
+
+        if original.shared_file_id is not None:
+            raise ConflictError("该文件已共享到项目，不可重复共享")
+
+        # 创建项目文件副本 B
+        shared_file = File(
+            project_id=original.project_id,
+            directory_id=original.directory_id,
+            name=original.name,
+            path=original.path,
+            mime_type=original.mime_type,
+            size=original.size,
+            storage_key=original.storage_key,  # 共用物理文件
+            checksum=original.checksum,
+            version=original.version,
+            metadata_=original.metadata_,
+            owner_id=current_user.id,  # 记录谁共享的
+            visibility=FileVisibility.PROJECT,
+            shared_from_id=original.id,  # 溯源
+        )
+        db.add(shared_file)
+        await db.flush()
+
+        # 回写原文件的共享标记
+        original.shared_file_id = shared_file.id
+        await db.flush()
+
+        return shared_file
+
+    async def delete_file(
+        self,
+        db: AsyncSession,
+        file_id: UUID,
+        current_user: User | None = None,
+    ) -> None:
+        """删除文件，处理共享关联和物理文件引用计数。
+
+        权限规则：
+        - personal 文件：仅 owner 本人或管理员可删
+        - project 文件：项目组长或管理员可删
+
+        共享关联处理：
+        - 删个人文件 A（有 shared_file_id=B）：清空 B 的 shared_from_id
+        - 删项目文件 B（有 shared_from_id=A）：清空 A 的 shared_file_id
+        物理文件：仅当无其他 File 引用同一 storage_key 时才删除。
+        """
         result = await db.execute(select(File).where(File.id == file_id))
         file_record = result.scalar_one_or_none()
         if not file_record:
-            raise NotFoundError("File not found")
-        await self._storage.delete(file_record.storage_key)
+            raise NotFoundError("文件不存在")
+
+        # 权限校验
+        if current_user:
+            if file_record.visibility == FileVisibility.PERSONAL:
+                if file_record.owner_id != current_user.id and not _is_admin(current_user):
+                    raise ForbiddenError(code="NOT_FILE_OWNER", message="仅文件所有者或管理员可删除个人文件")
+            else:
+                # 项目文件：需要项目组长或管理员权限
+                if not _is_admin(current_user) and not await _is_project_owner(db, file_record.project_id, current_user.id):
+                    raise ForbiddenError(code="NOT_PROJECT_OWNER", message="仅项目组长或管理员可删除项目文件")
+
+        # 处理共享关联
+        if file_record.shared_file_id:
+            # 本文件是个人文件 A，已共享为 B → 清空 B 的 shared_from_id
+            b_result = await db.execute(select(File).where(File.id == file_record.shared_file_id))
+            b_file = b_result.scalar_one_or_none()
+            if b_file:
+                b_file.shared_from_id = None
+
+        if file_record.shared_from_id:
+            # 本文件是项目文件 B，共享自 A → 清空 A 的 shared_file_id
+            a_result = await db.execute(select(File).where(File.id == file_record.shared_from_id))
+            a_file = a_result.scalar_one_or_none()
+            if a_file:
+                a_file.shared_file_id = None
+
+        storage_key = file_record.storage_key
         await db.delete(file_record)
         await db.flush()
+
+        # 检查 storage_key 引用计数，无其他引用则删物理文件
+        ref_count_result = await db.execute(
+            select(func.count()).select_from(File).where(File.storage_key == storage_key)
+        )
+        ref_count = ref_count_result.scalar() or 0
+        if ref_count == 0:
+            await self._storage.delete(storage_key)

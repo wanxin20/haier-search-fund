@@ -3,7 +3,6 @@ export * from "./auth";
 export * from "./user";
 export * from "./project";
 export * from "./skill";
-export * from "./workspace";
 export * from "./workflow";
 export * from "./announcement";
 export * from "./config";

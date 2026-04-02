@@ -2,22 +2,25 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   Card, Tabs, Tag, Table, Tree, Timeline, Button, Descriptions, Spin, message, Empty,
+  List, Avatar, Space, Tooltip,
 } from "antd";
 import {
-  ArrowLeftOutlined, FileOutlined, FolderOutlined,
+  ArrowLeftOutlined, FileOutlined, FolderOutlined, ShareAltOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { DataNode } from "antd/es/tree";
+import type { AxiosError } from "axios";
 import type {
   ProjectRecord, FileTreeNode, IndexStatusItem, MemoryRecord, WfRecord,
-  TimelineEvent, WsRecord,
+  TimelineEvent, ProjectMember, ApiErrorResponse,
 } from "../types";
-import { getProject, getProjectTimeline } from "../services/projects";
-import { getFileTree } from "../services/files";
+import { getProject, getProjectTimeline, listProjectMembers } from "../services/projects";
+import { getFileTree, shareFileToProject } from "../services/files";
 import { getIndexStatus } from "../services/knowledge";
 import { listMemories } from "../services/memory";
 import { listWorkflows } from "../services/workflows";
-import { listWorkspaces } from "../services/workspaces";
+import { useAuth } from "../contexts/AuthContext";
 
 // ── 常量映射 ──────────────────────────────────────────────────
 
@@ -54,14 +57,56 @@ function formatSize(bytes: number | null): string {
 
 // ── 文件树 → Ant Design Tree 数据 ────────────────────────────
 
-function toTreeData(nodes: FileTreeNode[]): DataNode[] {
-  return nodes.map((n) => ({
-    key: n.id,
-    title: `${n.name}${n.type === "file" && n.size != null ? ` (${formatSize(n.size)})` : ""}`,
-    icon: n.type === "directory" ? <FolderOutlined /> : <FileOutlined />,
-    children: n.children ? toTreeData(n.children) : undefined,
-    isLeaf: n.type === "file",
-  }));
+function toTreeData(
+  nodes: FileTreeNode[],
+  options?: {
+    onShare?: (id: string) => void;
+    onDelete?: (id: string) => void;
+    currentUserId?: string;
+  },
+): DataNode[] {
+  return nodes.map((n) => {
+    let titleContent: React.ReactNode = `${n.name}${n.type === "file" && n.size != null ? ` (${formatSize(n.size)})` : ""}`;
+
+    if (n.type === "file") {
+      const tags: React.ReactNode[] = [];
+      if (n.visibility === "personal") {
+        tags.push(<Tag key="personal" color="blue" style={{ marginLeft: 8 }}>个人</Tag>);
+        if (n.shared_file_id) {
+          tags.push(<Tag key="shared" color="green" style={{ marginLeft: 4 }}>已共享</Tag>);
+        }
+      }
+      if (n.shared_from_id) {
+        tags.push(<Tag key="from" color="cyan" style={{ marginLeft: 4 }}>来自共享</Tag>);
+      }
+
+      const actions: React.ReactNode[] = [];
+      // 个人文件且未共享 → 显示共享按钮
+      if (n.visibility === "personal" && !n.shared_file_id && options?.onShare) {
+        actions.push(
+          <Tooltip key="share" title="共享到项目">
+            <Button type="link" size="small" icon={<ShareAltOutlined />} onClick={() => options.onShare!(n.id)} />
+          </Tooltip>
+        );
+      }
+
+      titleContent = (
+        <span>
+          {n.name} {n.size != null && <span style={{ color: "#999" }}>({formatSize(n.size)})</span>}
+          {tags}
+          {actions}
+        </span>
+      );
+    }
+
+    return {
+      key: n.id,
+      title: titleContent,
+      icon: n.type === "directory" ? <FolderOutlined /> : <FileOutlined />,
+      children: n.children ? toTreeData(n.children, options) : undefined,
+      isLeaf: n.type === "file",
+    };
+  });
 }
 
 // ── 主组件 ────────────────────────────────────────────────────
@@ -69,10 +114,14 @@ function toTreeData(nodes: FileTreeNode[]): DataNode[] {
 export default function ProjectDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [project, setProject] = useState<ProjectRecord | null>(null);
-  const [wsName, setWsName] = useState<string>("");
   const [loading, setLoading] = useState(true);
+
+  // 成员
+  const [members, setMembers] = useState<ProjectMember[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
 
   // Tab 数据
   const [fileTree, setFileTree] = useState<FileTreeNode[]>([]);
@@ -96,22 +145,25 @@ export default function ProjectDetail() {
     if (!id) return;
     setLoading(true);
     getProject(id)
-      .then((res) => {
-        setProject(res.data);
-        // 获取工作空间名称
-        listWorkspaces({ offset: 0, limit: 200 }).then((wsRes) => {
-          const ws = wsRes.data.items.find((w: WsRecord) => w.id === res.data.workspace_id);
-          if (ws) setWsName(ws.name);
-        });
-      })
+      .then((res) => setProject(res.data))
       .catch(() => message.error("加载项目信息失败"))
       .finally(() => setLoading(false));
   }, [id]);
 
+  // ── 成员加载 ───────────────────────────────────────────────
+
+  const loadMembers = () => {
+    if (!id) return;
+    setMembersLoading(true);
+    listProjectMembers(id)
+      .then((res) => setMembers(res.data.items))
+      .finally(() => setMembersLoading(false));
+  };
+
   // ── Tab 数据加载 ────────────────────────────────────────────
 
   const loadFiles = () => {
-    if (!id || fileTree.length > 0) return;
+    if (!id) return;
     setFilesLoading(true);
     getFileTree(id)
       .then((res) => setFileTree(res.data))
@@ -164,6 +216,19 @@ export default function ProjectDetail() {
     else if (key === "memory") loadMemories();
     else if (key === "workflows") loadWorkflows();
     else if (key === "timeline") loadTimeline();
+    else if (key === "members") loadMembers();
+  };
+
+  // ── 文件共享 ───────────────────────────────────────────────
+
+  const handleShareFile = async (fileId: string) => {
+    try {
+      await shareFileToProject(fileId);
+      message.success("已共享到项目");
+      loadFiles();
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "共享失败");
+    }
   };
 
   // ── 知识库表格列 ────────────────────────────────────────────
@@ -219,6 +284,11 @@ export default function ProjectDetail() {
     },
   ];
 
+  // ── 文件树分类 ─────────────────────────────────────────────
+
+  const projectFiles = fileTree.filter((f) => f.type === "directory" || f.visibility === "project");
+  const personalFiles = fileTree.filter((f) => f.type === "file" && f.visibility === "personal");
+
   // ── 渲染 ────────────────────────────────────────────────────
 
   if (loading) return <Spin style={{ display: "block", margin: "80px auto" }} size="large" />;
@@ -245,7 +315,7 @@ export default function ProjectDetail() {
           <Descriptions.Item label="优先级">
             <Tag color={PRIORITY_COLORS[project.priority]}>{PRIORITY_LABELS[project.priority] || project.priority}</Tag>
           </Descriptions.Item>
-          <Descriptions.Item label="工作空间">{wsName || project.workspace_id}</Descriptions.Item>
+          <Descriptions.Item label="成员数">{project.member_count ?? 0} 人</Descriptions.Item>
           <Descriptions.Item label="创建时间">
             {project.created_at ? new Date(project.created_at).toLocaleString("zh-CN") : "-"}
           </Descriptions.Item>
@@ -263,16 +333,34 @@ export default function ProjectDetail() {
         <Tabs defaultActiveKey="files" onChange={handleTabChange} items={[
           {
             key: "files",
-            label: "文件",
+            label: "项目文件",
             children: filesLoading ? (
               <Spin style={{ display: "block", margin: "40px auto" }} />
-            ) : fileTree.length === 0 ? (
-              <Empty description="暂无文件" />
+            ) : projectFiles.length === 0 ? (
+              <Empty description="暂无项目文件" />
             ) : (
               <Tree
                 showIcon
                 defaultExpandAll
-                treeData={toTreeData(fileTree)}
+                treeData={toTreeData(projectFiles)}
+              />
+            ),
+          },
+          {
+            key: "personal",
+            label: "我的文件",
+            children: filesLoading ? (
+              <Spin style={{ display: "block", margin: "40px auto" }} />
+            ) : personalFiles.length === 0 ? (
+              <Empty description="暂无个人文件" />
+            ) : (
+              <Tree
+                showIcon
+                defaultExpandAll
+                treeData={toTreeData(personalFiles, {
+                  onShare: handleShareFile,
+                  currentUserId: user?.id,
+                })}
               />
             ),
           },
@@ -315,6 +403,35 @@ export default function ProjectDetail() {
                 loading={workflowsLoading}
                 pagination={false}
                 locale={{ emptyText: "暂无工作流" }}
+              />
+            ),
+          },
+          {
+            key: "members",
+            label: "项目成员",
+            children: membersLoading ? (
+              <Spin style={{ display: "block", margin: "40px auto" }} />
+            ) : members.length === 0 ? (
+              <Empty description="暂无成员" />
+            ) : (
+              <List
+                dataSource={members}
+                renderItem={(item) => (
+                  <List.Item>
+                    <List.Item.Meta
+                      avatar={<Avatar icon={<UserOutlined />} />}
+                      title={
+                        <Space>
+                          {item.display_name || item.username}
+                          <Tag color={item.role === "owner" ? "gold" : "default"}>
+                            {item.role === "owner" ? "组长" : "成员"}
+                          </Tag>
+                        </Space>
+                      }
+                      description={item.username}
+                    />
+                  </List.Item>
+                )}
               />
             ),
           },

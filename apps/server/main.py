@@ -27,7 +27,6 @@ from apps.server.routers import (
     sync,
     users,
     workflows,
-    workspaces,
 )
 
 def _setup_logging() -> None:
@@ -119,7 +118,6 @@ register_exception_handlers(app)
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(roles.router)
-app.include_router(workspaces.router)
 app.include_router(projects.router)
 app.include_router(files.router)
 app.include_router(skills.router)

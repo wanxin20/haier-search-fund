@@ -12,7 +12,7 @@ from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
 from apps.server.models.enums import TriggerType, WorkflowStatus
 from apps.server.schemas.workflow import TriggerConfig, WorkflowStep
-from apps.server.dependencies.project_access import _is_admin, _is_workspace_member
+from apps.server.dependencies.project_access import _is_admin, _is_project_member
 
 
 class WorkflowService:
@@ -64,15 +64,15 @@ class WorkflowService:
 
     @staticmethod
     async def _check_ownership(db: AsyncSession, wf: Workflow, current_user: User) -> None:
-        """校验当前用户是否有权限操作工作流：admin 或工作空间成员均可。"""
+        """校验当前用户是否有权限操作工作流：admin 或项目成员均可。"""
         if _is_admin(current_user):
             return
         result = await db.execute(select(Project).where(Project.id == wf.project_id))
         project = result.scalar_one_or_none()
         if not project:
             raise NotFoundError("工作流关联的项目不存在")
-        if not await _is_workspace_member(db, project.workspace_id, current_user.id):
-            raise ForbiddenError(code="NOT_WORKSPACE_MEMBER", message="您不是该工作流所属工作空间的成员")
+        if not await _is_project_member(db, project.id, current_user.id):
+            raise ForbiddenError(code="NOT_PROJECT_MEMBER", message="您不是该工作流所属项目的成员")
 
     @staticmethod
     async def update_workflow(

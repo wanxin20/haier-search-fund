@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Card, Col, Row, Statistic, Table, Spin } from "antd";
-import { UserOutlined, AppstoreOutlined, ProjectOutlined, ThunderboltOutlined, FileOutlined } from "@ant-design/icons";
+import { UserOutlined, ProjectOutlined, ThunderboltOutlined, FileOutlined } from "@ant-design/icons";
 import type { DashboardData } from "../types";
 import { getDashboard } from "../services/admin";
 
@@ -25,9 +25,6 @@ export default function Dashboard() {
       <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} lg={6}>
           <Card><Statistic title="用户总数" value={data.users} prefix={<UserOutlined />} /></Card>
-        </Col>
-        <Col xs={24} sm={12} lg={6}>
-          <Card><Statistic title="工作空间" value={data.workspaces} prefix={<AppstoreOutlined />} /></Card>
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <Card><Statistic title="项目总数" value={data.projects} prefix={<ProjectOutlined />} /></Card>

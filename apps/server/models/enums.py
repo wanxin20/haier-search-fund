@@ -13,7 +13,7 @@ class UserRole(StrEnum):
     """用户角色，权限从高到低：super_admin > admin > group_leader > developer > user（与 conventions.json 一致）"""
     SUPER_ADMIN = "super_admin"      # 系统最高权限，可管理全局配置
     ADMIN = "admin"                  # 管理员，用户管理、技能审核、系统监控
-    GROUP_LEADER = "group_leader"    # 组长，可创建工作空间、管理成员、创建项目
+    GROUP_LEADER = "group_leader"    # 组长，可创建项目、管理成员
     DEVELOPER = "developer"          # 开发者，可上传和管理技能
     USER = "user"                    # 普通用户，使用 Agent、管理项目和文件
 
@@ -24,12 +24,20 @@ class UserStatus(StrEnum):
     DISABLED = "disabled"   # 已禁用
 
 
-# ── 工作空间成员相关 ──────────────────────────────────────────
+# ── 项目成员相关 ──────────────────────────────────────────────
 
-class WorkspaceMemberRole(StrEnum):
-    """工作空间成员角色：owner 为创建者（组长），member 为被邀请成员"""
-    OWNER = "owner"   # 工作空间创建者，拥有全部管理权限
-    MEMBER = "member" # 普通成员，可读写该工作空间下所有项目
+class ProjectMemberRole(StrEnum):
+    """项目成员角色：owner 为组长（创建者），member 为被邀请成员"""
+    OWNER = "owner"   # 项目组长，拥有项目管理权限
+    MEMBER = "member" # 普通成员，可读写项目内容
+
+
+# ── 文件可见性 ────────────────────────────────────────────────
+
+class FileVisibility(StrEnum):
+    """文件可见性"""
+    PERSONAL = "personal"  # 仅上传者可见
+    PROJECT = "project"    # 项目成员均可见
 
 
 # ── 项目相关 ──────────────────────────────────────────────────

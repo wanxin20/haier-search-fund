@@ -1,8 +1,8 @@
-"""File management routes: upload, download, tree, directory, delete, thumbnail.
+"""File management routes: upload, download, tree, directory, delete, share, thumbnail.
 
 路径风格与 03-服务端接口与数据库.md 保持一致。
 上传后根据 system_config.knowledge_index.index_on_upload 自动触发知识库索引。
-所有涉及 project_id 的接口均校验用户是否为该项目所属工作空间的成员。
+所有涉及 project_id 的接口均校验用户是否为该项目的成员。
 """
 
 from __future__ import annotations
@@ -23,10 +23,11 @@ from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.errors import AppError, NotFoundError
 from apps.server.models.user import User
 from apps.server.models.file import File, Directory
+from apps.server.models.enums import FileVisibility
 from apps.server.services.file_service import FileService
 from apps.server.storage.local import LocalFileStorage
 from apps.server.schemas.file import (
-    DirectoryCreate, DirectoryResponse, FileUploadResponse, FileTreeNode,
+    DirectoryCreate, DirectoryResponse, FileUploadResponse, FileTreeNode, FileShareResponse,
 )
 from apps.server.schemas.common import MessageResponse
 from apps.server.dependencies.project_access import check_project_access, require_project_access
@@ -54,7 +55,7 @@ async def create_directory(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> DirectoryResponse:
-    """创建文件夹（需为该项目所属工作空间的成员）。"""
+    """创建文件夹（需为项目成员）。"""
     await check_project_access(db, UUID(body.project_id), current_user)
     d = await _file_service.mkdir(db, UUID(body.project_id), body.name, UUID(body.parent_id) if body.parent_id else None)
     return DirectoryResponse(id=str(d.id), name=d.name, path=d.path)
@@ -64,13 +65,18 @@ async def create_directory(
 async def upload(
     project_id: UUID = Query(...),
     directory_id: UUID | None = Query(None),
+    visibility: str = Query(FileVisibility.PROJECT, description="文件可见性: personal 或 project"),
     file: UploadFile = FastAPIFile(...),
     background_tasks: BackgroundTasks = BackgroundTasks(),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> FileUploadResponse:
-    """文件上传（需为该项目所属工作空间的成员）。上传后自动触发知识库索引。"""
+    """文件上传（需为项目成员）。上传后自动触发知识库索引。"""
     await check_project_access(db, project_id, user)
+
+    # 校验 visibility 值
+    if visibility not in (FileVisibility.PERSONAL, FileVisibility.PROJECT):
+        raise AppError(code="INVALID_VISIBILITY", message="visibility 必须为 personal 或 project", status_code=400)
 
     filename = file.filename or "untitled"
     ext = os.path.splitext(filename)[1].lower()
@@ -89,7 +95,9 @@ async def upload(
         )
 
     f = await _file_service.upload(
-        db, project_id, directory_id, filename, file.file, file.content_type
+        db, project_id, directory_id, filename, file.file, file.content_type,
+        owner_id=user.id,
+        visibility=visibility,
     )
 
     index_on_upload = await _should_index_on_upload(db)
@@ -100,9 +108,10 @@ async def upload(
             _auto_index_file, str(f.id), str(project_id), str(user.id),
         )
 
-    logger.info("文件上传: file=%s, size=%s, project_id=%s, by user=%s", filename, f.size, project_id, user.username)
+    logger.info("文件上传: file=%s, size=%s, visibility=%s, project_id=%s, by user=%s", filename, f.size, visibility, project_id, user.username)
     return FileUploadResponse(
         id=str(f.id), name=f.name, path=f.path, size=f.size, mime_type=f.mime_type,
+        visibility=f.visibility, owner_id=str(f.owner_id) if f.owner_id else None,
     )
 
 
@@ -130,7 +139,7 @@ async def get_thumbnail(
     path: str,
     _user: User = Depends(get_current_user),
 ) -> Response:
-    """缩略图访问（知识库图片/视频帧预览）。仅需认证，不校验工作空间（缩略图无敏感数据）。"""
+    """缩略图访问（知识库图片/视频帧预览）。仅需认证，不校验项目（缩略图无敏感数据）。"""
     try:
         content = await _storage.load(path)
     except FileNotFoundError:
@@ -145,12 +154,56 @@ async def get_thumbnail(
 @router.get("/tree/{project_id}")
 async def tree(
     project_id: UUID,
-    # project_id 是路径参数，直接使用依赖
-    _user: User = Depends(require_project_access()),
+    current_user: User = Depends(require_project_access()),
     db: AsyncSession = Depends(get_db),
 ) -> list[FileTreeNode]:
-    """目录树（需为该项目所属工作空间的成员）。"""
-    return await _file_service.get_tree(db, project_id)
+    """目录树（需为项目成员）。按可见性过滤：项目文件 + 当前用户的个人文件。"""
+    return await _file_service.get_tree(db, project_id, current_user)
+
+
+@router.post("/{file_id}/share")
+async def share_to_project(
+    file_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> FileShareResponse:
+    """将个人文件共享到项目（复制一份记录到项目文件，共用物理文件）。
+
+    规则：
+    - 仅 visibility=personal 的文件可共享
+    - 仅文件所有者可操作
+    - 不可重复共享（shared_file_id 非空时拒绝）
+    - 共享后个人目录仍可见，项目目录也可见
+    """
+    # 先校验项目访问权限
+    file_result = await db.execute(select(File).where(File.id == file_id))
+    file_obj = file_result.scalar_one_or_none()
+    if not file_obj:
+        raise NotFoundError("文件不存在")
+    await check_project_access(db, file_obj.project_id, current_user)
+
+    shared = await _file_service.share_to_project(db, file_id, current_user)
+
+    # 共享后自动触发知识库索引
+    index_on_upload = await _should_index_on_upload(db)
+    if index_on_upload:
+        await db.commit()
+        from fastapi import BackgroundTasks
+        import asyncio
+        asyncio.get_event_loop().create_task(
+            _auto_index_file(str(shared.id), str(shared.project_id), str(current_user.id))
+        )
+
+    logger.info("文件共享到项目: file_id=%s → shared_id=%s, by user=%s", file_id, shared.id, current_user.username)
+    return FileShareResponse(
+        id=str(shared.id),
+        name=shared.name,
+        path=shared.path,
+        size=shared.size,
+        mime_type=shared.mime_type,
+        visibility=shared.visibility,
+        shared_from_id=str(shared.shared_from_id),
+    )
 
 
 @router.delete("/{item_id}")
@@ -159,13 +212,18 @@ async def delete_item(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    """删除文件或目录（需为所属项目的工作空间成员；目录级联删除子目录和文件）。"""
+    """删除文件或目录（需为项目成员；目录级联删除子目录和文件）。
+
+    文件删除权限：
+    - 个人文件：仅所有者或管理员
+    - 项目文件：项目组长或管理员
+    """
     # 先查文件表
     file_result = await db.execute(select(File).where(File.id == item_id))
     file_obj = file_result.scalar_one_or_none()
     if file_obj:
         await check_project_access(db, file_obj.project_id, current_user)
-        await _file_service.delete_file(db, item_id)
+        await _file_service.delete_file(db, item_id, current_user)
         logger.info("删除文件: id=%s, name=%s, by user=%s", item_id, file_obj.name, current_user.username)
         return MessageResponse(detail="已删除")
 

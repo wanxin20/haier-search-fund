@@ -2,13 +2,13 @@ import api from "./api";
 import type { AxiosResponse } from "axios";
 import type {
   PaginatedResponse, ProjectRecord, CreateProjectRequest, UpdateProjectRequest,
+  ProjectMemberListResponse, ProjectMember,
   TimelineResponse,
 } from "../types";
 
 export function listProjects(params: {
   offset: number;
   limit: number;
-  workspace_id?: string;
 }): Promise<AxiosResponse<PaginatedResponse<ProjectRecord>>> {
   return api.get("/projects", { params });
 }
@@ -49,4 +49,26 @@ export function updateProjectStage(
   stage: string
 ): Promise<AxiosResponse<ProjectRecord>> {
   return api.put(`/projects/${projectId}/stage`, { stage });
+}
+
+// ── 项目成员管理 ─────────────────────────────────────────────
+
+export function listProjectMembers(
+  projectId: string
+): Promise<AxiosResponse<ProjectMemberListResponse>> {
+  return api.get(`/projects/${projectId}/members`);
+}
+
+export function addProjectMember(
+  projectId: string,
+  userId: string
+): Promise<AxiosResponse<ProjectMember>> {
+  return api.post(`/projects/${projectId}/members`, { user_id: userId });
+}
+
+export function removeProjectMember(
+  projectId: string,
+  userId: string
+): Promise<AxiosResponse<{ detail: string }>> {
+  return api.delete(`/projects/${projectId}/members/${userId}`);
 }

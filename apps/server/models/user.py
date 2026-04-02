@@ -20,10 +20,9 @@ class User(UUIDMixin, TimestampMixin, Base):
     )
 
     # Relationships
-    workspaces = relationship("Workspace", back_populates="owner", lazy="selectin")
     projects = relationship("Project", back_populates="owner", lazy="selectin")
-    # 作为成员参与的工作空间（通过 workspace_members 关联）
-    workspace_memberships = relationship("WorkspaceMember", back_populates="user", lazy="selectin")
+    # 作为成员参与的项目（通过 project_members 关联）
+    project_memberships = relationship("ProjectMember", back_populates="user", lazy="selectin")
 
     def __repr__(self) -> str:
         return f"<User {self.username}>"

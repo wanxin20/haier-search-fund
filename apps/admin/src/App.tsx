@@ -7,7 +7,6 @@ import {
   UserOutlined,
   ProjectOutlined,
   ThunderboltOutlined,
-  AppstoreOutlined,
   BranchesOutlined,
   SettingOutlined,
   AuditOutlined,
@@ -24,7 +23,6 @@ import ProjectDetail from "./pages/ProjectDetail";
 import Skills from "./pages/Skills";
 import SkillCreate from "./pages/SkillCreate";
 import SkillDetail from "./pages/SkillDetail";
-import Workspaces from "./pages/Workspaces";
 import Workflows from "./pages/Workflows";
 import Announcements from "./pages/Announcements";
 import SystemConfig from "./pages/SystemConfig";
@@ -44,7 +42,6 @@ const allMenuItems: MenuItem[] = [
   { key: "/users", icon: <UserOutlined />, label: "用户管理", permission: "user:manage" },
   { key: "/projects", icon: <ProjectOutlined />, label: "项目管理", permission: "project:read" },
   { key: "/skills", icon: <ThunderboltOutlined />, label: "技能管理", permission: "skill:read" },
-  { key: "/workspaces", icon: <AppstoreOutlined />, label: "工作空间", permission: "workspace:read" },
   { key: "/workflows", icon: <BranchesOutlined />, label: "工作流", permission: "workflow:read" },
   { key: "/announcements", icon: <NotificationOutlined />, label: "公告管理", permission: "admin:dashboard" },
   { key: "/system-config", icon: <SettingOutlined />, label: "系统配置", permission: "admin:config" },
@@ -109,7 +106,6 @@ function AdminLayout() {
               <Route path="/skills/create" element={<SkillCreate />} />
               <Route path="/skills/:id" element={<SkillDetail />} />
               <Route path="/skills/:id/edit" element={<SkillCreate />} />
-              <Route path="/workspaces" element={<Workspaces />} />
               <Route path="/workflows" element={<Workflows />} />
               <Route path="/announcements" element={<Announcements />} />
               <Route path="/system-config" element={<SystemConfig />} />

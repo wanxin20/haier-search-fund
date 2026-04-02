@@ -8,7 +8,6 @@ export interface RecentAudit {
 
 export interface DashboardData {
   users: number;
-  workspaces: number;
   projects: number;
   projects_by_stage: Record<string, number>;
   files: number;

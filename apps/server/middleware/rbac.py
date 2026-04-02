@@ -21,23 +21,20 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "user:read", "user:write", "user:manage",
         "skill:read", "skill:write", "skill:install", "skill:submit", "skill:review", "skill:publish", "skill:archive",
         "admin:dashboard", "admin:audit", "admin:config",
-        "workspace:read", "workspace:write", "workspace:manage_members",
-        "project:read", "project:write",
+        "project:read", "project:write", "project:manage_members",
         "file:read", "file:write",
         "memory:read", "memory:write",
         "workflow:read", "workflow:write",
     },
     UserRole.GROUP_LEADER: {
-        # 组长：可创建工作空间、管理成员、在自己的工作空间下创建和管理项目
-        "workspace:read", "workspace:write", "workspace:manage_members",
-        "project:read", "project:write",
+        # 组长：可创建项目、管理成员
+        "project:read", "project:write", "project:manage_members",
         "file:read", "file:write",
         "memory:read", "memory:write",
         "workflow:read", "workflow:write",
         "skill:read", "skill:install",
     },
     UserRole.DEVELOPER: {
-        "workspace:read",
         "project:read", "project:write",
         "file:read", "file:write",
         "memory:read", "memory:write",
@@ -45,7 +42,6 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "skill:read", "skill:write", "skill:install", "skill:submit",
     },
     UserRole.USER: {
-        "workspace:read",
         "project:read", "project:write",
         "file:read", "file:write",
         "memory:read", "memory:write",

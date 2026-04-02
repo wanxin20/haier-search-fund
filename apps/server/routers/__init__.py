@@ -11,7 +11,6 @@ from . import (
     sync,
     users,
     workflows,
-    workspaces,
 )
 
 __all__ = [
@@ -27,5 +26,4 @@ __all__ = [
     "sync",
     "users",
     "workflows",
-    "workspaces",
 ]

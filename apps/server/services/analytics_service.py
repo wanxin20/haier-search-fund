@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.models.audit import AuditLog
 from apps.server.models.file import File
 from apps.server.models.memory import Memory
-from apps.server.models.project import Project, Workspace
+from apps.server.models.project import Project
 from apps.server.models.skill import Skill
 from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
@@ -18,7 +18,6 @@ class AnalyticsService:
     async def dashboard(db: AsyncSession) -> DashboardResponse:
         """Return aggregate counts for the admin dashboard."""
         users = (await db.execute(select(func.count()).select_from(User))).scalar() or 0
-        workspaces = (await db.execute(select(func.count()).select_from(Workspace))).scalar() or 0
         projects = (await db.execute(select(func.count()).select_from(Project))).scalar() or 0
         files = (await db.execute(select(func.count()).select_from(File))).scalar() or 0
         skills = (await db.execute(select(func.count()).select_from(Skill))).scalar() or 0
@@ -44,7 +43,6 @@ class AnalyticsService:
 
         return DashboardResponse(
             users=users,
-            workspaces=workspaces,
             projects=projects,
             projects_by_stage=projects_by_stage,
             files=files,
