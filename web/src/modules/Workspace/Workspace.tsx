@@ -141,7 +141,7 @@ export function Workspace() {
             </>
           )}
 
-          <Panel id="middle" minSize="40%">
+          <Panel id="middle" minSize="20%">
             <div className="h-full flex flex-col min-w-0">
               <MiddlePane
                 agent={agent}
@@ -161,7 +161,7 @@ export function Workspace() {
               <Separator className="w-1 hover:w-1.5 bg-transparent hover:bg-[rgba(77,108,248,0.2)] transition-all cursor-col-resize group flex items-center justify-center">
                 <div className="w-px h-8 bg-[rgba(77,108,248,0.15)] group-hover:bg-[rgba(77,108,248,0.4)] rounded-full transition-colors" />
               </Separator>
-              <Panel id="right" defaultSize="20%" minSize="15%" maxSize="35%">
+              <Panel id="right" defaultSize="20%" minSize="15%">
                 <div className="h-full flex flex-col overflow-hidden" style={{ background: 'var(--glass-bg-strong, #fff)' }}>
                   <RightPane messages={agent.messages} projectId={activeProject?.id} />
                 </div>

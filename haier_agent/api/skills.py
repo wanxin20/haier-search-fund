@@ -34,6 +34,12 @@ class ExtractResponse(BaseModel):
     message: str = ""
 
 
+class CreateSkillBody(BaseModel):
+    """直接创建本地技能（无需打包）"""
+    slug: str
+    content: str
+
+
 def create_skills_router() -> APIRouter:
     router = APIRouter()
 
@@ -80,5 +86,22 @@ def create_skills_router() -> APIRouter:
         scan_claude_skills_dir(force=True)
         logger.info("skill_installed", name=skill_name)
         return ExtractResponse(ok=True, name=skill_name, message="安装成功")
+
+    @router.post("/skills/create", response_model=ExtractResponse)
+    async def create_skill_direct(
+        body: CreateSkillBody,
+        _=Depends(verify_local_token),
+    ) -> ExtractResponse:
+        """直接创建本地技能 — 将 SKILL.md 写入 ~/.claude/skills/{slug}/，无需打包。"""
+        try:
+            skill_dir = _CLAUDE_SKILLS_DIR / body.slug
+            skill_dir.mkdir(parents=True, exist_ok=True)
+            (skill_dir / "SKILL.md").write_text(body.content, encoding="utf-8")
+            scan_claude_skills_dir(force=True)
+            logger.info("skill_created_direct", name=body.slug)
+            return ExtractResponse(ok=True, name=body.slug, message="本地安装成功")
+        except OSError as exc:
+            logger.error("skill_create_error", error=str(exc))
+            return ExtractResponse(ok=False, message=f"创建失败: {exc}")
 
     return router

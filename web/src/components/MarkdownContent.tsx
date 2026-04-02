@@ -75,17 +75,17 @@ const markdownComponents = {
   table({ children, ...props }: any) {
     return (
       <div className="overflow-x-auto">
-        <table className="border-collapse border border-zinc-700 text-sm" {...props}>
+        <table className="w-full border-collapse border border-zinc-700 text-sm" {...props}>
           {children}
         </table>
       </div>
     );
   },
   th({ children, ...props }: any) {
-    return <th className="border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-left text-zinc-200" {...props}>{children}</th>;
+    return <th className="border border-zinc-700 bg-zinc-800 px-3 py-2 text-left text-zinc-200 font-semibold" {...props}>{children}</th>;
   },
   td({ children, ...props }: any) {
-    return <td className="border border-zinc-700 px-3 py-1.5 text-zinc-300" {...props}>{children}</td>;
+    return <td className="border border-zinc-700 px-3 py-2 text-zinc-300" {...props}>{children}</td>;
   },
 };
 

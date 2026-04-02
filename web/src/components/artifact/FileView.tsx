@@ -68,7 +68,7 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
   /* 没有内容时仅显示文件卡片 */
   if (!hasContent) {
     return (
-      <div className="flex items-center gap-3 p-3 bg-zinc-900/60 glass-card">
+      <div className="flex items-center gap-3 p-3 glass-card" style={{ background: 'var(--glass-bg-strong, rgba(255,255,255,0.85))' }}>
         <FileIcon lang={lang} md={md} />
         <div className="min-w-0 flex-1">
           <div className="text-sm text-zinc-200 truncate">{fileName}</div>
@@ -79,9 +79,9 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
   }
 
   return (
-    <div className="overflow-hidden bg-zinc-900/60 glass-card">
+    <div className="overflow-hidden glass-card" style={{ background: '#fff' }}>
       {/* 文件头部 */}
-      <div className="flex items-center gap-2 px-3 py-2 bg-zinc-800/40 border-b border-zinc-800/60">
+      <div className="flex items-center gap-2 px-3 py-2" style={{ background: 'var(--th-bg-surface, #f5f8ff)', borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.08))' }}>
         <button
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-2 flex-1 min-w-0 text-left hover:text-zinc-100 transition-colors"
@@ -96,14 +96,14 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={handleCopy}
-            className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
+            className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors"
             title="复制内容"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
           </button>
           <button
             onClick={handleDownload}
-            className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700/50 transition-colors"
+            className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors"
             title="下载文件"
           >
             <Download className="w-3.5 h-3.5" />
@@ -113,10 +113,10 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
 
       {/* 文件内容 */}
       {expanded && (
-        <div className="overflow-auto max-h-[500px]">
+        <div className="overflow-auto">
           {md ? (
-            /* Markdown 渲染预览 */
-            <div className="p-4">
+            /* Markdown 渲染预览 — 白底适配，适应产物区宽度 */
+            <div className="px-5 py-4 prose-fileview">
               <MarkdownContent content={content!} />
             </div>
           ) : codeFenceContent ? (
@@ -130,7 +130,7 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
           )}
 
           {truncated && (
-            <div className="flex items-center gap-2 px-3 py-2 border-t border-zinc-800/50 text-xs text-amber-400/80 bg-amber-500/5">
+            <div className="flex items-center gap-2 px-3 py-2 text-xs text-amber-500" style={{ borderTop: '1px solid var(--glass-border, rgba(77,108,248,0.08))', background: 'rgba(245,158,11,0.05)' }}>
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>文件内容已截断，仅显示前 50,000 字符</span>
             </div>

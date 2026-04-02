@@ -1,0 +1,67 @@
+// ── Cloud Skills ──
+
+import { jsonGetList, jsonGet, jsonPost, cloudFetch, cloudHeaders, cloudToken } from '../cloud-api';
+
+export interface CloudSkill {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  version: string;
+  author_id: string;
+  status: string;
+  downloads: number;
+  is_public: boolean;
+}
+
+export async function getCloudSkills(): Promise<CloudSkill[]> {
+  return jsonGetList('/api/skills?status=published');
+}
+
+export async function getSkillDetail(id: string): Promise<CloudSkill> {
+  return jsonGet(`/api/skills/${id}`);
+}
+
+export async function installSkill(skillId: string, projectId: string): Promise<unknown> {
+  return jsonPost(`/api/skills/${skillId}/install`, { project_id: projectId });
+}
+
+export async function downloadSkillZip(skillId: string): Promise<Blob> {
+  const res = await cloudFetch(`/api/skills/${skillId}/download`, { headers: cloudHeaders() });
+  if (!res.ok) throw new Error(`下载失败: ${res.status} ${res.statusText}`);
+  return res.blob();
+}
+
+/** 上传压缩包导入技能（草稿状态） */
+export async function uploadSkillArchive(file: File): Promise<CloudSkill> {
+  const form = new FormData();
+  form.append('file', file);
+  const token = cloudToken();
+  const res = await cloudFetch('/api/skills/upload-archive', {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => null);
+    throw new Error(err?.message || `上传失败: ${res.status}`);
+  }
+  return res.json();
+}
+
+/** 提交技能审核 */
+export async function submitSkillForReview(skillId: string): Promise<CloudSkill> {
+  return jsonPost(`/api/skills/${skillId}/submit`, {});
+}
+
+// ── Client Config ──
+
+export interface ClientConfig {
+  announcements: Array<{ id: string; title: string; content: string }>;
+  force_logout: boolean;
+  skill_updates: Record<string, string>;
+}
+
+export async function getClientConfig(): Promise<ClientConfig> {
+  return jsonGet('/api/config');
+}

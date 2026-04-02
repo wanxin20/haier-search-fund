@@ -21,17 +21,29 @@ function baseUrl(): string {
   return '';
 }
 
+function authHeader(): Record<string, string> {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export function authHeaders(): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${getToken()}`,
-  };
+  return { 'Content-Type': 'application/json', ...authHeader() };
 }
 
 async function jsonGet<T>(path: string, params?: Record<string, string>): Promise<T> {
   const url = new URL(path, window.location.origin);
   if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
   const res = await apiFetch(url.toString(), { headers: authHeaders() });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+async function jsonPut<T>(path: string, body: unknown): Promise<T> {
+  const res = await apiFetch(`${baseUrl()}${path}`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.json();
 }
@@ -96,15 +108,18 @@ export async function getFiles(path: string = ''): Promise<FileInfo[]> {
   return jsonGet('/agent/files', path ? { path } : undefined);
 }
 
+export async function readFile(path: string): Promise<{ path: string; content: string }> {
+  return jsonGet('/agent/files/read', { path });
+}
+
 export async function uploadFile(file: File, dest: string = ''): Promise<{ ok: boolean; path: string; size: number }> {
   const form = new FormData();
   form.append('file', file);
   const url = new URL('/agent/files/upload', window.location.origin);
   if (dest) url.searchParams.set('dest', dest);
-  const token = getToken();
   const res = await apiFetch(url.toString(), {
     method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: authHeader(),
     body: form,
   });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
@@ -180,22 +195,33 @@ export async function getSkills(): Promise<SkillInfo[]> {
   return jsonGet('/agent/skills');
 }
 
+/** 上传技能 zip 包到本地 agent（从云端安装时使用） */
 export async function installSkillLocal(skillId: string): Promise<{ ok: boolean; name: string; message: string }> {
-  // 1. 从云端直接下载技能 zip 包
   const { downloadSkillZip } = await import('./cloud-api');
   const blob = await downloadSkillZip(skillId);
-
-  // 2. 把 zip 发给本地 haier_agent 解压到 ~/.claude/skills/
   const form = new FormData();
   form.append('file', blob, `${skillId}.zip`);
-  const token = getToken();
-  const extractRes = await apiFetch('/agent/skills/install', {
+  const res = await apiFetch('/agent/skills/install', {
     method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    headers: authHeader(),
     body: form,
   });
-  if (!extractRes.ok) throw new Error(`${extractRes.status} ${extractRes.statusText}`);
-  return extractRes.json();
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+/** 本地安装技能 — 直接写入 ~/.claude/skills/{slug}/SKILL.md，无需打包 */
+export async function createSkillDirect(
+  slug: string,
+  skillMdContent: string,
+): Promise<{ ok: boolean; name: string; message: string }> {
+  const res = await apiFetch(`${baseUrl()}/agent/skills/create`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ slug, content: skillMdContent }),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
 }
 
 // ── Workflows ──
@@ -276,7 +302,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
 export async function renameSession(sessionId: string, title: string): Promise<void> {
   await apiFetch(`${baseUrl()}/agent/sessions/${encodeURIComponent(sessionId)}`, {
     method: 'PATCH',
-    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify({ title }),
   });
 }
@@ -291,6 +317,30 @@ export interface SessionMessage {
 /** 获取某个会话的历史消息 */
 export async function getSessionMessages(sessionId: string): Promise<SessionMessage[]> {
   return jsonGet(`/agent/sessions/${sessionId}/messages`);
+}
+
+// ── Settings ──
+
+export interface AgentSettings {
+  anthropic_api_key: string;
+  anthropic_base_url: string;
+  default_model: string;
+  server_url: string;
+  port: number;
+  sdk_max_turns: number;
+  chunk_size: number;
+  chunk_overlap: number;
+  max_file_size_mb: number;
+  log_level: string;
+  dev: boolean;
+}
+
+export async function getAgentSettings(): Promise<AgentSettings> {
+  return jsonGet('/agent/settings');
+}
+
+export async function updateAgentSettings(data: Partial<AgentSettings>): Promise<AgentSettings> {
+  return jsonPut('/agent/settings', data);
 }
 
 // ── File Parsing ──

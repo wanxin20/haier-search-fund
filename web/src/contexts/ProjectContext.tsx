@@ -1,18 +1,15 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { useProjects } from '../hooks/useProjects';
-import type { Project, Workspace } from '../lib/cloud-api';
+import type { Project } from '../lib/cloud-api';
 
 interface ProjectContextValue {
   loading: boolean;
-  workspaces: Workspace[];
   projects: Project[];
   activeProject: Project | null;
   error: string | null;
   selectProject: (project: Project) => void;
-  addProject: (workspaceId: string, name: string, description?: string) => Promise<Project>;
-  addWorkspace: (name: string, description?: string) => Promise<Workspace>;
+  addProject: (name: string, description?: string) => Promise<Project>;
   removeProject: (projectId: string) => Promise<void>;
-  removeWorkspace: (workspaceId: string) => Promise<void>;
   refresh: () => Promise<void>;
 }
 

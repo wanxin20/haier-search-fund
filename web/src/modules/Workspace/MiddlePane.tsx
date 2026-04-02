@@ -1,95 +1,18 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo, memo } from 'react';
-import { Send, Paperclip, Bot, User, Square, PanelLeftClose, PanelRightClose, WifiOff, FolderOpen, Zap, FileText, Search, Loader2, Brain, ChevronRight, ChevronDown } from 'lucide-react';
+import React, { useState, useCallback, useMemo } from 'react';
+import { Send, Paperclip, Bot, Square, PanelLeftClose, PanelRightClose, WifiOff, FolderOpen, Zap, FileText, Search, Loader2 } from 'lucide-react';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Button } from '../../components/ui/button';
-import { useAgent, type ChatMessage, type ToolCallEvent, type ToolResultEvent } from '../../hooks/useAgent';
+import { useAgent } from '../../hooks/useAgent';
 import { usePopoverPicker } from '../../hooks/usePopoverPicker';
-import { ArtifactRenderer } from '../../components/artifact/ArtifactRenderer';
-import { MarkdownContent } from '../../components/MarkdownContent';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
+import { useScrollAreaAutoScroll } from '../../hooks/useAutoScroll';
 import { getFileTree, type VFSNode, getFileDownloadUrl } from '../../lib/cloud-api';
 import { getSkills, type SkillInfo } from '../../lib/api';
-import { ToolTrace } from '../../components/ToolTrace';
 import ProjectSelector from '../../components/ProjectSelector';
-import { WorkspaceMembersModal } from '../../components/WorkspaceMembersModal';
-import { StagePipeline } from '../../components/StagePipeline';
 import { useProjectContext } from '../../contexts/ProjectContext';
 import { useAuthContext } from '../../contexts/AuthContext';
-import type { Workspace } from '../../lib/cloud-api';
-
-// ── Sub-components (pure presentation, unchanged UI) ──
-
-function UserBubble({ content }: { content: string }) {
-  return (
-    <div className="flex gap-4">
-      <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ background: 'var(--th-bg-elevated, #edf1fc)' }}>
-        <User className="w-4 h-4 text-zinc-400" />
-      </div>
-      <div className="flex-1 space-y-2">
-        <div className="font-medium text-zinc-200">你</div>
-        <div className="text-zinc-300 leading-relaxed whitespace-pre-wrap rounded-2xl px-4 py-3" style={{ background: 'rgba(77, 108, 248, 0.04)' }}>{content}</div>
-      </div>
-    </div>
-  );
-}
-
-function ThinkingBlock({ content }: { content: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="rounded-lg overflow-hidden border border-zinc-800/60">
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-zinc-800/30 transition-colors text-xs text-zinc-400"
-      >
-        {open ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
-        <Brain className="w-3.5 h-3.5 shrink-0 text-zinc-500" />
-        <span className="text-zinc-300">思考过程</span>
-      </button>
-      {open && (
-        <div className="px-3 pb-3 border-t border-zinc-800/50">
-          <div className="mt-2 text-xs text-zinc-500 whitespace-pre-wrap leading-relaxed">{content}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-const AssistantBubble = memo(function AssistantBubble({ msg, isStreaming }: { msg: ChatMessage; isStreaming: boolean }) {
-  return (
-    <div className="flex gap-4">
-      <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-sm" style={{ background: 'linear-gradient(135deg, rgba(77,108,248,0.15), rgba(77,108,248,0.05))' }}>
-        <Bot className="w-4 h-4 text-indigo-400" />
-      </div>
-      <div className="flex-1 space-y-3 min-w-0">
-        <div className="font-medium text-indigo-300">Agent</div>
-
-        {/* Thinking */}
-        {msg.thinking && <ThinkingBlock content={msg.thinking} />}
-
-        {/* Tool trace */}
-        {(msg.toolCalls?.length ?? 0) > 0 && (
-          <ToolTrace toolCalls={msg.toolCalls!} toolResults={msg.toolResults ?? []} />
-        )}
-
-        {/* Main text */}
-        {msg.content && (
-          <div className="text-zinc-300 leading-relaxed rounded-2xl px-4 py-3" style={{ background: '#fff', boxShadow: 'var(--glass-shadow-sm, 0 2px 8px rgba(77,108,248,0.06))' }}>
-            <MarkdownContent content={msg.content} />
-            {isStreaming && <span className="inline-block w-2 h-4 bg-indigo-400 ml-1 animate-pulse" />}
-          </div>
-        )}
-
-        {/* Artifacts */}
-        {msg.artifacts?.map((a, i) => (
-          <div key={i}>
-            <ArtifactRenderer artifact={a} />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-});
+import { UserBubble, AssistantBubble } from './MessageBubbles';
 
 // ── Main Component ──
 
@@ -107,9 +30,8 @@ interface MiddlePaneProps {
 export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, onToggleLeft, onToggleRight, leftOpen, rightOpen }: MiddlePaneProps) {
   const { messages, isRunning, error, send, stop } = agent;
   const [input, setInput] = useState('');
-  const [managingWs, setManagingWs] = useState<Workspace | null>(null);
   const online = useNetworkStatus();
-  const { projects, workspaces, activeProject, selectProject, addProject, addWorkspace, removeProject, removeWorkspace, refresh: refreshProjects } = useProjectContext();
+  const { projects, activeProject, selectProject, addProject, removeProject, refresh: refreshProjects } = useProjectContext();
   const { user } = useAuthContext();
 
   // ── 附件选择器 & 技能选择器（共享 usePopoverPicker 逻辑）──
@@ -146,48 +68,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     setInput(prev => `${prev}/${skill.name} `.trimStart());
     skillPicker.close();
   }, [skillPicker.close]);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  // Cache the scrollable viewport element (inside ScrollArea) to avoid repeated querySelector
-  const viewportRef = useRef<HTMLElement | null>(null);
-  const getViewport = () => {
-    if (!viewportRef.current && scrollContainerRef.current) {
-      viewportRef.current = scrollContainerRef.current.querySelector('[data-slot="scroll-area-viewport"]') as HTMLElement | null;
-    }
-    return viewportRef.current;
-  };
-
-  // Smart auto-scroll: only scroll if user is near the bottom
-  const isNearBottomRef = useRef(true);
-
-  const handleScroll = useCallback(() => {
-    const el = getViewport();
-    if (!el) return;
-    const threshold = 150;
-    isNearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < threshold;
-  }, []);
-
-  // Attach scroll listener to the actual viewport element (Radix ScrollArea
-  // doesn't forward onScroll from the outer wrapper to the internal viewport).
-  useEffect(() => {
-    if (!activeProject) return;
-    const el = getViewport();
-    if (!el) return;
-    const handler = handleScroll;
-    el.addEventListener('scroll', handler, { passive: true });
-    return () => el.removeEventListener('scroll', handler);
-  }, [handleScroll, messages.length, activeProject]);
-
-  const scrollRafRef = useRef(0);
-  useEffect(() => {
-    if (!activeProject || !isNearBottomRef.current) return;
-    cancelAnimationFrame(scrollRafRef.current);
-    scrollRafRef.current = requestAnimationFrame(() => {
-      const el = getViewport();
-      if (el) el.scrollTop = el.scrollHeight;
-    });
-    return () => cancelAnimationFrame(scrollRafRef.current);
-  }, [messages, activeProject]);
+  const scrollContainerRef = useScrollAreaAutoScroll([messages], !!activeProject);
 
   const handleSend = () => {
     const text = input.trim();
@@ -229,15 +110,11 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
             )}
             <ProjectSelector
               projects={projects}
-              workspaces={workspaces}
               activeProject={activeProject}
               userRole={user?.role ?? 'user'}
               onSelect={selectProject}
               onAdd={addProject}
-              onAddWorkspace={addWorkspace}
               onDeleteProject={removeProject}
-              onDeleteWorkspace={removeWorkspace}
-              onManageMembers={setManagingWs}
             />
             <div className="w-px h-5" style={{ background: 'var(--glass-border, rgba(77,108,248,0.08))' }} />
             <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
@@ -258,16 +135,6 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
           )}
         </div>
         </div>
-        {/* Stage Pipeline — 仅当选中项目时显示 */}
-        {activeProject && (
-          <div style={{ boxShadow: 'inset 0 1px 0 rgba(77,108,248,0.06)' }}>
-            <StagePipeline
-              currentStage={activeProject.stage}
-              projectId={activeProject.id}
-              onStageChanged={refreshProjects}
-            />
-          </div>
-        )}
       </div>
 
       {/* 没有选中项目时显示引导页 */}
@@ -280,10 +147,8 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
             <div className="space-y-2">
               <h2 className="text-xl font-semibold text-zinc-100">请先选择或创建项目</h2>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                {workspaces.length === 0
-                  ? '当前没有工作空间，请从顶部下拉菜单创建工作空间和项目。'
-                  : projects.length === 0
-                    ? '已有工作空间但还没有项目，请从顶部下拉菜单创建项目。'
+                {projects.length === 0
+                    ? '当前没有项目，请从顶部下拉菜单创建项目。'
                     : '对话基于项目上下文展开，请从顶部下拉菜单选择一个项目开始。'}
               </p>
             </div>
@@ -487,7 +352,6 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
           </div>
         </>
       )}
-      <WorkspaceMembersModal workspace={managingWs} onClose={() => setManagingWs(null)} />
     </div>
   );
 }
