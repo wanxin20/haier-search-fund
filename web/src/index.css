@@ -257,6 +257,9 @@
   .hover\:bg-indigo-500\/10:hover { background-color: var(--th-accent-dim) !important; }
   .focus\:border-indigo-500:focus { border-color: var(--th-accent) !important; }
   .hover\:border-zinc-700:hover { border-color: var(--th-border) !important; }
+
+  /* Placeholder 文字 — 全局覆盖，确保在白底上足够浅 */
+  input::placeholder, textarea::placeholder { color: #b4bdd0 !important; }
 }
 
 /* ── Glassmorphism 复用工具类 ── */
@@ -279,6 +282,70 @@
 /* ── Markdown prose theme overrides ── */
 .prose blockquote {
   border-left-color: var(--th-accent, #818cf8);
+}
+
+/* ── FileView 产物区 Markdown 白底适配 ──
+   覆盖 MarkdownContent 组件中的硬编码 Tailwind 类 + prose 变量
+   所有颜色引用已有 --th-* / --glass-* 变量，保持单一来源 */
+[data-theme="haier"] .prose-fileview .prose {
+  --tw-prose-body: var(--th-text-secondary);
+  --tw-prose-headings: var(--th-text-primary);
+  --tw-prose-lead: var(--th-text-secondary);
+  --tw-prose-links: var(--th-accent);
+  --tw-prose-bold: var(--th-text-primary);
+  --tw-prose-counters: var(--th-text-muted);
+  --tw-prose-bullets: var(--th-text-muted);
+  --tw-prose-hr: var(--th-border);
+  --tw-prose-quotes: var(--th-text-primary);
+  --tw-prose-quote-borders: var(--th-accent);
+  --tw-prose-code: var(--th-accent);
+  --tw-prose-pre-code: var(--th-text-secondary);
+  --tw-prose-pre-bg: var(--th-bg-elevated);
+  --tw-prose-th-borders: var(--th-border);
+  --tw-prose-td-borders: var(--th-border);
+}
+/* 表格 — 覆盖组件级 Tailwind 硬编码类 */
+[data-theme="haier"] .prose-fileview table {
+  border-color: var(--th-border) !important;
+}
+[data-theme="haier"] .prose-fileview th {
+  background: var(--th-bg-elevated) !important;
+  color: var(--th-text-primary) !important;
+  border-color: var(--th-border) !important;
+  font-weight: 600;
+}
+[data-theme="haier"] .prose-fileview td {
+  color: var(--th-text-secondary) !important;
+  border-color: var(--th-border) !important;
+}
+[data-theme="haier"] .prose-fileview tr:nth-child(even) td {
+  background: var(--th-accent-dim);
+}
+/* 代码块 */
+[data-theme="haier"] .prose-fileview pre {
+  background: var(--th-bg-elevated) !important;
+  border-color: var(--th-border) !important;
+}
+[data-theme="haier"] .prose-fileview code {
+  color: var(--th-accent) !important;
+}
+/* 内联代码 */
+[data-theme="haier"] .prose-fileview :not(pre) > code {
+  background: var(--th-accent-dim) !important;
+  color: var(--th-accent) !important;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+/* 引用块 */
+[data-theme="haier"] .prose-fileview blockquote {
+  border-left-color: var(--th-accent) !important;
+  color: var(--th-text-secondary);
+}
+/* 标题下划线 */
+[data-theme="haier"] .prose-fileview h1,
+[data-theme="haier"] .prose-fileview h2 {
+  border-bottom: 1px solid var(--th-border);
+  padding-bottom: 0.3em;
 }
 
 /* highlight.js dark theme overrides */

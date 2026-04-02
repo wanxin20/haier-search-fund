@@ -7,271 +7,26 @@
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { postChat, postInterrupt, getProjectSession, getSessionMessages } from '../lib/api';
+import { readSSEStream } from '../lib/sse';
+import type { AgentEvent, ChatMessage } from './agentTypes';
+import { reducer, MAX_RETRIES, RETRY_DELAY_MS } from './agentReducer';
 
-// ── Event types matching agent_event.schema.json ──
+// Re-export public types so existing consumers keep working
+export type { ChatMessage, TokenUsage, ToolCallEvent, ToolResultEvent, ArtifactEvent } from './agentTypes';
 
-export interface ThinkingEvent {
-  type: 'thinking';
-  content: string;
-}
+import type { SessionMessage } from '../lib/api';
 
-export interface TextEvent {
-  type: 'text';
-  content: string;
-}
-
-export interface ToolCallEvent {
-  type: 'tool_call';
-  call_id: string;
-  tool: string;
-  input: Record<string, unknown>;
-}
-
-export interface ToolResultEvent {
-  type: 'tool_result';
-  call_id: string;
-  tool: string;
-  output: string;
-}
-
-export interface ArtifactEvent {
-  type: 'artifact';
-  artifact_type: 'echarts' | 'mermaid' | 'table' | 'file';
-  data: Record<string, unknown>;
-}
-
-export interface ErrorEvent {
-  type: 'error';
-  message: string;
-  code: string;
-}
-
-export interface SessionEvent {
-  type: 'session';
-  session_id: string;
-}
-
-export interface UsageEvent {
-  type: 'usage';
-  input_tokens: number;
-  output_tokens: number;
-  /** 美元费用（仅 final=true 时携带） */
-  total_cost_usd?: number;
-  /** true = ResultMessage（轮次汇总，用于累加），false/undefined = 中间更新（仅刷新显示） */
-  final?: boolean;
-  /** SDK 实际使用的模型名 */
-  model?: string;
-}
-
-export interface DoneEvent {
-  type: 'done';
-}
-
-export type AgentEvent =
-  | ThinkingEvent
-  | TextEvent
-  | ToolCallEvent
-  | ToolResultEvent
-  | ArtifactEvent
-  | ErrorEvent
-  | SessionEvent
-  | UsageEvent
-  | DoneEvent;
-
-// ── Chat message model ──
-
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  /** Assembled full text (concatenated from text events) */
-  content: string;
-  /** Thinking content (concatenated from thinking events) */
-  thinking?: string;
-  /** Tool calls made during this turn */
-  toolCalls?: ToolCallEvent[];
-  /** Tool results received */
-  toolResults?: ToolResultEvent[];
-  /** Artifacts produced */
-  artifacts?: ArtifactEvent[];
-}
-
-// ── State ──
-
-export interface TokenUsage {
-  /** 最新一轮的输入 token（近似当前上下文占用） */
-  inputTokens: number;
-  /** 会话累计输出 token */
-  outputTokens: number;
-  /** 会话累计费用（美元） */
-  costUsd: number;
-  /** SDK 实际使用的模型名 */
-  model: string | null;
-}
-
-interface AgentState {
-  messages: ChatMessage[];
-  isRunning: boolean;
-  error: string | null;
-  sessionId: string | null;
-  usage: TokenUsage | null;
-  connectionStatus: 'idle' | 'connected' | 'reconnecting' | 'error';
-}
-
-type Action =
-  | { type: 'SEND'; text: string }
-  | { type: 'THINKING'; content: string }
-  | { type: 'TEXT'; content: string }
-  | { type: 'TOOL_CALL'; event: ToolCallEvent }
-  | { type: 'TOOL_RESULT'; event: ToolResultEvent }
-  | { type: 'ARTIFACT'; event: ArtifactEvent }
-  | { type: 'DONE' }
-  | { type: 'ERROR'; message: string }
-  | { type: 'SET_SESSION'; id: string }
-  | { type: 'SET_USAGE'; usage: TokenUsage; final: boolean }
-  | { type: 'CLEAR' }
-  | { type: 'LOAD_SESSION'; sessionId: string; messages?: ChatMessage[] }
-  | { type: 'RECONNECTING' }
-  | { type: 'CONNECTED' };
-
-let msgIdCounter = 0;
-
-const MAX_RETRIES = 2;
-const RETRY_DELAY_MS = 1000;
-
-function ensureAssistant(msgs: ChatMessage[]): ChatMessage[] {
-  const last = msgs[msgs.length - 1];
-  if (last && last.role === 'assistant') return msgs;
-  return [
-    ...msgs,
-    { id: `msg-${++msgIdCounter}`, role: 'assistant', content: '', toolCalls: [], toolResults: [], artifacts: [] },
-  ];
-}
-
-function updateLast(msgs: ChatMessage[], fn: (m: ChatMessage) => ChatMessage): ChatMessage[] {
-  const copy = [...msgs];
-  copy[copy.length - 1] = fn(copy[copy.length - 1]);
-  return copy;
-}
-
-function reducer(state: AgentState, action: Action): AgentState {
-  switch (action.type) {
-    case 'SEND':
-      return {
-        ...state,
-        isRunning: true,
-        error: null,
-        messages: [
-          ...state.messages,
-          { id: `msg-${++msgIdCounter}`, role: 'user', content: action.text },
-        ],
-      };
-
-    case 'THINKING': {
-      const msgs = ensureAssistant(state.messages);
-      return {
-        ...state,
-        messages: updateLast(msgs, (m) => ({
-          ...m,
-          thinking: (m.thinking ?? '') + action.content,
-        })),
-      };
-    }
-
-    case 'TEXT': {
-      const msgs = ensureAssistant(state.messages);
-      return {
-        ...state,
-        messages: updateLast(msgs, (m) => ({
-          ...m,
-          content: m.content + action.content,
-        })),
-      };
-    }
-
-    case 'TOOL_CALL': {
-      const msgs = ensureAssistant(state.messages);
-      return {
-        ...state,
-        messages: updateLast(msgs, (m) => ({
-          ...m,
-          toolCalls: [...(m.toolCalls ?? []), action.event],
-        })),
-      };
-    }
-
-    case 'TOOL_RESULT': {
-      const msgs = ensureAssistant(state.messages);
-      return {
-        ...state,
-        messages: updateLast(msgs, (m) => ({
-          ...m,
-          toolResults: [...(m.toolResults ?? []), action.event],
-        })),
-      };
-    }
-
-    case 'ARTIFACT': {
-      const msgs = ensureAssistant(state.messages);
-      return {
-        ...state,
-        messages: updateLast(msgs, (m) => ({
-          ...m,
-          artifacts: [...(m.artifacts ?? []), action.event],
-        })),
-      };
-    }
-
-    case 'DONE':
-      return { ...state, isRunning: false, connectionStatus: 'idle' };
-
-    case 'ERROR':
-      return { ...state, isRunning: false, error: action.message, connectionStatus: 'error' };
-
-    case 'SET_SESSION':
-      return { ...state, sessionId: action.id };
-
-    case 'SET_USAGE': {
-      const prev = state.usage;
-      const model = action.usage.model || prev?.model || null;
-      if (action.final) {
-        // ResultMessage 轮次汇总：outputTokens 和 costUsd 跨轮累加
-        return {
-          ...state,
-          usage: {
-            inputTokens: action.usage.inputTokens,
-            outputTokens: (prev?.outputTokens ?? 0) + action.usage.outputTokens,
-            costUsd: (prev?.costUsd ?? 0) + action.usage.costUsd,
-            model,
-          },
-        };
-      }
-      // 中间 AssistantMessage：仅替换显示值，不累加
-      return {
-        ...state,
-        usage: {
-          inputTokens: action.usage.inputTokens,
-          outputTokens: prev?.outputTokens ?? 0,
-          costUsd: prev?.costUsd ?? 0,
-          model,
-        },
-      };
-    }
-
-    case 'CLEAR':
-      return { messages: [], isRunning: false, error: null, sessionId: null, usage: null, connectionStatus: 'idle' };
-
-    case 'LOAD_SESSION':
-      return { messages: action.messages ?? [], isRunning: false, error: null, sessionId: action.sessionId, usage: null, connectionStatus: 'idle' };
-
-    case 'RECONNECTING':
-      return { ...state, connectionStatus: 'reconnecting' };
-
-    case 'CONNECTED':
-      return { ...state, connectionStatus: 'connected' };
-
-    default:
-      return state;
-  }
+/** 将 SDK 历史消息映射为前端 ChatMessage 格式 */
+function mapHistory(raw: SessionMessage[]): ChatMessage[] {
+  return raw.map((m, i) => ({
+    id: `hist-${i}`,
+    role: m.role as 'user' | 'assistant',
+    content: m.content,
+    thinking: m.thinking,
+    toolCalls: [],
+    toolResults: [],
+    artifacts: [],
+  }));
 }
 
 // ── Hook ──
@@ -310,16 +65,7 @@ export function useAgent(projectId: string = 'default') {
       try {
         const raw = await getSessionMessages(session.session_id);
         if (cancelled) return;
-        const messages: ChatMessage[] = raw.map((m, i) => ({
-          id: `hist-${i}`,
-          role: m.role as 'user' | 'assistant',
-          content: m.content,
-          thinking: m.thinking,
-          toolCalls: [],
-          toolResults: [],
-          artifacts: [],
-        }));
-        dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, messages });
+        dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, messages: mapHistory(raw) });
       } catch {
         // 消息加载失败，至少恢复 sessionId 以便后续发消息能 resume
         if (!cancelled) dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id });
@@ -399,71 +145,50 @@ export function useAgent(projectId: string = 'default') {
         const correlationId = resp.headers.get('X-Session-Id');
         if (correlationId) dispatch({ type: 'SET_SESSION', id: correlationId });
 
-        const reader = resp.body!.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split('\n\n');
-          buffer = frames.pop() ?? '';
-
-          for (const frame of frames) {
-            if (!frame.startsWith('data: ')) continue;
-            let event: AgentEvent;
-            try {
-              event = JSON.parse(frame.slice(6));
-            } catch {
-              continue; // skip malformed frames
-            }
-
-            switch (event.type) {
-              case 'thinking':
-                dispatch({ type: 'THINKING', content: event.content });
-                break;
-              case 'text':
-                dispatch({ type: 'TEXT', content: event.content });
-                break;
-              case 'tool_call':
-                dispatch({ type: 'TOOL_CALL', event });
-                break;
-              case 'tool_result':
-                dispatch({ type: 'TOOL_RESULT', event });
-                break;
-              case 'artifact':
-                dispatch({ type: 'ARTIFACT', event });
-                break;
-              case 'session':
-                dispatch({ type: 'SET_SESSION', id: event.session_id });
-                break;
-              case 'usage':
-                dispatch({
-                  type: 'SET_USAGE',
-                  final: !!event.final,
-                  usage: {
-                    inputTokens: event.input_tokens,
-                    outputTokens: event.output_tokens,
-                    costUsd: event.total_cost_usd ?? 0,
-                    model: event.model ?? null,
-                  },
-                });
-                break;
-              case 'done':
+        await readSSEStream<AgentEvent>(resp.body!, (event) => {
+          switch (event.type) {
+            case 'thinking':
+              dispatch({ type: 'THINKING', content: event.content });
+              break;
+            case 'text':
+              dispatch({ type: 'TEXT', content: event.content });
+              break;
+            case 'tool_call':
+              dispatch({ type: 'TOOL_CALL', event });
+              break;
+            case 'tool_result':
+              dispatch({ type: 'TOOL_RESULT', event });
+              break;
+            case 'artifact':
+              dispatch({ type: 'ARTIFACT', event });
+              break;
+            case 'session':
+              dispatch({ type: 'SET_SESSION', id: event.session_id });
+              break;
+            case 'usage':
+              dispatch({
+                type: 'SET_USAGE',
+                final: !!event.final,
+                usage: {
+                  inputTokens: event.input_tokens,
+                  outputTokens: event.output_tokens,
+                  costUsd: event.total_cost_usd ?? 0,
+                  model: event.model ?? null,
+                },
+              });
+              break;
+            case 'done':
+              dispatch({ type: 'DONE' });
+              break;
+            case 'error':
+              if (event.code === 'INTERRUPTED') {
                 dispatch({ type: 'DONE' });
-                break;
-              case 'error':
-                if (event.code === 'INTERRUPTED') {
-                  dispatch({ type: 'DONE' });
-                } else {
-                  dispatch({ type: 'ERROR', message: event.message });
-                }
-                break;
-            }
+              } else {
+                dispatch({ type: 'ERROR', message: event.message });
+              }
+              break;
           }
-        }
+        });
       } catch (e: unknown) {
         if (e instanceof Error && e.name !== 'AbortError') {
           dispatch({ type: 'ERROR', message: e.message });
@@ -502,16 +227,7 @@ export function useAgent(projectId: string = 'default') {
     dispatch({ type: 'CLEAR' });
     try {
       const raw = await getSessionMessages(targetSessionId);
-      const messages: ChatMessage[] = raw.map((m, i) => ({
-        id: `hist-${i}`,
-        role: m.role as 'user' | 'assistant',
-        content: m.content,
-        thinking: m.thinking,
-        toolCalls: [],
-        toolResults: [],
-        artifacts: [],
-      }));
-      dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId, messages });
+      dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId, messages: mapHistory(raw) });
     } catch {
       // 消息加载失败，至少恢复 sessionId 以便后续发消息能 resume
       dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId });

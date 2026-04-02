@@ -5,12 +5,13 @@ block_cipher = None
 root = Path(SPECPATH).parent.parent
 
 a = Analysis(
-    [str(root / 'haier_agent' / 'main.py')],
+    [str(root / 'haier_agent' / 'packaging' / 'entry.py')],
     pathex=[str(root)],
     binaries=[],
     datas=[
         (str(root / 'shared'), 'shared'),
         (str(root / 'haier_agent' / 'db' / 'migrations'), 'haier_agent/db/migrations'),
+        (str(root / 'haier_agent' / 'server' / 'static'), 'haier_agent/server/static'),
     ],
     hiddenimports=[
         'haier_agent',
@@ -23,6 +24,7 @@ a = Analysis(
         'haier_agent.skills',
         'haier_agent.skills.external_config',
         'haier_agent.skills.http_caller',
+        'haier_agent.api.settings',
         'haier_agent.sync',
         'haier_agent.db',
         'haier_agent.utils',

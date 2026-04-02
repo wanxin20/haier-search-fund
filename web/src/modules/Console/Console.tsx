@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react';
-import { Terminal, Activity, Server, Shield, Cpu, HardDrive, Network, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { Terminal, Activity, Server, Shield, Cpu, HardDrive, Network, AlertTriangle, CheckCircle2, Save, Loader2, Eye, EyeOff, RotateCw } from 'lucide-react';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { getHealth, type HealthData } from '../../lib/api';
+import { Input } from '../../components/ui/input';
+import { getHealth, getAgentSettings, updateAgentSettings, type HealthData, type AgentSettings } from '../../lib/api';
+import { useToast } from '../../hooks/useToast';
 
 function formatUptime(seconds: number): string {
   if (seconds < 60) return `${seconds}s`;
@@ -26,6 +28,7 @@ function SandboxPlaceholder() {
 }
 
 export function Console() {
+  const [activeNav, setActiveNav] = useState<'overview' | 'model'>('overview');
   const [health, setHealth] = useState<HealthData | null>(null);
   const [recentSessions, setRecentSessions] = useState<{ session_id: string; project_id: string; title: string; created_at: string }[]>([]);
 
@@ -66,8 +69,8 @@ export function Console() {
           </h2>
         </div>
         <nav className="flex-1 p-4 space-y-2">
-          <NavItem icon={Activity} label="概览" active />
-          <NavItem icon={Server} label="模型设置" disabled />
+          <NavItem icon={Activity} label="概览" active={activeNav === 'overview'} onClick={() => setActiveNav('overview')} />
+          <NavItem icon={Server} label="模型设置" active={activeNav === 'model'} onClick={() => setActiveNav('model')} />
           <NavItem icon={Network} label="LLM 路由" disabled />
           <NavItem icon={Shield} label="安全与审计" disabled />
         </nav>
@@ -77,6 +80,9 @@ export function Console() {
       </div>
 
       {/* Main Content */}
+      {activeNav === 'model' ? (
+        <ModelSettings />
+      ) : (
       <ScrollArea className="flex-1">
         <div className="max-w-6xl mx-auto space-y-8 pb-20 p-8">
           <div className="flex items-center justify-between">
@@ -144,14 +150,213 @@ export function Console() {
           </div>
         </div>
       </ScrollArea>
+      )}
     </div>
   );
 }
 
-function NavItem({ icon: Icon, label, active, disabled }: { icon: any, label: string, active?: boolean, disabled?: boolean }) {
+// ── 模型设置 ──
+
+function ModelSettings() {
+  const [settings, setSettings] = useState<AgentSettings | null>(null);
+  const [draft, setDraft] = useState<Partial<AgentSettings>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+  const toast = useToast();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await getAgentSettings();
+      setSettings(data);
+      setDraft({});
+    } catch {
+      toast.show('加载设置失败');
+    } finally {
+      setLoading(false);
+    }
+    // toast.show is stable (useCallback), safe to omit toast object
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const val = (key: keyof AgentSettings) => (draft[key] ?? settings?.[key] ?? '') as string;
+  const changed = (key: keyof AgentSettings, value: string) => setDraft(prev => ({ ...prev, [key]: value }));
+  const hasChanges = Object.keys(draft).length > 0;
+
+  const handleSave = async () => {
+    if (!hasChanges) return;
+    setSaving(true);
+    try {
+      const data = await updateAgentSettings(draft);
+      setSettings(data);
+      setDraft({});
+      toast.show('设置已保存');
+    } catch {
+      toast.show('保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex-1 flex items-center justify-center">
+        <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <ScrollArea className="flex-1">
+      <div className="max-w-3xl mx-auto space-y-8 pb-20 p-8">
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold text-zinc-100">模型设置</h1>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={load} className="text-zinc-400 hover:text-zinc-100">
+              <RotateCw className="w-4 h-4 mr-1.5" /> 刷新
+            </Button>
+            <Button
+              size="sm"
+              disabled={!hasChanges || saving}
+              onClick={handleSave}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
+            >
+              {saving ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Save className="w-4 h-4 mr-1.5" />}
+              保存
+            </Button>
+          </div>
+        </div>
+
+        {/* LLM 配置 */}
+        <SettingsSection title="LLM 配置" description="大语言模型的 API 连接设置">
+          <SettingsField label="API Key" description="Anthropic API 密钥（如使用兼容代理可填代理密钥）">
+            <div className="relative">
+              <Input
+                type={showKey ? 'text' : 'password'}
+                value={val('anthropic_api_key')}
+                onChange={(e) => changed('anthropic_api_key', e.target.value)}
+                placeholder="sk-..."
+                className="bg-zinc-900 border-zinc-700 pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowKey(!showKey)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+              >
+                {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </SettingsField>
+          <SettingsField label="API Base URL" description="留空使用官方地址，填写代理地址可用于国内访问">
+            <Input
+              value={val('anthropic_base_url')}
+              onChange={(e) => changed('anthropic_base_url', e.target.value)}
+              placeholder="https://api.anthropic.com （默认）"
+              className="bg-zinc-900 border-zinc-700"
+            />
+          </SettingsField>
+          <SettingsField label="默认模型" description="对话使用的模型名称">
+            <Input
+              value={val('default_model')}
+              onChange={(e) => changed('default_model', e.target.value)}
+              placeholder="claude-sonnet-4-20250514"
+              className="bg-zinc-900 border-zinc-700"
+            />
+          </SettingsField>
+          <SettingsField label="最大轮次" description="单次对话 Agent 最大调用轮次">
+            <Input
+              type="number"
+              value={val('sdk_max_turns')}
+              onChange={(e) => changed('sdk_max_turns', e.target.value)}
+              className="bg-zinc-900 border-zinc-700 w-32"
+            />
+          </SettingsField>
+        </SettingsSection>
+
+        {/* 云端连接 */}
+        <SettingsSection title="云端连接" description="连接到海尔搜索基金云端服务器">
+          <SettingsField label="服务器地址" description="云端 API 服务器的完整 URL">
+            <Input
+              value={val('server_url')}
+              onChange={(e) => changed('server_url', e.target.value)}
+              placeholder="https://api.haier-agent.com"
+              className="bg-zinc-900 border-zinc-700"
+            />
+          </SettingsField>
+          <SettingsField label="本地端口" description="Agent 本地服务端口（修改后需重启）">
+            <Input
+              value={String(settings?.port ?? '')}
+              disabled
+              className="bg-zinc-800 border-zinc-700 w-32 text-zinc-500"
+            />
+            <p className="text-xs text-zinc-600 mt-1">端口修改需要通过环境变量 HAIER_PORT 设置并重启</p>
+          </SettingsField>
+        </SettingsSection>
+
+        {/* 知识库 */}
+        <SettingsSection title="知识库" description="文件解析和向量索引参数">
+          <div className="grid grid-cols-3 gap-4">
+            <SettingsField label="分块大小" description="token 数">
+              <Input
+                type="number"
+                value={val('chunk_size')}
+                onChange={(e) => changed('chunk_size', e.target.value)}
+                className="bg-zinc-900 border-zinc-700"
+              />
+            </SettingsField>
+            <SettingsField label="分块重叠" description="token 数">
+              <Input
+                type="number"
+                value={val('chunk_overlap')}
+                onChange={(e) => changed('chunk_overlap', e.target.value)}
+                className="bg-zinc-900 border-zinc-700"
+              />
+            </SettingsField>
+            <SettingsField label="文件大小上限" description="MB">
+              <Input
+                type="number"
+                value={val('max_file_size_mb')}
+                onChange={(e) => changed('max_file_size_mb', e.target.value)}
+                className="bg-zinc-900 border-zinc-700"
+              />
+            </SettingsField>
+          </div>
+        </SettingsSection>
+      </div>
+    </ScrollArea>
+  );
+}
+
+function SettingsSection({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 overflow-hidden">
+      <div className="px-6 py-4 border-b border-zinc-800">
+        <h2 className="text-lg font-semibold text-zinc-100">{title}</h2>
+        <p className="text-sm text-zinc-500 mt-0.5">{description}</p>
+      </div>
+      <div className="p-6 space-y-5">{children}</div>
+    </div>
+  );
+}
+
+function SettingsField({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-zinc-300 mb-1.5">{label}</label>
+      {description && <p className="text-xs text-zinc-500 mb-2">{description}</p>}
+      {children}
+    </div>
+  );
+}
+
+function NavItem({ icon: Icon, label, active, disabled, onClick }: { icon: any, label: string, active?: boolean, disabled?: boolean, onClick?: () => void }) {
   return (
     <button
       disabled={disabled}
+      onClick={onClick}
       className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors text-sm font-medium ${
         active ? 'bg-indigo-600/20 text-indigo-400'
           : disabled ? 'text-zinc-600 cursor-not-allowed'
