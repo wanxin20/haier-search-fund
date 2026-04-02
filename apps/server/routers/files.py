@@ -12,7 +12,14 @@ import os
 from urllib.parse import quote
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, UploadFile, File as FastAPIFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Query,
+    UploadFile,
+    File as FastAPIFile,
+)
 from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,10 +34,17 @@ from apps.server.models.enums import FileVisibility
 from apps.server.services.file_service import FileService
 from apps.server.storage.local import LocalFileStorage
 from apps.server.schemas.file import (
-    DirectoryCreate, DirectoryResponse, FileUploadResponse, FileTreeNode, FileShareResponse,
+    DirectoryCreate,
+    DirectoryResponse,
+    FileUploadResponse,
+    FileTreeNode,
+    FileShareResponse,
 )
 from apps.server.schemas.common import MessageResponse
-from apps.server.dependencies.project_access import check_project_access, require_project_access
+from apps.server.dependencies.project_access import (
+    check_project_access,
+    require_project_access,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -41,11 +55,29 @@ _file_service = FileService(_storage)
 
 # 文件上传白名单 — 支持文档、图片、视频、音频
 ALLOWED_EXTENSIONS = {
-    ".pdf", ".docx", ".doc", ".xlsx", ".xls", ".pptx", ".ppt",
-    ".txt", ".csv", ".md",
-    ".png", ".jpg", ".jpeg", ".gif", ".webp",
-    ".mp4", ".avi", ".mov", ".webm", ".mkv",
-    ".mp3", ".wav", ".flac",
+    ".pdf",
+    ".docx",
+    ".doc",
+    ".xlsx",
+    ".xls",
+    ".pptx",
+    ".ppt",
+    ".txt",
+    ".csv",
+    ".md",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".mp4",
+    ".avi",
+    ".mov",
+    ".webm",
+    ".mkv",
+    ".mp3",
+    ".wav",
+    ".flac",
 }
 
 
@@ -57,7 +89,12 @@ async def create_directory(
 ) -> DirectoryResponse:
     """创建文件夹（需为项目成员）。"""
     await check_project_access(db, UUID(body.project_id), current_user)
-    d = await _file_service.mkdir(db, UUID(body.project_id), body.name, UUID(body.parent_id) if body.parent_id else None)
+    d = await _file_service.mkdir(
+        db,
+        UUID(body.project_id),
+        body.name,
+        UUID(body.parent_id) if body.parent_id else None,
+    )
     return DirectoryResponse(id=str(d.id), name=d.name, path=d.path)
 
 
@@ -65,7 +102,9 @@ async def create_directory(
 async def upload(
     project_id: UUID = Query(...),
     directory_id: UUID | None = Query(None),
-    visibility: str = Query(FileVisibility.PROJECT, description="文件可见性: personal 或 project"),
+    visibility: str = Query(
+        FileVisibility.PROJECT, description="文件可见性: personal 或 project"
+    ),
     file: UploadFile = FastAPIFile(...),
     background_tasks: BackgroundTasks = BackgroundTasks(),
     user: User = Depends(get_current_user),
@@ -76,7 +115,11 @@ async def upload(
 
     # 校验 visibility 值
     if visibility not in (FileVisibility.PERSONAL, FileVisibility.PROJECT):
-        raise AppError(code="INVALID_VISIBILITY", message="visibility 必须为 personal 或 project", status_code=400)
+        raise AppError(
+            code="INVALID_VISIBILITY",
+            message="visibility 必须为 personal 或 project",
+            status_code=400,
+        )
 
     filename = file.filename or "untitled"
     ext = os.path.splitext(filename)[1].lower()
@@ -95,7 +138,12 @@ async def upload(
         )
 
     f = await _file_service.upload(
-        db, project_id, directory_id, filename, file.file, file.content_type,
+        db,
+        project_id,
+        directory_id,
+        filename,
+        file.file,
+        file.content_type,
         owner_id=user.id,
         visibility=visibility,
     )
@@ -106,13 +154,28 @@ async def upload(
     index_on_upload = await _should_index_on_upload(db)
     if index_on_upload:
         background_tasks.add_task(
-            _auto_index_file, str(f.id), str(project_id), str(user.id),
+            _auto_index_file,
+            str(f.id),
+            str(project_id),
+            str(user.id),
         )
 
-    logger.info("文件上传: file=%s, size=%s, visibility=%s, project_id=%s, by user=%s", filename, f.size, visibility, project_id, user.username)
+    logger.info(
+        "文件上传: file=%s, size=%s, visibility=%s, project_id=%s, by user=%s",
+        filename,
+        f.size,
+        visibility,
+        project_id,
+        user.username,
+    )
     return FileUploadResponse(
-        id=str(f.id), name=f.name, path=f.path, size=f.size, mime_type=f.mime_type,
-        visibility=f.visibility, owner_id=str(f.owner_id) if f.owner_id else None,
+        id=str(f.id),
+        name=f.name,
+        path=f.path,
+        size=f.size,
+        mime_type=f.mime_type,
+        visibility=f.visibility,
+        owner_id=str(f.owner_id) if f.owner_id else None,
     )
 
 
@@ -189,13 +252,20 @@ async def share_to_project(
     index_on_upload = await _should_index_on_upload(db)
     if index_on_upload:
         await db.commit()
-        from fastapi import BackgroundTasks
         import asyncio
+
         asyncio.get_event_loop().create_task(
-            _auto_index_file(str(shared.id), str(shared.project_id), str(current_user.id))
+            _auto_index_file(
+                str(shared.id), str(shared.project_id), str(current_user.id)
+            )
         )
 
-    logger.info("文件共享到项目: file_id=%s → shared_id=%s, by user=%s", file_id, shared.id, current_user.username)
+    logger.info(
+        "文件共享到项目: file_id=%s → shared_id=%s, by user=%s",
+        file_id,
+        shared.id,
+        current_user.username,
+    )
     return FileShareResponse(
         id=str(shared.id),
         name=shared.name,
@@ -225,7 +295,12 @@ async def delete_item(
     if file_obj:
         await check_project_access(db, file_obj.project_id, current_user)
         await _file_service.delete_file(db, item_id, current_user)
-        logger.info("删除文件: id=%s, name=%s, by user=%s", item_id, file_obj.name, current_user.username)
+        logger.info(
+            "删除文件: id=%s, name=%s, by user=%s",
+            item_id,
+            file_obj.name,
+            current_user.username,
+        )
         return MessageResponse(detail="已删除")
 
     # 再查目录表
@@ -238,7 +313,12 @@ async def delete_item(
             await _storage.delete(f.storage_key)
         await db.delete(dir_obj)
         await db.flush()
-        logger.info("删除目录: id=%s, name=%s, by user=%s", item_id, dir_obj.name, current_user.username)
+        logger.info(
+            "删除目录: id=%s, name=%s, by user=%s",
+            item_id,
+            dir_obj.name,
+            current_user.username,
+        )
         return MessageResponse(detail="已删除")
 
     raise NotFoundError("文件或目录不存在")
@@ -250,6 +330,7 @@ async def delete_item(
 async def _should_index_on_upload(db: AsyncSession) -> bool:
     """复用 knowledge_service 的缓存配置读取。"""
     from apps.server.services.knowledge_service import load_index_config
+
     cfg = await load_index_config(db)
     return cfg.get("index_on_upload", True)
 
@@ -261,7 +342,10 @@ async def _auto_index_file(file_id: str, project_id: str, user_id: str) -> None:
     try:
         async with async_session_factory() as db:
             await KnowledgeService.index_file(
-                db, UUID(file_id), UUID(project_id), UUID(user_id),
+                db,
+                UUID(file_id),
+                UUID(project_id),
+                UUID(user_id),
             )
     except Exception as exc:
         logger.error("自动索引失败 file_id=%s: %s", file_id, exc)
