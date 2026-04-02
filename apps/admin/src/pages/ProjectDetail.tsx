@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   Card, Tabs, Tag, Table, Tree, Timeline, Button, Descriptions, Spin, message, Empty,
-  List, Avatar, Space, Tooltip,
+  List, Avatar, Space, Tooltip, Popconfirm,
 } from "antd";
 import {
-  ArrowLeftOutlined, FileOutlined, FolderOutlined, ShareAltOutlined,
+  ArrowLeftOutlined, DeleteOutlined, FileOutlined, FolderOutlined, ShareAltOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
@@ -16,7 +16,7 @@ import type {
   TimelineEvent, ProjectMember, ApiErrorResponse,
 } from "../types";
 import { getProject, getProjectTimeline, listProjectMembers } from "../services/projects";
-import { getFileTree, shareFileToProject } from "../services/files";
+import { getFileTree, shareFileToProject, deleteFile } from "../services/files";
 import { getIndexStatus } from "../services/knowledge";
 import { listMemories } from "../services/memory";
 import { listWorkflows } from "../services/workflows";
@@ -89,6 +89,14 @@ function toTreeData(
           </Tooltip>
         );
       }
+      // 删除按钮
+      if (options?.onDelete) {
+        actions.push(
+          <Popconfirm key="delete" title="确认删除此文件？" onConfirm={() => options.onDelete!(n.id)}>
+            <Button type="link" size="small" danger icon={<DeleteOutlined />} />
+          </Popconfirm>
+        );
+      }
 
       titleContent = (
         <span>
@@ -114,7 +122,7 @@ function toTreeData(
 export default function ProjectDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
 
   const [project, setProject] = useState<ProjectRecord | null>(null);
   const [loading, setLoading] = useState(true);
@@ -231,6 +239,20 @@ export default function ProjectDetail() {
     }
   };
 
+  // ── 文件删除 ───────────────────────────────────────────────
+
+  const handleDeleteFile = async (fileId: string) => {
+    try {
+      await deleteFile(fileId);
+      message.success("文件已删除");
+      loadFiles();
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败");
+    }
+  };
+
+  const isAdmin = hasPermission("project:write");
+
   // ── 知识库表格列 ────────────────────────────────────────────
 
   const indexColumns: ColumnsType<IndexStatusItem> = [
@@ -342,7 +364,9 @@ export default function ProjectDetail() {
               <Tree
                 showIcon
                 defaultExpandAll
-                treeData={toTreeData(projectFiles)}
+                treeData={toTreeData(projectFiles, {
+                  onDelete: isAdmin ? handleDeleteFile : undefined,
+                })}
               />
             ),
           },
@@ -359,6 +383,7 @@ export default function ProjectDetail() {
                 defaultExpandAll
                 treeData={toTreeData(personalFiles, {
                   onShare: handleShareFile,
+                  onDelete: isAdmin ? handleDeleteFile : undefined,
                   currentUserId: user?.id,
                 })}
               />

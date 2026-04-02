@@ -25,6 +25,10 @@ class FileStorage(ABC):
         """Check whether a file exists at the given key."""
         ...
 
+    async def delete_prefix(self, prefix: str) -> None:
+        """删除指定前缀下的所有文件（用于清理缩略图等目录结构）。"""
+        ...
+
     @abstractmethod
     async def get_url(self, key: str, expires: int = 3600) -> str:
         """Return a (possibly pre-signed) URL for the file."""

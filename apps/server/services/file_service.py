@@ -5,7 +5,7 @@ import uuid as uuid_mod
 from typing import BinaryIO
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import ConflictError, ForbiddenError, NotFoundError
@@ -262,6 +262,22 @@ class FileService:
             a_file = a_result.scalar_one_or_none()
             if a_file:
                 a_file.shared_file_id = None
+
+        # 清理知识库关联数据：knowledge_embeddings → memories → file_index_status
+        await db.execute(
+            text("DELETE FROM knowledge_embeddings WHERE file_id = :fid"),
+            {"fid": str(file_id)},
+        )
+        await db.execute(
+            text("DELETE FROM memories WHERE project_id = :pid AND key = :key"),
+            {"pid": str(file_record.project_id), "key": f"file:{file_id}"},
+        )
+        await db.execute(
+            text("DELETE FROM file_index_status WHERE file_id = :fid"),
+            {"fid": str(file_id)},
+        )
+        # 清理缩略图目录
+        await self._storage.delete_prefix(f"thumbnails/{file_id}")
 
         storage_key = file_record.storage_key
         await db.delete(file_record)

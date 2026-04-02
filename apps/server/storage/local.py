@@ -1,5 +1,6 @@
 """Local filesystem storage backend with path-traversal protection."""
 
+import shutil
 from pathlib import Path
 from typing import BinaryIO
 
@@ -41,6 +42,12 @@ class LocalFileStorage(FileStorage):
         path = self._safe_path(key)
         if path.exists():
             path.unlink()
+
+    async def delete_prefix(self, prefix: str) -> None:
+        """删除指定前缀对应的目录及其所有内容。"""
+        path = self._safe_path(prefix)
+        if path.is_dir():
+            shutil.rmtree(path)
 
     async def exists(self, key: str) -> bool:
         return self._safe_path(key).exists()

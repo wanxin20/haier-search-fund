@@ -227,9 +227,11 @@ class KnowledgeService:
             if query and image_url:
                 query_embedding = await _embedder.embed_fusion(db, text=query, image_url=image_url)
             elif image_url:
-                query_embedding = await _embedder.embed_image(db, image_url)
+                query_embedding = await _embedder.embed_fusion(db, image_url=image_url)
             elif query:
-                query_embedding = await _embedder.embed_single_text(db, query)
+                # 使用融合嵌入（enable_fusion=true），使文本查询向量同时兼容
+                # 文本语义空间和视觉语义空间，支持跨模态搜索（如文本搜图片）
+                query_embedding = await _embedder.embed_fusion(db, text=query)
             else:
                 raise ValueError("query 和 image 至少需要提供一个")
 

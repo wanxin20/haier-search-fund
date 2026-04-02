@@ -50,6 +50,12 @@ class MinIOFileStorage(FileStorage):
     async def delete(self, key: str) -> None:
         await self._client.remove_object(self._bucket, key)
 
+    async def delete_prefix(self, prefix: str) -> None:
+        """删除指定前缀下的所有对象。"""
+        objects = await self._client.list_objects(self._bucket, prefix=prefix, recursive=True)
+        for obj in objects:
+            await self._client.remove_object(self._bucket, obj.object_name)
+
     async def exists(self, key: str) -> bool:
         try:
             await self._client.stat_object(self._bucket, key)

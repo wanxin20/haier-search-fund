@@ -16,17 +16,21 @@ class MemoryService:
     async def list_memories(
         db: AsyncSession,
         project_id: UUID,
-        user_id: UUID,
+        user_id: UUID | None = None,
         category: str | None = None,
         offset: int = 0,
         limit: int = 100,
     ) -> tuple[list[Memory], int]:
-        q = select(Memory).where(Memory.project_id == project_id, Memory.user_id == user_id)
+        """列出项目记忆。user_id 为 None 时返回项目下所有用户的记忆（管理员场景）。"""
+        q = select(Memory).where(Memory.project_id == project_id)
         count_q = (
             select(func.count())
             .select_from(Memory)
-            .where(Memory.project_id == project_id, Memory.user_id == user_id)
+            .where(Memory.project_id == project_id)
         )
+        if user_id is not None:
+            q = q.where(Memory.user_id == user_id)
+            count_q = count_q.where(Memory.user_id == user_id)
         if category:
             q = q.where(Memory.category == category)
             count_q = count_q.where(Memory.category == category)

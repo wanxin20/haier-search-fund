@@ -177,6 +177,8 @@ class ProjectService:
         )
         db.add(member)
         await db.flush()
+        # 重新加载 members 关系，避免 lazy load 在 async 上下文中触发 MissingGreenlet
+        await db.refresh(project, ["members"])
         return project
 
     @staticmethod
