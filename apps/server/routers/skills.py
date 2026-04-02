@@ -352,7 +352,7 @@ async def delete_skill(
 async def submit_skill(
     skill_id: UUID,
     current_user: User = Depends(
-        require_role(UserRole.DEVELOPER, UserRole.ADMIN, UserRole.SUPER_ADMIN),
+        get_current_user,
     ),
     db: AsyncSession = Depends(get_db),
 ) -> SkillResponse:
