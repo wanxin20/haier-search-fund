@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, useCallback } from 'react';
+import { memo, useState, useEffect, useCallback, useMemo } from 'react';
 import { Database, Users, Plus, Trash2, Loader2, UserPlus } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Button } from '../../components/ui/button';
@@ -88,7 +88,7 @@ function MembersPanel({ projectId }: { projectId: string }) {
 
   useEffect(() => { loadMembers(); }, [loadMembers]);
 
-  const memberIds = new Set(members.map(m => m.user_id));
+  const memberIds = useMemo(() => new Set(members.map(m => m.user_id)), [members]);
 
   const handleSearch = useCallback(async (q: string) => {
     setSearchQuery(q);
