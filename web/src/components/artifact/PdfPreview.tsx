@@ -72,8 +72,6 @@ export function PdfPreview({ data, fileName }: PdfPreviewProps) {
         const viewport = page.getViewport({ scale });
 
         const canvas = document.createElement('canvas');
-        canvas.width = Math.floor(viewport.width * window.devicePixelRatio);
-        canvas.height = Math.floor(viewport.height * window.devicePixelRatio);
         canvas.style.width = `${Math.floor(viewport.width)}px`;
         canvas.style.height = `${Math.floor(viewport.height)}px`;
         canvas.style.display = 'block';
@@ -81,6 +79,7 @@ export function PdfPreview({ data, fileName }: PdfPreviewProps) {
         canvas.style.boxShadow = '0 1px 6px rgba(0,0,0,0.12)';
         canvas.style.background = '#fff';
 
+        // pdfjs v5：传 canvas 会自动设置宽高和 DPR
         await page.render({ canvas, viewport }).promise;
 
         if (!cancelled) container.appendChild(canvas);
