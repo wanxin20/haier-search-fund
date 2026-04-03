@@ -4,6 +4,11 @@
 1. 在 enums.py 的 AsyncTaskType 中添加常量
 2. 在此文件中实现 handler 函数
 3. 在 register_all_handlers() 中注册
+
+Handler 约定：
+- handler 接收独立 session，框架负责 commit，handler 内部无需手动 commit
+- handler 应尽量保证幂等性，因为超时/崩溃可能导致重复执行
+- 返回 dict 作为执行结果记录到 async_tasks.result，或 None
 """
 
 from __future__ import annotations

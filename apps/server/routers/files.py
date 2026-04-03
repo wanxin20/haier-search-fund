@@ -38,6 +38,8 @@ from apps.server.schemas.file import (
     DirectoryResponse,
     FileUploadResponse,
     FileTreeNode,
+    FileMoveRequest,
+    FileMoveResponse,
     FileShareResponse,
 )
 from apps.server.schemas.common import MessageResponse
@@ -215,6 +217,44 @@ async def tree(
 ) -> list[FileTreeNode]:
     """目录树（需为项目成员）。按可见性过滤：项目文件 + 当前用户的个人文件。"""
     return await _file_service.get_tree(db, project_id, current_user)
+
+
+@router.put("/{file_id}/move")
+async def move_file(
+    file_id: UUID,
+    body: FileMoveRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> FileMoveResponse:
+    """移动文件到目标目录（修改文件所在目录）。
+
+    权限规则：
+    - 项目文件：项目成员均可操作
+    - 个人文件：仅文件所有者可操作
+    """
+    # 校验项目访问权限
+    file_result = await db.execute(select(File).where(File.id == file_id))
+    file_obj = file_result.scalar_one_or_none()
+    if not file_obj:
+        raise NotFoundError("文件不存在")
+    await check_project_access(db, file_obj.project_id, current_user)
+
+    target_dir_id = UUID(body.directory_id) if body.directory_id else None
+    moved = await _file_service.move_file(db, file_id, target_dir_id, current_user)
+
+    logger.info(
+        "移动文件: id=%s, name=%s, → directory=%s, by user=%s",
+        file_id,
+        moved.name,
+        body.directory_id,
+        current_user.username,
+    )
+    return FileMoveResponse(
+        id=str(moved.id),
+        name=moved.name,
+        path=moved.path,
+        directory_id=str(moved.directory_id) if moved.directory_id else None,
+    )
 
 
 @router.post("/{file_id}/share")
