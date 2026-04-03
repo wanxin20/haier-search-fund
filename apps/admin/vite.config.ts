@@ -17,6 +17,6 @@ export default defineConfig({
   build: {
     outDir: "../../dist/admin",
     emptyOutDir: true,
-    sourcemap: true,
+    sourcemap: false,
   },
 });
