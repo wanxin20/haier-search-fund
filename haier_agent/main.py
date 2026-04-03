@@ -16,6 +16,11 @@ from pathlib import Path
 from typing import AsyncIterator
 
 from dotenv import load_dotenv
+# 优先加载用户持久化配置（打包后也能读到 ~/.haier-agent/.env）
+import os as _os
+_user_env = Path(_os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent")) / ".env"
+load_dotenv(_user_env, override=False)
+# 开发模式下兼容项目根目录的 .env
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 
 import uvicorn

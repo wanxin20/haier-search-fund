@@ -6,6 +6,7 @@ import asyncio
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, UploadFile, File, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import OkResponse, error_response
@@ -17,6 +18,14 @@ from ..utils.logger import get_logger
 from ..utils.path import safe_resolve, PathTraversalError
 
 logger = get_logger(__name__)
+
+# 二进制文件 MIME 映射（前端直接渲染，不走 UTF-8 read）
+_BINARY_MIME: dict[str, str] = {
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".pdf": "application/pdf",
+}
 
 
 class FileInfo(BaseModel):
@@ -92,6 +101,29 @@ def create_files_router() -> APIRouter:
         except UnicodeDecodeError:
             return error_response(400, "INVALID_FILE_TYPE", "无法以 UTF-8 读取该文件")
         return FileContentResponse(path=path, content=content)
+
+    _MAX_RAW_BYTES = 50 * 1024 * 1024  # 50MB，前端需要全量加载到内存
+
+    @router.get("/files/raw")
+    async def raw_file(
+        path: str = Query(..., description="相对路径"),
+        _=Depends(verify_local_token),
+    ):
+        """返回原始二进制文件，用于前端 docx-preview 等库直接渲染。"""
+        try:
+            target = safe_resolve(_data_dir(), path)
+        except PathTraversalError:
+            return error_response(403, "PERMISSION_DENIED", "路径不允许")
+        if not target.is_file():
+            return error_response(404, "RESOURCE_NOT_FOUND", "文件不存在")
+        if target.stat().st_size > _MAX_RAW_BYTES:
+            return error_response(400, "FILE_TOO_LARGE", "文件过大，无法预览")
+        mime = _BINARY_MIME.get(target.suffix.lower(), "application/octet-stream")
+        return FileResponse(
+            path=str(target),
+            media_type=mime,
+            filename=target.name,
+        )
 
     @router.post("/files/upload")
     async def upload_file(

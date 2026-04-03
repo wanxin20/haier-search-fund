@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from ..config import get_settings, AppSettings
+from ..config import get_settings, AppSettings, _get_base_dir
 from ..server.security import verify_local_token
 from ..utils.logger import get_logger
 
@@ -65,9 +65,7 @@ def _mask_key(key: str) -> str:
 
 def _env_file_path() -> Path:
     """用户级配置文件路径：~/.haier-agent/.env"""
-    base = Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent"))
-    base.mkdir(parents=True, exist_ok=True)
-    return base / ".env"
+    return _get_base_dir() / ".env"
 
 
 def _read_env_file(path: Path) -> dict[str, str]:

@@ -52,7 +52,7 @@ async function jsonPut<T>(path: string, body: unknown): Promise<T> {
 
 export async function postChat(
   message: string,
-  opts: { projectId?: string; sessionId?: string; model?: string; context?: Record<string, unknown> } = {},
+  opts: { projectId?: string; sessionId?: string; userId?: string; model?: string; context?: Record<string, unknown> } = {},
   signal?: AbortSignal,
 ): Promise<Response> {
   // Uses raw fetch (not apiFetch) because the caller supplies its own AbortController
@@ -64,6 +64,7 @@ export async function postChat(
       message,
       project_id: opts.projectId ?? 'default',
       session_id: opts.sessionId ?? null,
+      user_id: opts.userId ?? '',
       model: opts.model ?? null,
       context: opts.context ?? null,
     }),
@@ -110,6 +111,15 @@ export async function getFiles(path: string = ''): Promise<FileInfo[]> {
 
 export async function readFile(path: string): Promise<{ path: string; content: string }> {
   return jsonGet('/agent/files/read', { path });
+}
+
+/** 获取文件原始二进制内容（用于 docx-preview 等前端渲染库） */
+export async function fetchFileBlob(path: string): Promise<ArrayBuffer> {
+  const url = new URL('/agent/files/raw', window.location.origin);
+  url.searchParams.set('path', path);
+  const res = await apiFetch(url.toString(), { headers: authHeader(), timeoutMs: 60_000 });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.arrayBuffer();
 }
 
 export async function uploadFile(file: File, dest: string = ''): Promise<{ ok: boolean; path: string; size: number }> {
@@ -270,37 +280,54 @@ export async function executeWorkflow(
 
 // ── Sessions ──
 
+export interface SessionUsage {
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  model: string;
+}
+
 export interface SessionInfo {
   session_id: string;
   project_id: string;
   title: string;
   created_at: string;
+  usage?: SessionUsage | null;
 }
 
 /**
  * 获取项目的最近会话（按 created_at DESC 取第一条）。
  * 返回 null 表示该项目还没有会话。
  */
-export async function getProjectSession(projectId: string): Promise<SessionInfo | null> {
-  return jsonGet('/agent/sessions/current', { project_id: projectId });
+export async function getProjectSession(projectId: string, userId: string = ''): Promise<SessionInfo | null> {
+  const params: Record<string, string> = { project_id: projectId };
+  if (userId) params.user_id = userId;
+  return jsonGet('/agent/sessions/current', params);
 }
 
 /** 获取项目的所有会话列表（按创建时间降序） */
-export async function listProjectSessions(projectId: string): Promise<SessionInfo[]> {
-  return jsonGet('/agent/sessions', { project_id: projectId });
+export async function listProjectSessions(projectId: string, userId: string = ''): Promise<SessionInfo[]> {
+  const params: Record<string, string> = { project_id: projectId };
+  if (userId) params.user_id = userId;
+  return jsonGet('/agent/sessions', params);
 }
 
 /** 删除会话 */
-export async function deleteSession(sessionId: string): Promise<void> {
-  await apiFetch(`${baseUrl()}/agent/sessions?session_id=${encodeURIComponent(sessionId)}`, {
+export async function deleteSession(sessionId: string, userId: string = ''): Promise<void> {
+  const url = new URL(`${baseUrl()}/agent/sessions`, window.location.origin);
+  url.searchParams.set('session_id', sessionId);
+  if (userId) url.searchParams.set('user_id', userId);
+  await apiFetch(url.toString(), {
     method: 'DELETE',
     headers: authHeaders(),
   });
 }
 
 /** 重命名会话 */
-export async function renameSession(sessionId: string, title: string): Promise<void> {
-  await apiFetch(`${baseUrl()}/agent/sessions/${encodeURIComponent(sessionId)}`, {
+export async function renameSession(sessionId: string, title: string, userId: string = ''): Promise<void> {
+  const url = new URL(`${baseUrl()}/agent/sessions/${encodeURIComponent(sessionId)}`, window.location.origin);
+  if (userId) url.searchParams.set('user_id', userId);
+  await apiFetch(url.toString(), {
     method: 'PATCH',
     headers: authHeaders(),
     body: JSON.stringify({ title }),
@@ -315,8 +342,8 @@ export interface SessionMessage {
 }
 
 /** 获取某个会话的历史消息 */
-export async function getSessionMessages(sessionId: string): Promise<SessionMessage[]> {
-  return jsonGet(`/agent/sessions/${sessionId}/messages`);
+export async function getSessionMessages(sessionId: string, userId: string = ''): Promise<SessionMessage[]> {
+  return jsonGet(`/agent/sessions/${sessionId}/messages`, userId ? { user_id: userId } : undefined);
 }
 
 // ── Settings ──

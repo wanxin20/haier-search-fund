@@ -348,5 +348,21 @@
   padding-bottom: 0.3em;
 }
 
+/* ── docx-preview 容器适配 ──
+   docx-preview 库自带 A4 纸张样式，这里仅做容器约束和微调 */
+.docx-preview-container {
+  background: #f0f0f0;
+  padding: 12px 0;
+}
+/* docx-preview 默认的 wrapper 居中和阴影 */
+.docx-preview-container .docx-wrapper {
+  background: #f0f0f0 !important;
+  padding: 16px !important;
+}
+.docx-preview-container .docx-wrapper > section.docx {
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12) !important;
+  margin-bottom: 12px;
+}
+
 /* highlight.js dark theme overrides */
 .hljs { background: transparent !important; }

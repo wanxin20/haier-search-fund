@@ -17,11 +17,20 @@ from ..utils.logger import get_logger
 logger = get_logger(__name__)
 
 
+class SessionUsage(BaseModel):
+    """会话持久化的 usage 数据，用于恢复上下文使用情况面板。"""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0
+    model: str = ""
+
+
 class SessionInfo(BaseModel):
     session_id: str
     project_id: str
     title: str
     created_at: str
+    usage: SessionUsage | None = None
 
 
 class RenameRequest(BaseModel):
@@ -35,50 +44,74 @@ def create_sessions_router() -> APIRouter:
         settings = get_settings()
         return SessionMapper(settings.db_path, settings.sdk_cwd)
 
-    @router.get("/sessions", response_model=list[SessionInfo])
-    async def list_sessions(
-        project_id: str = Query("default"),
-        _=Depends(verify_local_token),
-    ) -> list[SessionInfo]:
-        mapper = _mapper()
-        rows = mapper.get_project_sessions(project_id)
-        return [
-            SessionInfo(
-                session_id=r["sdk_session_id"],
-                project_id=r["project_id"],
-                title=r["title"] or "",
-                created_at=r["created_at"] or "",
-            )
-            for r in rows
-        ]
-
-    @router.get("/sessions/current", response_model=SessionInfo | None)
-    async def get_current_session(
-        project_id: str = Query(...),
-        _=Depends(verify_local_token),
-    ):
-        """获取项目的当前（最新）会话。一个项目只对应一个活跃会话。"""
-        mapper = _mapper()
-        rows = mapper.get_project_sessions(project_id)
-        if not rows:
+    def _check_ownership(mapper: SessionMapper, session_id: str, user_id: str):
+        """校验会话归属权。通过返回 None，否则返回错误响应。"""
+        if not user_id:
             return None
-        # 返回最新的一条（已按 created_at DESC 排序）
-        r = rows[0]
+        owner = mapper.get_session_owner(session_id)
+        if owner is None:
+            return error_response(404, "RESOURCE_NOT_FOUND", "会话不存在")
+        if owner and owner != user_id:
+            return error_response(403, "FORBIDDEN", "无权操作此会话")
+        return None
+
+    def _row_to_info(r: dict[str, Any]) -> SessionInfo:
+        """将 DB row dict 转换为 SessionInfo（含 usage）。"""
+        usage = None
+        # usage 列存在且有非零值时才返回
+        in_tok = r.get("last_input_tokens", 0) or 0
+        out_tok = r.get("total_output_tokens", 0) or 0
+        cost = r.get("total_cost_usd", 0) or 0
+        model = r.get("last_model", "") or ""
+        if in_tok or out_tok or cost:
+            usage = SessionUsage(
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                cost_usd=cost,
+                model=model,
+            )
         return SessionInfo(
             session_id=r["sdk_session_id"],
             project_id=r["project_id"],
             title=r["title"] or "",
             created_at=r["created_at"] or "",
+            usage=usage,
         )
+
+    @router.get("/sessions", response_model=list[SessionInfo])
+    async def list_sessions(
+        project_id: str = Query("default"),
+        user_id: str = Query(""),
+        _=Depends(verify_local_token),
+    ) -> list[SessionInfo]:
+        mapper = _mapper()
+        rows = mapper.get_project_sessions(project_id, user_id=user_id)
+        return [_row_to_info(r) for r in rows]
+
+    @router.get("/sessions/current", response_model=SessionInfo | None)
+    async def get_current_session(
+        project_id: str = Query(...),
+        user_id: str = Query(""),
+        _=Depends(verify_local_token),
+    ):
+        """获取项目的当前（最新）会话，按 user_id 过滤。"""
+        mapper = _mapper()
+        rows = mapper.get_project_sessions(project_id, user_id=user_id)
+        if not rows:
+            return None
+        # 返回最新的一条（已按 created_at DESC 排序）
+        return _row_to_info(rows[0])
 
     @router.get("/sessions/{session_id}/messages")
     async def get_session_messages(
         session_id: str,
+        user_id: str = Query(""),
         _=Depends(verify_local_token),
     ):
         """获取某个会话的历史消息（从 Claude SDK 存储读取）。
 
         返回精简格式: [{role, content, thinking?}]，前端可直接渲染。
+        当 user_id 非空时校验会话归属权。
 
         处理逻辑：
         - 跳过无 message 属性的消息（ResultMessage、StreamEvent 等）
@@ -87,6 +120,8 @@ def create_sessions_router() -> APIRouter:
           最终有文本输出的 AssistantMessage 上，无文本的中间步骤被折叠
         """
         mapper = _mapper()
+        if err := _check_ownership(mapper, session_id, user_id):
+            return err
         try:
             # SDK 会话文件读取是同步 I/O（读 JSONL + JSON 解析），
             # 放到线程池避免阻塞事件循环
@@ -186,10 +221,13 @@ def create_sessions_router() -> APIRouter:
     async def rename_session(
         session_id: str,
         body: RenameRequest,
+        user_id: str = Query(""),
         _=Depends(verify_local_token),
     ):
-        """重命名会话标题。"""
+        """重命名会话标题。当 user_id 非空时校验归属权。"""
         mapper = _mapper()
+        if err := _check_ownership(mapper, session_id, user_id):
+            return err
         ok = mapper.update_title(session_id, body.title)
         if not ok:
             return error_response(404, "RESOURCE_NOT_FOUND", "会话不存在")
@@ -199,9 +237,13 @@ def create_sessions_router() -> APIRouter:
     @router.delete("/sessions")
     async def delete_session(
         session_id: str = Query(...),
+        user_id: str = Query(""),
         _=Depends(verify_local_token),
     ):
+        """删除会话。当 user_id 非空时校验归属权。"""
         mapper = _mapper()
+        if err := _check_ownership(mapper, session_id, user_id):
+            return err
         deleted = mapper.delete(session_id)
         if not deleted:
             return error_response(404, "RESOURCE_NOT_FOUND", "会话不存在")

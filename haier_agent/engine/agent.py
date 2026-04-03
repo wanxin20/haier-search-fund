@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
 import uuid
+from pathlib import Path
 from typing import Any, AsyncIterator
 
 from claude_agent_sdk import (
@@ -21,7 +24,6 @@ from claude_agent_sdk.types import (
 from .client_pool import get_client
 
 from ..config import AppSettings, get_settings
-from ..engine.tools import build_haier_mcp_server
 from ..engine.session import SessionMapper
 from ..engine.events import message_to_sse_events
 from ..errors import AgentError
@@ -55,14 +57,55 @@ class AgentEngine:
         settings: AppSettings | None = None,
         session_id: str = "",
         project_id: str = "default",
+        user_id: str = "",
     ):
         self.settings = settings or get_settings()
         self._original_session_id = session_id
         self.session_id = session_id or str(uuid.uuid4())
         self.project_id = project_id
+        self.user_id = user_id
         self.session_mapper = SessionMapper(self.settings.db_path, self.settings.sdk_cwd)
         self.retriever = Retriever(self.settings)
         self._session_title = ""
+
+    def _resolve_cli_path(self) -> str | None:
+        """查找 Claude Code CLI 路径。优先级：配置 > 内嵌 > exe 同目录 > 系统 PATH。"""
+        if self.settings.sdk_cli_path:
+            return self.settings.sdk_cli_path
+        if getattr(sys, 'frozen', False):
+            cli_name = "claude.exe" if sys.platform == "win32" else "claude"
+            meipass = Path(getattr(sys, '_MEIPASS', ''))
+            bundled = meipass / cli_name
+            if bundled.exists():
+                return str(bundled)
+            beside = Path(sys.executable).parent / cli_name
+            if beside.exists():
+                return str(beside)
+        return None
+
+    @staticmethod
+    def _setup_git_bash_env() -> None:
+        """Windows 上自动设置 CLAUDE_CODE_GIT_BASH_PATH（如未设置）。"""
+        if sys.platform != "win32":
+            return
+        if os.environ.get("CLAUDE_CODE_GIT_BASH_PATH"):
+            return
+        # 1. PyInstaller 内嵌的 gitbash
+        meipass = Path(getattr(sys, '_MEIPASS', ''))
+        bundled = meipass / "gitbash" / "bin" / "bash.exe"
+        if bundled.exists():
+            os.environ["CLAUDE_CODE_GIT_BASH_PATH"] = str(bundled)
+            return
+        # 2. 常见安装路径
+        for git_dir in [
+            Path("C:/Program Files/Git"),
+            Path("D:/Git"),
+            Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git",
+        ]:
+            bash = git_dir / "bin" / "bash.exe"
+            if bash.exists():
+                os.environ["CLAUDE_CODE_GIT_BASH_PATH"] = str(bash)
+                return
 
     # ------------------------------------------------------------------
     # Public API
@@ -75,6 +118,7 @@ class AgentEngine:
         context: dict[str, Any] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Run one reasoning turn, yielding SSE-ready dicts."""
+        self._setup_git_bash_env()
         model = model or self.settings.default_model
         correlation_id = self.session_id
         is_continuation = bool(self._original_session_id)
@@ -84,7 +128,7 @@ class AgentEngine:
         system_prompt = await self._build_system_prompt(
             user_message, context or {}, is_continuation=is_continuation,
         )
-        haier_mcp = build_haier_mcp_server()
+        cli_path = self._resolve_cli_path()
 
         options = ClaudeAgentOptions(
             model=model,
@@ -92,8 +136,8 @@ class AgentEngine:
             permission_mode=self.settings.sdk_permission_mode,
             max_turns=self.settings.sdk_max_turns,
             cwd=self.settings.sdk_cwd,
+            cli_path=cli_path,
             setting_sources=["user"],
-            mcp_servers={"haier-tools": haier_mcp},
             env={
                 k: v for k, v in {
                     "ANTHROPIC_API_KEY": self.settings.anthropic_api_key,
@@ -164,6 +208,7 @@ class AgentEngine:
                             self.session_mapper.register(
                                 actual_session_id, self.project_id,
                                 title=self._session_title,
+                                user_id=self.user_id,
                             )
                             # Register real session_id so cancel() works with either key
                             if actual_session_id != correlation_id:
@@ -175,10 +220,12 @@ class AgentEngine:
                             usage = getattr(message, "usage", None)
                             if usage:
                                 _get = usage.get if isinstance(usage, dict) else lambda k, d=0: getattr(usage, k, d)
+                                _in_tok = _get("input_tokens", 0)
+                                _out_tok = _get("output_tokens", 0)
                                 usage_event: dict[str, Any] = {
                                     "type": "usage",
-                                    "input_tokens": _get("input_tokens", 0),
-                                    "output_tokens": _get("output_tokens", 0),
+                                    "input_tokens": _in_tok,
+                                    "output_tokens": _out_tok,
                                     "final": True,
                                 }
                                 cost = getattr(message, "total_cost_usd", None)
@@ -187,6 +234,16 @@ class AgentEngine:
                                 if actual_model:
                                     usage_event["model"] = actual_model
                                 yield usage_event
+                                # 持久化 usage 到 SQLite（线程池，避免阻塞事件循环）
+                                _sid, _cost, _model = actual_session_id, cost or 0, actual_model or ""
+                                asyncio.get_running_loop().run_in_executor(
+                                    None,
+                                    lambda sid=_sid, it=_in_tok, ot=_out_tok, c=_cost, m=_model:
+                                        self.session_mapper.update_usage(
+                                            sid, input_tokens=it, output_tokens=ot,
+                                            cost_usd=c, model=m,
+                                        ),
+                                )
 
                 finally:
                     _active_clients.pop(correlation_id, None)
@@ -236,7 +293,10 @@ class AgentEngine:
             f"- /{m['name']}: {m.get('description', '')}" for m in reg.all()
         ]
         skills_section = (
-            "\n--- 可用技能（slash commands）---\n"
+            "\n--- 可用技能（必须通过 Skill 工具调用）---\n"
+            "重要：调用技能时，必须使用 Skill 工具，参数 skill 填技能名称。\n"
+            "示例：Skill(skill=\"web-access\", args=\"搜索内容\")。\n"
+            "绝对不要直接把技能名称当作工具名来调用。\n\n"
             + "\n".join(skill_lines)
             + "\n--- 结束 ---\n"
             if skill_lines else ""

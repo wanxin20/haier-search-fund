@@ -1,17 +1,20 @@
 # -*- mode: python ; coding: utf-8 -*-
+import shutil
 from pathlib import Path
 
 block_cipher = None
 root = Path(SPECPATH).parent.parent
+CLAUDE_CLI = shutil.which('claude')
 
 a = Analysis(
     [str(root / 'haier_agent' / 'packaging' / 'entry.py')],
     pathex=[str(root)],
-    binaries=[],
+    binaries=[(CLAUDE_CLI, '.')] if CLAUDE_CLI else [],
     datas=[
         (str(root / 'shared'), 'shared'),
         (str(root / 'haier_agent' / 'db' / 'migrations'), 'haier_agent/db/migrations'),
         (str(root / 'haier_agent' / 'server' / 'static'), 'haier_agent/server/static'),
+        *( [(str(root / 'haier_agent' / 'packaging' / 'gitbash'), 'gitbash')] if (root / 'haier_agent' / 'packaging' / 'gitbash').exists() else [] ),
     ],
     hiddenimports=[
         'haier_agent',
@@ -57,5 +60,5 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    console=True,
+    console=False,
 )

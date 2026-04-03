@@ -126,6 +126,6 @@ export type Action =
   | { type: 'SET_SESSION'; id: string }
   | { type: 'SET_USAGE'; usage: TokenUsage; final: boolean }
   | { type: 'CLEAR' }
-  | { type: 'LOAD_SESSION'; sessionId: string; messages?: ChatMessage[] }
+  | { type: 'LOAD_SESSION'; sessionId: string; messages?: ChatMessage[]; usage?: TokenUsage | null }
   | { type: 'RECONNECTING' }
   | { type: 'CONNECTED' };

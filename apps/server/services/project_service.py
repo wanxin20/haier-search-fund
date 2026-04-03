@@ -150,7 +150,10 @@ class ProjectService:
             count_q = count_q.where(Project.id.in_(member_proj_ids))
 
         total = (await db.execute(count_q)).scalar() or 0
-        result = await db.execute(q.offset(offset).limit(limit).order_by(Project.created_at.desc()))
+        result = await db.execute(
+            q.options(selectinload(Project.members))
+            .offset(offset).limit(limit).order_by(Project.created_at.desc())
+        )
         return list(result.scalars().all()), total
 
     @staticmethod
@@ -177,11 +180,18 @@ class ProjectService:
         )
         db.add(member)
         await db.flush()
-        return project
+
+        # 重新查询以预加载 members 关系，避免 async 上下文中触发同步懒加载
+        result = await db.execute(
+            select(Project).options(selectinload(Project.members)).where(Project.id == project.id)
+        )
+        return result.scalar_one()
 
     @staticmethod
     async def get_project(db: AsyncSession, project_id: UUID) -> Project:
-        result = await db.execute(select(Project).where(Project.id == project_id))
+        result = await db.execute(
+            select(Project).options(selectinload(Project.members)).where(Project.id == project_id)
+        )
         project = result.scalar_one_or_none()
         if not project:
             raise NotFoundError("项目不存在")

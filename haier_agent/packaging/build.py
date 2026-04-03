@@ -67,6 +67,19 @@ def build_web() -> None:
     print(f"  已复制 {file_count} 个文件到 {STATIC_DIR}")
 
 
+def bundle_claude_cli() -> None:
+    """将 Claude Code CLI 复制到 dist/ 目录。"""
+    import shutil as _shutil
+    cli_path = _shutil.which("claude")
+    if not cli_path:
+        print("  Warning: 未找到 claude CLI，跳过捆绑。用户需自行安装 Claude Code。")
+        return
+    dest = ROOT / "dist" / ("claude.exe" if sys.platform == "win32" else "claude")
+    _shutil.copy2(cli_path, dest)
+    size_mb = dest.stat().st_size / 1024 / 1024
+    print(f"  已捆绑 Claude CLI: {dest} ({size_mb:.0f} MB)")
+
+
 def build_exe() -> None:
     """使用 PyInstaller 打包为可执行文件。"""
     step("3/3  PyInstaller 打包")

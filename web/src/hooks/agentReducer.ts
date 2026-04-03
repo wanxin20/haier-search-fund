@@ -128,7 +128,7 @@ export function reducer(state: AgentState, action: Action): AgentState {
       return { messages: [], isRunning: false, error: null, sessionId: null, usage: null, connectionStatus: 'idle' };
 
     case 'LOAD_SESSION':
-      return { messages: action.messages ?? [], isRunning: false, error: null, sessionId: action.sessionId, usage: null, connectionStatus: 'idle' };
+      return { messages: action.messages ?? [], isRunning: false, error: null, sessionId: action.sessionId, usage: action.usage ?? null, connectionStatus: 'idle' };
 
     case 'RECONNECTING':
       return { ...state, connectionStatus: 'reconnecting' };

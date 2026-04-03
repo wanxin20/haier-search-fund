@@ -14,18 +14,21 @@ import {
   deleteSession,
   renameSession,
   type SessionInfo,
+  type SessionUsage,
 } from '../lib/api';
 import { useConfirm } from '../components/ConfirmDialog';
 
 interface UseSessionListOptions {
   projectId: string;
+  userId: string;
   currentSessionId: string | null;
-  onSwitchSession: (id: string) => void;
+  onSwitchSession: (id: string, usage?: SessionUsage | null) => void;
   onNewSession: () => void;
 }
 
 export function useSessionList({
   projectId,
+  userId,
   currentSessionId,
   onSwitchSession,
   onNewSession,
@@ -41,14 +44,14 @@ export function useSessionList({
     if (!projectId) return;
     setLoading(true);
     try {
-      const data = await listProjectSessions(projectId);
+      const data = await listProjectSessions(projectId, userId);
       setSessions(data);
     } catch {
       // 静默处理
     } finally {
       setLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, userId]);
 
   // 项目切换时重新加载
   useEffect(() => { loadSessions(); }, [loadSessions]);
@@ -73,9 +76,10 @@ export function useSessionList({
     if (value === '__new__') {
       onNewSession();
     } else if (value) {
-      onSwitchSession(value);
+      const target = sessions.find(s => s.session_id === value);
+      onSwitchSession(value, target?.usage);
     }
-  }, [onSwitchSession, onNewSession]);
+  }, [sessions, onSwitchSession, onNewSession]);
 
   // ── 删除 ──
   const handleDelete = useCallback(async () => {
@@ -89,10 +93,10 @@ export function useSessionList({
     });
     if (!ok) return;
     try {
-      await deleteSession(currentSessionId);
+      await deleteSession(currentSessionId, userId);
       const remaining = sessions.filter(s => s.session_id !== currentSessionId);
       if (remaining.length > 0) {
-        await onSwitchSession(remaining[0].session_id);
+        await onSwitchSession(remaining[0].session_id, remaining[0].usage);
       } else {
         onNewSession();
       }
@@ -111,7 +115,7 @@ export function useSessionList({
   const confirmRename = useCallback(async () => {
     if (!renamingId || !renameValue.trim()) return;
     try {
-      await renameSession(renamingId, renameValue.trim());
+      await renameSession(renamingId, renameValue.trim(), userId);
       setRenamingId(null);
       await loadSessions();
     } catch {

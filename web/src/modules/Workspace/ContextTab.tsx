@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button';
 import { useSessionList } from '../../hooks/useSessionList';
 import type { TokenUsage } from '../../hooks/useAgent';
 import { formatSize } from '../../lib/utils';
+import type { SessionUsage } from '../../lib/api';
 import type { InjectedFile } from './Workspace';
 
 function formatTokens(n: number): string {
@@ -33,12 +34,13 @@ interface ContextTabProps {
   injectedFiles: InjectedFile[];
   usage: TokenUsage | null;
   projectId: string;
+  userId: string;
   currentSessionId: string | null;
-  onSwitchSession: (sessionId: string) => Promise<void>;
+  onSwitchSession: (sessionId: string, usage?: SessionUsage | null) => Promise<void>;
   onNewSession: () => void;
 }
 
-export function ContextTab({ injectedFiles, usage, projectId, currentSessionId, onSwitchSession, onNewSession }: ContextTabProps) {
+export function ContextTab({ injectedFiles, usage, projectId, userId, currentSessionId, onSwitchSession, onNewSession }: ContextTabProps) {
   const {
     sessions, loading: sessionsLoading,
     renamingId, renameValue, setRenameValue,
@@ -47,7 +49,7 @@ export function ContextTab({ injectedFiles, usage, projectId, currentSessionId, 
     startRename: handleStartRename,
     confirmRename: handleConfirmRename,
     cancelRename,
-  } = useSessionList({ projectId, currentSessionId, onSwitchSession, onNewSession });
+  } = useSessionList({ projectId, userId, currentSessionId, onSwitchSession, onNewSession });
 
   const MAX_CONTEXT = 200_000;
   const { contextTokens, contextPct } = useMemo(() => {

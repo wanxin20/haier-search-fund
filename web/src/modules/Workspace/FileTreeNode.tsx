@@ -1,13 +1,16 @@
-import { useState } from 'react';
-import { FileText, Folder, FolderOpen, Upload, Trash2, Zap, Loader2, Paperclip, ChevronRight, ChevronDown, Share2, Lock } from 'lucide-react';
+import React, { useState } from 'react';
+import { FileText, Folder, FolderOpen, FolderPlus, Upload, Trash2, Zap, Loader2, Paperclip, ChevronRight, ChevronDown, Share2, Lock } from 'lucide-react';
 import type { VFSNode } from '../../lib/cloud-api';
 import { formatSize } from '../../lib/utils';
+
+/** 拖拽文件引用时使用的自定义 MIME 类型 */
+export const VFS_DRAG_TYPE = 'application/x-vfs-file';
 
 const INDEXABLE = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.txt', '.md', '.csv']);
 
 export function FileTreeNode({
   node, depth, childrenMap, expanded, indexing, uploading, matchesSearch,
-  onToggle, onIndex, onInject, onDelete, onUploadToDir, onDropToDir, onShare,
+  onToggle, onIndex, onInject, onDelete, onUploadToDir, onDropToDir, onShare, onCreateSubDir,
 }: {
   node: VFSNode;
   depth: number;
@@ -23,6 +26,7 @@ export function FileTreeNode({
   onUploadToDir: (dirId: string) => void;
   onDropToDir: (dirId: string | null, files: FileList) => void;
   onShare?: (fileId: string, name: string) => void;
+  onCreateSubDir?: (parentId: string) => void;
 }) {
   const isDir = node.type === 'directory';
   const isExpanded = expanded.has(node.id);
@@ -42,6 +46,11 @@ export function FileTreeNode({
           dirDragOver ? 'bg-indigo-500/20 ring-1 ring-indigo-500/50' : 'hover:bg-zinc-800/50'
         }`}
         style={{ paddingLeft: `${depth * 16 + 8}px`, paddingRight: '8px' }}
+        draggable={!isDir}
+        onDragStart={!isDir ? (e: React.DragEvent) => {
+          e.dataTransfer.setData(VFS_DRAG_TYPE, JSON.stringify({ id: node.id, name: node.name, path: node.path, size: node.size }));
+          e.dataTransfer.effectAllowed = 'copy';
+        } : undefined}
         onDragOver={isDir ? (e) => { e.preventDefault(); e.stopPropagation(); setDirDragOver(true); } : undefined}
         onDragLeave={isDir ? (e) => { e.stopPropagation(); setDirDragOver(false); } : undefined}
         onDrop={isDir ? (e) => {
@@ -73,6 +82,11 @@ export function FileTreeNode({
         </button>
 
         <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          {isDir && onCreateSubDir && (
+            <button onClick={() => onCreateSubDir(node.id)} className="p-1 rounded text-zinc-500 hover:text-amber-400 hover:bg-amber-500/10" title="新建子文件夹">
+              <FolderPlus className="w-3.5 h-3.5" />
+            </button>
+          )}
           {isDir && (
             <button onClick={() => onUploadToDir(node.id)} disabled={uploading} className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10" title="上传文件到此目录">
               <Upload className="w-3.5 h-3.5" />
@@ -118,6 +132,7 @@ export function FileTreeNode({
               onUploadToDir={onUploadToDir}
               onDropToDir={onDropToDir}
               onShare={onShare}
+              onCreateSubDir={onCreateSubDir}
             />
           ))}
           {(!children || children.length === 0) && (

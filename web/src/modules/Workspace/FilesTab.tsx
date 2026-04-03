@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Folder, Search, RefreshCw, AlertCircle, Upload, Loader2, Plus, Lock, FolderOpen } from 'lucide-react';
+import { Folder, Search, RefreshCw, AlertCircle, Upload, Loader2, Plus, Lock, FolderOpen, FolderPlus } from 'lucide-react';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
@@ -50,6 +50,8 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
   const [indexing, setIndexing] = useState<string | null>(null);
   const [creatingDir, setCreatingDir] = useState(false);
   const [newDirName, setNewDirName] = useState('');
+  const [creatingSubDirParent, setCreatingSubDirParent] = useState<string | null>(null);
+  const [subDirName, setSubDirName] = useState('');
   const toast = useToast();
   const confirm = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -121,7 +123,7 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
       uploadTargetDirRef.current = undefined;
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  }, [projectId, showToast, loadTree]);
+  }, [projectId, fileView, showToast, loadTree]);
 
   const handleUploadToDir = useCallback((dirId: string) => {
     uploadTargetDirRef.current = dirId;
@@ -192,6 +194,25 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
       setCreatingDir(false);
     }
   };
+
+  const handleStartCreateSubDir = useCallback((parentId: string) => {
+    setCreatingSubDirParent(parentId);
+    setSubDirName('');
+    setExpanded(prev => new Set(prev).add(parentId));
+  }, []);
+
+  const handleConfirmSubDir = useCallback(async () => {
+    if (!subDirName.trim() || !projectId || !creatingSubDirParent) return;
+    try {
+      await createDirectory(projectId, subDirName.trim(), creatingSubDirParent);
+      showToast(`已创建子文件夹「${subDirName.trim()}」`);
+      setCreatingSubDirParent(null);
+      setSubDirName('');
+      await loadTree();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '创建失败');
+    }
+  }, [subDirName, projectId, creatingSubDirParent, showToast, loadTree]);
 
   const handleDropToDir = useCallback((dirId: string | null, files: FileList) => {
     handleUpload(files, dirId ?? undefined);
@@ -340,8 +361,26 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
               onUploadToDir={handleUploadToDir}
               onDropToDir={handleDropToDir}
               onShare={fileView === 'personal' ? handleShare : undefined}
+              onCreateSubDir={handleStartCreateSubDir}
             />
           ))}
+
+          {/* 子文件夹创建内联输入框 */}
+          {creatingSubDirParent && (
+            <div className="flex gap-1.5 mt-1 mb-1 items-center" style={{ paddingLeft: '24px' }}>
+              <FolderPlus className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <Input
+                placeholder="子文件夹名称"
+                value={subDirName}
+                onChange={(e) => setSubDirName((e.target as HTMLInputElement).value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmSubDir(); if (e.key === 'Escape') setCreatingSubDirParent(null); }}
+                className="bg-zinc-900 border-zinc-800 text-sm h-7 flex-1"
+                autoFocus
+              />
+              <Button size="sm" className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700" onClick={handleConfirmSubDir}>创建</Button>
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setCreatingSubDirParent(null)}>取消</Button>
+            </div>
+          )}
         </div>
       </ScrollArea>
     </div>

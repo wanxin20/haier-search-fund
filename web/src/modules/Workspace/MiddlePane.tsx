@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { Send, Paperclip, Bot, Square, PanelLeftClose, PanelRightClose, WifiOff, FolderOpen, Zap, FileText, Search, Loader2 } from 'lucide-react';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -8,6 +8,7 @@ import { usePopoverPicker } from '../../hooks/usePopoverPicker';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 import { useScrollAreaAutoScroll } from '../../hooks/useAutoScroll';
 import { getFileTree, type VFSNode, getFileDownloadUrl } from '../../lib/cloud-api';
+import { VFS_DRAG_TYPE } from './FileTreeNode';
 import { getSkills, type SkillInfo } from '../../lib/api';
 import ProjectSelector from '../../components/ProjectSelector';
 import { useProjectContext } from '../../contexts/ProjectContext';
@@ -89,6 +90,50 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
 
     send(text, context);
   };
+
+  // ── 拖拽文件引用到对话区 ──
+  const [chatDragOver, setChatDragOver] = useState(false);
+  const dragCounter = useRef(0);
+
+  const onChatDragEnter = useCallback((e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes(VFS_DRAG_TYPE)) {
+      e.preventDefault();
+      dragCounter.current++;
+      setChatDragOver(true);
+    }
+  }, []);
+
+  const onChatDragOver = useCallback((e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes(VFS_DRAG_TYPE)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  }, []);
+
+  const onChatDragLeave = useCallback(() => {
+    dragCounter.current--;
+    if (dragCounter.current <= 0) {
+      dragCounter.current = 0;
+      setChatDragOver(false);
+    }
+  }, []);
+
+  const onChatDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    dragCounter.current = 0;
+    setChatDragOver(false);
+    const raw = e.dataTransfer.getData(VFS_DRAG_TYPE);
+    if (!raw) return;
+    try {
+      const file = JSON.parse(raw) as { id: string; name: string; path: string; size: number | null };
+      onInjectFile({ id: file.id, name: file.name, path: file.path, size: file.size });
+      setInput(prev => {
+        const tag = `@${file.name}`;
+        if (prev.includes(tag)) return prev;
+        return prev ? `${prev} ${tag} ` : `${tag} `;
+      });
+    } catch { /* 忽略无效数据 */ }
+  }, [onInjectFile]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -190,7 +235,14 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
           </ScrollArea>
 
           {/* Input Area */}
-          <div className="p-4 shrink-0 backdrop-blur-lg" style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', boxShadow: '0 -1px 3px rgba(77,108,248,0.06)' }}>
+          <div
+            className={`p-4 shrink-0 backdrop-blur-lg transition-colors ${chatDragOver ? 'ring-2 ring-indigo-500 ring-inset rounded-t-lg bg-indigo-500/5' : ''}`}
+            style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', boxShadow: '0 -1px 3px rgba(77,108,248,0.06)' }}
+            onDragEnter={onChatDragEnter}
+            onDragOver={onChatDragOver}
+            onDragLeave={onChatDragLeave}
+            onDrop={onChatDrop}
+          >
               {injectedFiles.length > 0 && (
                 <div className="max-w-3xl mx-auto mb-2 flex flex-wrap gap-1.5">
                   {injectedFiles.map((f) => (

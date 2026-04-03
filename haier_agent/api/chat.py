@@ -25,6 +25,7 @@ class ChatRequest(BaseModel):
     message: str
     session_id: str | None = None
     project_id: str = "default"
+    user_id: str = ""
     model: str | None = None
     context: dict | None = Field(default_factory=dict)
 
@@ -44,6 +45,7 @@ def create_chat_router() -> APIRouter:
             settings=settings,
             session_id=body.session_id or "",
             project_id=body.project_id,
+            user_id=body.user_id,
         )
 
         # engine.session_id is either the provided ID or a generated UUID

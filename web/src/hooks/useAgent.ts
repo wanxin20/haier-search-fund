@@ -7,14 +7,24 @@
 
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { postChat, postInterrupt, getProjectSession, getSessionMessages } from '../lib/api';
+import type { SessionMessage, SessionUsage } from '../lib/api';
 import { readSSEStream } from '../lib/sse';
-import type { AgentEvent, ChatMessage } from './agentTypes';
+import type { AgentEvent, ChatMessage, TokenUsage } from './agentTypes';
 import { reducer, MAX_RETRIES, RETRY_DELAY_MS } from './agentReducer';
 
 // Re-export public types so existing consumers keep working
 export type { ChatMessage, TokenUsage, ToolCallEvent, ToolResultEvent, ArtifactEvent } from './agentTypes';
 
-import type { SessionMessage } from '../lib/api';
+/** 将 API 的 SessionUsage（snake_case）转为前端 TokenUsage（camelCase） */
+function mapUsage(u?: SessionUsage | null): TokenUsage | null {
+  if (!u) return null;
+  return {
+    inputTokens: u.input_tokens,
+    outputTokens: u.output_tokens,
+    costUsd: u.cost_usd,
+    model: u.model || null,
+  };
+}
 
 /** 将 SDK 历史消息映射为前端 ChatMessage 格式 */
 function mapHistory(raw: SessionMessage[]): ChatMessage[] {
@@ -31,7 +41,7 @@ function mapHistory(raw: SessionMessage[]): ChatMessage[] {
 
 // ── Hook ──
 
-export function useAgent(projectId: string = 'default') {
+export function useAgent(projectId: string = 'default', userId: string = '') {
   const [state, dispatch] = useReducer(reducer, {
     messages: [],
     isRunning: false,
@@ -55,26 +65,27 @@ export function useAgent(projectId: string = 'default') {
     };
   }, []);
 
-  // 切换项目时自动加载该项目的唯一会话 + 历史消息
+  // 切换项目/用户时自动加载该项目的唯一会话 + 历史消息
   useEffect(() => {
     let cancelled = false;
     dispatch({ type: 'CLEAR' });
-    getProjectSession(projectId).then(async (session) => {
+    getProjectSession(projectId, userId).then(async (session) => {
       if (cancelled || !session) return;
+      const restoredUsage = mapUsage(session.usage);
       // 尝试从 SDK 存储恢复历史消息
       try {
-        const raw = await getSessionMessages(session.session_id);
+        const raw = await getSessionMessages(session.session_id, userId);
         if (cancelled) return;
-        dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, messages: mapHistory(raw) });
+        dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, messages: mapHistory(raw), usage: restoredUsage });
       } catch {
-        // 消息加载失败，至少恢复 sessionId 以便后续发消息能 resume
-        if (!cancelled) dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id });
+        // 消息加载失败，至少恢复 sessionId + usage 以便后续发消息能 resume
+        if (!cancelled) dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, usage: restoredUsage });
       }
     }).catch(() => {
       // 获取失败时静默处理，用户发送消息时会创建新会话
     });
     return () => { cancelled = true; };
-  }, [projectId]);
+  }, [projectId, userId]);
 
   const send = useCallback(
     async (input: string, context?: Record<string, unknown>) => {
@@ -99,7 +110,7 @@ export function useAgent(projectId: string = 'default') {
           try {
             const r = await postChat(
               input,
-              { projectId, sessionId: sessionRef.current ?? undefined, context: contextRef.current ? { ...contextRef.current, ...context } : context },
+              { projectId, sessionId: sessionRef.current ?? undefined, userId, context: contextRef.current ? { ...contextRef.current, ...context } : context },
               ctrl.signal,
             );
 
@@ -198,7 +209,7 @@ export function useAgent(projectId: string = 'default') {
         dispatch({ type: 'DONE' });
       }
     },
-    [projectId],
+    [projectId, userId],
   );
 
   const stop = useCallback(async () => {
@@ -221,18 +232,19 @@ export function useAgent(projectId: string = 'default') {
     dispatch({ type: 'LOAD_SESSION', sessionId });
   }, []);
 
-  /** 切换到指定会话，加载其历史消息 */
-  const switchSession = useCallback(async (targetSessionId: string) => {
+  /** 切换到指定会话，加载其历史消息。可选传入 usage 恢复上下文面板数据。 */
+  const switchSession = useCallback(async (targetSessionId: string, sessionUsage?: SessionUsage | null) => {
     abortRef.current?.abort();
     dispatch({ type: 'CLEAR' });
+    const restoredUsage = mapUsage(sessionUsage);
     try {
-      const raw = await getSessionMessages(targetSessionId);
-      dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId, messages: mapHistory(raw) });
+      const raw = await getSessionMessages(targetSessionId, userId);
+      dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId, messages: mapHistory(raw), usage: restoredUsage });
     } catch {
-      // 消息加载失败，至少恢复 sessionId 以便后续发消息能 resume
-      dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId });
+      // 消息加载失败，至少恢复 sessionId + usage
+      dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId, usage: restoredUsage });
     }
-  }, []);
+  }, [userId]);
 
   /** 新建会话：清空状态，下次发消息时后端自动创建新 session */
   const newSession = useCallback(() => {

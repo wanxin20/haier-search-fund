@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import type { TokenUsage } from '../../hooks/useAgent';
+import type { SessionUsage } from '../../lib/api';
 import type { InjectedFile } from './Workspace';
 import { FilesTab } from './FilesTab';
 import { ContextTab } from './ContextTab';
@@ -17,12 +18,13 @@ interface LeftPaneProps {
   injectedFiles: InjectedFile[];
   usage: TokenUsage | null;
   projectId: string;
+  userId: string;
   currentSessionId: string | null;
-  onSwitchSession: (sessionId: string) => Promise<void>;
+  onSwitchSession: (sessionId: string, usage?: SessionUsage | null) => Promise<void>;
   onNewSession: () => void;
 }
 
-export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, usage, projectId, currentSessionId, onSwitchSession, onNewSession }: LeftPaneProps) {
+export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, usage, projectId, userId, currentSessionId, onSwitchSession, onNewSession }: LeftPaneProps) {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       <div className="p-4 border-b border-zinc-800 shrink-0">
@@ -54,6 +56,7 @@ export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, us
             injectedFiles={injectedFiles}
             usage={usage}
             projectId={projectId}
+            userId={userId}
             currentSessionId={currentSessionId}
             onSwitchSession={onSwitchSession}
             onNewSession={onNewSession}

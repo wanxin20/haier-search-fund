@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Terminal, Loader2, CheckCircle2, ArrowLeft, Eye, Save, FileCode2, HelpCircle, Upload } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { Terminal, Loader2, CheckCircle2, ArrowLeft, Eye, Save, FileCode2, HelpCircle, Upload, UploadCloud } from 'lucide-react';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
@@ -25,6 +25,8 @@ export function BuilderView() {
   const [uploading, setUploading] = useState(false);
   const [installed, setInstalled] = useState(false);
   const [uploaded, setUploaded] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -137,6 +139,28 @@ export function BuilderView() {
     setUploaded(false);
   };
 
+  const handleDirectUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    if (!file.name.endsWith('.zip')) {
+      toast.show('请选择 .zip 格式的压缩包');
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const skill = await uploadSkillArchive(file);
+      await submitSkillForReview(skill.id);
+      toast.show(`技能「${skill.name || skill.slug}」已上传云端并提交审核`);
+    } catch (err) {
+      toast.show(err instanceof Error ? err.message : '上传失败，请重试');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
@@ -149,6 +173,26 @@ export function BuilderView() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+            className="border-zinc-700 text-zinc-400 hover:text-indigo-400 hover:border-indigo-500/30 hover:bg-indigo-500/5 h-8"
+          >
+            {uploading ? (
+              <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />上传中...</>
+            ) : (
+              <><UploadCloud className="w-3.5 h-3.5 mr-1.5" />上传压缩包</>
+            )}
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".zip"
+            className="hidden"
+            onChange={handleDirectUpload}
+          />
           <Button
             variant="outline"
             size="sm"
