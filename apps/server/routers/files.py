@@ -14,7 +14,6 @@ from uuid import UUID
 
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     Depends,
     Query,
     UploadFile,
@@ -25,13 +24,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.config import settings
-from apps.server.db.session import get_db, async_session_factory
+from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.errors import AppError, NotFoundError
 from apps.server.models.user import User
 from apps.server.models.file import File, Directory
-from apps.server.models.enums import FileVisibility
+from apps.server.models.enums import AsyncTaskType, FileVisibility
 from apps.server.services.file_service import FileService
+from apps.server.services.task_queue import TaskQueueService
 from apps.server.storage.local import LocalFileStorage
 from apps.server.schemas.file import (
     DirectoryCreate,
@@ -106,7 +106,6 @@ async def upload(
         FileVisibility.PROJECT, description="文件可见性: personal 或 project"
     ),
     file: UploadFile = FastAPIFile(...),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> FileUploadResponse:
@@ -151,14 +150,7 @@ async def upload(
     # 先提交文件记录，确保后续操作（索引、返回）都基于已落库的数据
     await db.commit()
 
-    index_on_upload = await _should_index_on_upload(db)
-    if index_on_upload:
-        background_tasks.add_task(
-            _auto_index_file,
-            str(f.id),
-            str(project_id),
-            str(user.id),
-        )
+    await _enqueue_index_if_needed(db, f.id, project_id, user.id)
 
     logger.info(
         "文件上传: file=%s, size=%s, visibility=%s, project_id=%s, by user=%s",
@@ -249,16 +241,7 @@ async def share_to_project(
     shared = await _file_service.share_to_project(db, file_id, current_user)
 
     # 共享后自动触发知识库索引
-    index_on_upload = await _should_index_on_upload(db)
-    if index_on_upload:
-        await db.commit()
-        import asyncio
-
-        asyncio.get_event_loop().create_task(
-            _auto_index_file(
-                str(shared.id), str(shared.project_id), str(current_user.id)
-            )
-        )
+    await _enqueue_index_if_needed(db, shared.id, shared.project_id, current_user.id)
 
     logger.info(
         "文件共享到项目: file_id=%s → shared_id=%s, by user=%s",
@@ -329,23 +312,26 @@ async def delete_item(
 
 async def _should_index_on_upload(db: AsyncSession) -> bool:
     """复用 knowledge_service 的缓存配置读取。"""
+    # 延迟导入避免循环引用
     from apps.server.services.knowledge_service import load_index_config
 
     cfg = await load_index_config(db)
     return cfg.get("index_on_upload", True)
 
 
-async def _auto_index_file(file_id: str, project_id: str, user_id: str) -> None:
-    """后台任务：自动索引文件到知识库。使用独立 DB session。"""
-    from apps.server.services.knowledge_service import KnowledgeService
+async def _enqueue_index_if_needed(
+    db: AsyncSession, file_id: UUID, project_id: UUID, user_id: UUID,
+) -> None:
+    """若配置了上传自动索引，则入队 FILE_INDEX 异步任务。"""
+    if await _should_index_on_upload(db):
+        await TaskQueueService.enqueue(
+            db,
+            task_type=AsyncTaskType.FILE_INDEX,
+            payload={
+                "file_id": str(file_id),
+                "project_id": str(project_id),
+                "user_id": str(user_id),
+            },
+        )
 
-    try:
-        async with async_session_factory() as db:
-            await KnowledgeService.index_file(
-                db,
-                UUID(file_id),
-                UUID(project_id),
-                UUID(user_id),
-            )
-    except Exception as exc:
-        logger.error("自动索引失败 file_id=%s: %s", file_id, exc)
+

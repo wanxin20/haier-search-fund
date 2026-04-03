@@ -124,6 +124,23 @@ class ConfigCategory(StrEnum):
     CLIENT = "client"       # 客户端配置（无需登录即可获取）
 
 
+# ── 异步任务相关 ──────────────────────────────────────────────
+
+class AsyncTaskStatus(StrEnum):
+    """异步任务执行状态"""
+    PENDING = "pending"         # 等待执行
+    RUNNING = "running"         # 执行中
+    COMPLETED = "completed"     # 执行成功
+    FAILED = "failed"           # 执行失败（已达最大重试次数）
+    CANCELLED = "cancelled"     # 已取消
+
+
+class AsyncTaskType(StrEnum):
+    """异步任务类型标识 — 新增任务类型在此扩展"""
+    TIMELINE_GENERATE = "timeline_generate"  # 技能时间线生成（LLM）
+    FILE_INDEX = "file_index"                # 文件知识库索引（embedding）
+
+
 # ── 技能附件相关 ──────────────────────────────────────────────
 
 class SkillFileType(StrEnum):

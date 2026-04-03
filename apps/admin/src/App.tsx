@@ -12,6 +12,7 @@ import {
   AuditOutlined,
   NotificationOutlined,
   LogoutOutlined,
+  ScheduleOutlined,
 } from "@ant-design/icons";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import AuthGuard from "./components/AuthGuard";
@@ -26,6 +27,7 @@ import SkillDetail from "./pages/SkillDetail";
 import SkillCategories from "./pages/SkillCategories";
 import Workflows from "./pages/Workflows";
 import Announcements from "./pages/Announcements";
+import AsyncTasks from "./pages/AsyncTasks";
 import SystemConfig from "./pages/SystemConfig";
 import AuditLogs from "./pages/AuditLogs";
 
@@ -45,6 +47,7 @@ const allMenuItems: MenuItem[] = [
   { key: "/skills", icon: <ThunderboltOutlined />, label: "技能管理", permission: "skill:read" },
   { key: "/workflows", icon: <BranchesOutlined />, label: "工作流", permission: "workflow:read" },
   { key: "/announcements", icon: <NotificationOutlined />, label: "公告管理", permission: "admin:dashboard" },
+  { key: "/async-tasks", icon: <ScheduleOutlined />, label: "异步任务", permission: "admin:dashboard" },
   { key: "/system-config", icon: <SettingOutlined />, label: "系统配置", permission: "admin:config" },
   { key: "/audit-logs", icon: <AuditOutlined />, label: "审计日志", permission: "admin:audit" },
 ];
@@ -109,6 +112,7 @@ function AdminLayout() {
               <Route path="/skills/categories" element={<SkillCategories />} />
               <Route path="/skills/:id/edit" element={<SkillCreate />} />
               <Route path="/workflows" element={<Workflows />} />
+              <Route path="/async-tasks" element={<AsyncTasks />} />
               <Route path="/announcements" element={<Announcements />} />
               <Route path="/system-config" element={<SystemConfig />} />
               <Route path="/audit-logs" element={<AuditLogs />} />

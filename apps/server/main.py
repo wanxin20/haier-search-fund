@@ -16,6 +16,7 @@ from apps.server.models.base import Base
 # Import all routers
 from apps.server.routers import (
     admin,
+    async_tasks,
     auth,
     config_api,
     files,
@@ -85,7 +86,21 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     logger.info("Database tables ensured.")
+
+    # 启动异步任务队列 Worker
+    from apps.server.services.task_handlers import register_all_handlers
+    from apps.server.services.task_queue import start_worker, stop_worker
+
+    register_all_handlers()
+    start_worker()
+    logger.info("TaskQueue Worker started.")
+
     yield
+
+    # 优雅关闭 Worker
+    await stop_worker()
+    logger.info("TaskQueue Worker stopped.")
+
     await engine.dispose()
     logger.info("Server shut down.")
 
@@ -115,6 +130,7 @@ register_exception_handlers(app)
 
 # ── Routers ──────────────────────────────────────────────────
 
+app.include_router(async_tasks.router)
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(roles.router)
