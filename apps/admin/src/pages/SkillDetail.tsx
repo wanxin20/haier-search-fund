@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Button, Card, Collapse, Descriptions, Empty, Form, Input, List, Modal, Popconfirm, Space,
-  Tabs, Tag, Timeline, Upload, Select, message,
+  Tabs, Tag, Timeline, Upload, Select, Table, message,
 } from "antd";
 import {
   ArrowLeftOutlined, CodeOutlined, DeleteOutlined, DownloadOutlined,
@@ -11,6 +11,7 @@ import {
 } from "@ant-design/icons";
 import type { AxiosError } from "axios";
 import type { SkillDetailRecord, SkillCategoryItem, ApiErrorResponse } from "../types";
+import type { SkillVersionRecord, SkillVersionDetailRecord } from "../types/skill";
 import { useAuth } from "../contexts/AuthContext";
 import {
   getSkill,
@@ -26,6 +27,12 @@ import {
   previewSkillMd,
   regenerateTimeline,
   updateSkill,
+  uploadNewVersion,
+  approveVersion,
+  rejectVersion,
+  withdrawVersion,
+  listSkillVersions,
+  getSkillVersion,
 } from "../services/skills";
 
 /** 状态颜色映射 */
@@ -46,11 +53,23 @@ const REVIEW_STATUS_LABELS: Record<string, string> = {
   rejected: "拒绝",
   pending: "待处理",
 };
+const VERSION_STATUS_COLORS: Record<string, string> = {
+  pending: "orange",
+  archived: "blue",
+  rejected: "red",
+};
+const VERSION_STATUS_LABELS: Record<string, string> = {
+  pending: "待审核",
+  archived: "历史版本",
+  rejected: "已驳回",
+};
 
 export default function SkillDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission } = useAuth();
+  const [activeTab, setActiveTab] = useState(searchParams.get("tab") || "content");
   const [skill, setSkill] = useState<SkillDetailRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [comment, setComment] = useState("");
@@ -63,6 +82,13 @@ export default function SkillDetail() {
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editForm] = Form.useForm();
   const [editSaving, setEditSaving] = useState(false);
+  const [versions, setVersions] = useState<SkillVersionRecord[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [versionsFetched, setVersionsFetched] = useState(false);
+  const [versionDetail, setVersionDetail] = useState<SkillVersionDetailRecord | null>(null);
+  const [versionDetailOpen, setVersionDetailOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [reviewComment, setReviewComment] = useState("");
 
   /** 加载技能详情 */
   const fetchSkill = () => {
@@ -78,6 +104,29 @@ export default function SkillDetail() {
   useEffect(() => {
     getCategories().then((res) => setCategories(res.data.categories));
   }, []);
+
+  /** 处理 URL 参数：?tab=versions&versionId=xxx → 自动打开版本详情弹窗 */
+  useEffect(() => {
+    const urlTab = searchParams.get("tab");
+    const urlVersionId = searchParams.get("versionId");
+    if (urlTab === "versions" && id) {
+      setActiveTab("versions");
+      // 加载版本列表
+      listSkillVersions(id).then((res) => {
+        setVersions(res.data.items);
+        setVersionsFetched(true);
+        // 如果指定了 versionId，自动打开详情弹窗
+        if (urlVersionId) {
+          getSkillVersion(id, urlVersionId).then((vRes) => {
+            setVersionDetail(vRes.data);
+            setVersionDetailOpen(true);
+          });
+        }
+      });
+      // 清除 URL 参数，避免刷新重复触发
+      setSearchParams({}, { replace: true });
+    }
+  }, [id]);
 
   /** 审核操作 */
   const handleReview = async (approved: boolean) => {
@@ -156,6 +205,97 @@ export default function SkillDetail() {
     if (!id) return;
     const res = await previewSkillMd(id);
     setPreviewMd(res.data.markdown);
+  };
+
+  /** 加载版本历史（强制刷新） */
+  const fetchVersions = async () => {
+    if (!id) return;
+    setVersionsLoading(true);
+    try {
+      const res = await listSkillVersions(id);
+      setVersions(res.data.items);
+      setVersionsFetched(true);
+    } finally {
+      setVersionsLoading(false);
+    }
+  };
+
+  /** 查看版本详情 */
+  const handleViewVersion = async (versionId: string) => {
+    if (!id) return;
+    try {
+      const res = await getSkillVersion(id, versionId);
+      setVersionDetail(res.data);
+      setVersionDetailOpen(true);
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "加载失败",
+      );
+    }
+  };
+
+  /** 上传新版本 */
+  const handleUploadNewVersion = async (file: File) => {
+    if (!id) return;
+    setUploading(true);
+    try {
+      await uploadNewVersion(id, file);
+      message.success("新版本已提交，等待管理员审核");
+      fetchVersions();
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "上传失败",
+      );
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  /** 审核通过版本 */
+  const handleApproveVersion = async (versionId: string) => {
+    if (!id) return;
+    try {
+      await approveVersion(id, versionId, reviewComment);
+      message.success("版本审核通过，已发布新版本");
+      setReviewComment("");
+      setVersionDetailOpen(false);
+      fetchSkill();
+      fetchVersions();
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败",
+      );
+    }
+  };
+
+  /** 驳回版本 */
+  const handleRejectVersion = async (versionId: string) => {
+    if (!id) return;
+    try {
+      await rejectVersion(id, versionId, reviewComment);
+      message.success("版本已驳回");
+      setReviewComment("");
+      setVersionDetailOpen(false);
+      fetchVersions();
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败",
+      );
+    }
+  };
+
+  /** 撤回版本 */
+  const handleWithdrawVersion = async (versionId: string) => {
+    if (!id) return;
+    try {
+      await withdrawVersion(id, versionId);
+      message.success("已撤回");
+      fetchVersions();
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "撤回失败",
+      );
+    }
   };
 
   /** 上传附件 */
@@ -262,6 +402,24 @@ export default function SkillDetail() {
           <Button icon={<DownloadOutlined />} onClick={handleDownload}>
             下载 .zip
           </Button>
+          {canEdit && skill.status === "published" && (
+            <Upload
+              showUploadList={false}
+              accept=".zip,.rar"
+              beforeUpload={(file) => {
+                Modal.confirm({
+                  title: "提交新版本",
+                  content: "上传的新版本将进入审核流程，审核通过后才会替换当前版本。请确保版本号大于当前版本。",
+                  onOk: () => handleUploadNewVersion(file),
+                });
+                return false;
+              }}
+            >
+              <Button icon={<UploadOutlined />} loading={uploading}>
+                上传新版本
+              </Button>
+            </Upload>
+          )}
           {skill.status === "published" && hasPermission("skill:archive") && (
             <Popconfirm title="确认下架？" onConfirm={() => archiveSkill(id!).then(fetchSkill)}>
               <Button danger>下架</Button>
@@ -282,9 +440,11 @@ export default function SkillDetail() {
 
       {/* 主内容区 Tabs */}
       <Tabs
-        defaultActiveKey="content"
+        activeKey={activeTab}
         onChange={(k) => {
+          setActiveTab(k);
           if (k === "preview") handleLoadPreview();
+          if (k === "versions" && !versionsFetched) fetchVersions();
         }}
         items={[
           {
@@ -563,6 +723,77 @@ export default function SkillDetail() {
               </Card>
             ),
           },
+          {
+            key: "versions",
+            label: "版本历史",
+            children: (
+              <Card>
+                <Table
+                  loading={versionsLoading}
+                  dataSource={versions}
+                  rowKey="id"
+                  pagination={false}
+                  locale={{ emptyText: "暂无版本记录" }}
+                  columns={[
+                    {
+                      title: "版本号",
+                      dataIndex: "version",
+                      width: 120,
+                      render: (v: string) => <Tag>v{v}</Tag>,
+                    },
+                    {
+                      title: "状态",
+                      dataIndex: "status",
+                      width: 100,
+                      render: (s: string) => (
+                        <Tag color={VERSION_STATUS_COLORS[s]}>
+                          {VERSION_STATUS_LABELS[s] || s}
+                        </Tag>
+                      ),
+                    },
+                    {
+                      title: "描述",
+                      dataIndex: "description",
+                      ellipsis: true,
+                    },
+                    {
+                      title: "附件数",
+                      dataIndex: "file_count",
+                      width: 80,
+                    },
+                    {
+                      title: "时间",
+                      dataIndex: "created_at",
+                      width: 200,
+                      render: (t: string) => t || "—",
+                    },
+                    {
+                      title: "操作",
+                      width: 160,
+                      render: (_: unknown, record: SkillVersionRecord) => (
+                        <Space>
+                          <Button
+                            type="link"
+                            size="small"
+                            onClick={() => handleViewVersion(record.id)}
+                          >
+                            查看
+                          </Button>
+                          {record.status === "pending" && canEdit && (
+                            <Popconfirm title="确认撤回？" onConfirm={() => handleWithdrawVersion(record.id)}>
+                              <Button type="link" size="small" danger>
+                                撤回
+                              </Button>
+                            </Popconfirm>
+                          )}
+                        </Space>
+                      ),
+                    },
+                  ]}
+                />
+              </Card>
+            ),
+          },
         ]}
       />
 
@@ -605,6 +836,125 @@ export default function SkillDetail() {
             <Input placeholder='如 "Bash(git:*) Read Write"' />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* 版本详情弹窗 */}
+      <Modal
+        title={versionDetail ? `版本 v${versionDetail.version}` : "版本详情"}
+        open={versionDetailOpen}
+        onCancel={() => { setVersionDetailOpen(false); setReviewComment(""); }}
+        footer={null}
+        width={800}
+      >
+        {versionDetail && (
+          <>
+            {/* 审核面板 — 仅 PENDING + 管理员可见 */}
+            {versionDetail.status === "pending" && hasPermission("skill:review") && (
+              <Card
+                title="版本审核"
+                type="inner"
+                style={{ marginBottom: 16, borderColor: "#faad14" }}
+              >
+                <Input.TextArea
+                  rows={3}
+                  placeholder="审核意见（可选）"
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  style={{ marginBottom: 12 }}
+                />
+                <Space>
+                  <Button danger onClick={() => handleRejectVersion(versionDetail.id)}>
+                    驳回
+                  </Button>
+                  <Button type="primary" onClick={() => handleApproveVersion(versionDetail.id)}>
+                    通过并发布
+                  </Button>
+                </Space>
+              </Card>
+            )}
+
+            {/* 驳回信息 */}
+            {versionDetail.status === "rejected" && versionDetail.review_comment && (
+              <Card type="inner" style={{ marginBottom: 16, borderColor: "#ff4d4f" }}>
+                <div style={{ color: "#ff4d4f", fontWeight: 500 }}>驳回原因：{versionDetail.review_comment}</div>
+                <div style={{ color: "#999", fontSize: 12, marginTop: 4 }}>
+                  审核时间：{versionDetail.reviewed_at || "—"}
+                </div>
+              </Card>
+            )}
+
+            <Tabs
+              items={[
+                {
+                  key: "info",
+                  label: "基本信息",
+                  children: (
+                    <Descriptions column={2} size="small">
+                      <Descriptions.Item label="版本">{versionDetail.version}</Descriptions.Item>
+                      <Descriptions.Item label="状态">
+                        <Tag color={VERSION_STATUS_COLORS[versionDetail.status]}>
+                          {VERSION_STATUS_LABELS[versionDetail.status] || versionDetail.status}
+                        </Tag>
+                      </Descriptions.Item>
+                      <Descriptions.Item label="描述" span={2}>{versionDetail.description || "—"}</Descriptions.Item>
+                      <Descriptions.Item label="分类">{versionDetail.category || "—"}</Descriptions.Item>
+                      <Descriptions.Item label="许可证">{versionDetail.license || "—"}</Descriptions.Item>
+                      <Descriptions.Item label="环境要求">{versionDetail.compatibility || "—"}</Descriptions.Item>
+                      <Descriptions.Item label="提交时间">{versionDetail.created_at || "—"}</Descriptions.Item>
+                    </Descriptions>
+                  ),
+                },
+                {
+                  key: "content",
+                  label: "技能内容",
+                  children: (
+                    <pre
+                      style={{
+                        background: "#f5f5f5", padding: 16, borderRadius: 4,
+                        maxHeight: 500, overflow: "auto", whiteSpace: "pre-wrap",
+                        fontFamily: "monospace", fontSize: 13,
+                      }}
+                    >
+                      {versionDetail.content || "（无内容）"}
+                    </pre>
+                  ),
+                },
+                {
+                  key: "files",
+                  label: `附件 (${versionDetail.files.length})`,
+                  children: versionDetail.files.length === 0 ? (
+                    <Empty description="该版本无附件" />
+                  ) : (
+                    <Collapse
+                      accordion
+                      items={versionDetail.files.map((f) => ({
+                        key: f.id,
+                        label: (
+                          <Space>
+                            <span>{f.file_path}</span>
+                            <Tag>{f.file_type}</Tag>
+                            <span style={{ color: "#999", fontSize: 12 }}>{(f.size / 1024).toFixed(1)}KB</span>
+                          </Space>
+                        ),
+                        children: f.content ? (
+                          <pre style={{
+                            background: "#f5f5f5", padding: 12, borderRadius: 4,
+                            maxHeight: 400, overflow: "auto", whiteSpace: "pre-wrap",
+                            fontFamily: "monospace", fontSize: 13, margin: 0,
+                          }}>
+                            {f.content}
+                          </pre>
+                        ) : (
+                          <div style={{ color: "#999" }}>（二进制文件，无法预览）</div>
+                        ),
+                      }))}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </>
+        )}
       </Modal>
     </div>
   );

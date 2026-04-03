@@ -14,6 +14,9 @@ import type {
   SkillCategoryItem,
   SkillCategoryCreateRequest,
   SkillCategoryUpdateRequest,
+  SkillVersionRecord,
+  SkillVersionDetailRecord,
+  PendingVersionSkillRecord,
 } from "../types/skill";
 
 /** 技能列表（支持 status/category 过滤） */
@@ -182,4 +185,64 @@ export function uploadSkillArchive(
   return api.post("/skills/upload-archive", form, {
     headers: { "Content-Type": "multipart/form-data" },
   });
+}
+
+/** 上传压缩包提交新版本审核 */
+export function uploadNewVersion(
+  skillId: string,
+  file: File
+): Promise<AxiosResponse<SkillVersionDetailRecord>> {
+  const form = new FormData();
+  form.append("file", file);
+  return api.post(`/skills/${skillId}/versions/upload`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+}
+
+/** 审核通过新版本 */
+export function approveVersion(
+  skillId: string,
+  versionId: string,
+  comment?: string
+): Promise<AxiosResponse<SkillDetailRecord>> {
+  return api.post(`/skills/${skillId}/versions/${versionId}/approve`, { comment });
+}
+
+/** 驳回新版本 */
+export function rejectVersion(
+  skillId: string,
+  versionId: string,
+  comment?: string
+): Promise<AxiosResponse<SkillVersionDetailRecord>> {
+  return api.post(`/skills/${skillId}/versions/${versionId}/reject`, { comment });
+}
+
+/** 撤回待审核版本 */
+export function withdrawVersion(
+  skillId: string,
+  versionId: string
+): Promise<AxiosResponse<MessageResponse>> {
+  return api.delete(`/skills/${skillId}/versions/${versionId}`);
+}
+
+/** 技能版本历史列表 */
+export function listSkillVersions(
+  skillId: string
+): Promise<AxiosResponse<{ items: SkillVersionRecord[]; current_version: string }>> {
+  return api.get(`/skills/${skillId}/versions`);
+}
+
+/** 查看版本详情 */
+export function getSkillVersion(
+  skillId: string,
+  versionId: string
+): Promise<AxiosResponse<SkillVersionDetailRecord>> {
+  return api.get(`/skills/${skillId}/versions/${versionId}`);
+}
+
+/** 查询含待审核新版本的技能列表（管理员） */
+export function listPendingVersionSkills(): Promise<
+  AxiosResponse<{ items: PendingVersionSkillRecord[]; total: number }>
+> {
+  return api.get("/skills/pending-versions");
 }

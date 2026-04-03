@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Table, Tag, Button, Space, Tabs, Select, Popconfirm, Upload, message } from "antd";
+import { Badge, Table, Tag, Button, Space, Tabs, Select, Popconfirm, Upload, message } from "antd";
 import { PlusOutlined, SettingOutlined, UploadOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
-import type { SkillRecord, SkillCategoryItem, ApiErrorResponse } from "../types";
+import type { SkillRecord, SkillCategoryItem, PendingVersionSkillRecord, ApiErrorResponse } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import {
   listSkills,
@@ -14,6 +14,7 @@ import {
   archiveSkill,
   deleteSkill,
   uploadSkillArchive,
+  listPendingVersionSkills,
 } from "../services/skills";
 
 /** 状态颜色映射 */
@@ -43,6 +44,9 @@ export default function Skills() {
   const [tab, setTab] = useState<string | undefined>(undefined);
   const [category, setCategory] = useState<string | undefined>(undefined);
   const [categories, setCategories] = useState<SkillCategoryItem[]>([]);
+  const [pendingVersions, setPendingVersions] = useState<PendingVersionSkillRecord[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
 
   /** 加载技能列表 */
   const fetchSkills = (status?: string, cat?: string, p = page, size = pageSize) => {
@@ -60,8 +64,28 @@ export default function Skills() {
     getCategories().then((res) => setCategories(res.data.categories));
   }, []);
 
+  /** 加载待审核版本列表 */
+  const fetchPendingVersions = () => {
+    if (!hasPermission("skill:review")) return;
+    setPendingLoading(true);
+    listPendingVersionSkills()
+      .then((res) => {
+        setPendingVersions(res.data.items);
+        setPendingCount(res.data.total);
+      })
+      .catch(() => { /* 非管理员可能 403，静默处理 */ })
+      .finally(() => setPendingLoading(false));
+  };
+
+  /** 初始加载时获取待审核数量（用于角标） */
   useEffect(() => {
-    fetchSkills(tab, category);
+    fetchPendingVersions();
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "pending_versions") {
+      fetchSkills(tab, category);
+    }
   }, [tab, category, page, pageSize]);
 
   /** 提交审核 */
@@ -244,10 +268,20 @@ export default function Skills() {
       <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>
         <Tabs
           activeKey={tab || "all"}
-          onChange={(k) => { setTab(k === "all" ? undefined : k); setPage(1); }}
+          onChange={(k) => {
+            setTab(k === "all" ? undefined : k);
+            setPage(1);
+            if (k === "pending_versions") fetchPendingVersions();
+          }}
           items={[
             { key: "all", label: "全部" },
             { key: "submitted", label: "待审核" },
+            ...(hasPermission("skill:review")
+              ? [{
+                  key: "pending_versions",
+                  label: <Badge count={pendingCount} size="small" offset={[6, -2]}>版本待审核</Badge>,
+                }]
+              : []),
             { key: "published", label: "已发布" },
             { key: "draft", label: "草稿" },
             { key: "archived", label: "已下架" },
@@ -264,23 +298,80 @@ export default function Skills() {
         />
       </div>
 
-      <Table
-        columns={columns}
-        dataSource={data}
-        rowKey="id"
-        loading={loading}
-        pagination={{
-          current: page,
-          total,
-          pageSize,
-          showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50, 100],
-          onChange: (p, size) => {
-            if (size !== pageSize) { setPageSize(size); setPage(1); }
-            else { setPage(p); }
-          },
-        }}
-      />
+      {tab === "pending_versions" ? (
+        <Table<PendingVersionSkillRecord>
+          dataSource={pendingVersions}
+          rowKey="pending_version_id"
+          loading={pendingLoading}
+          pagination={false}
+          locale={{ emptyText: "暂无待审核的版本更新" }}
+          columns={[
+            {
+              title: "技能名称",
+              dataIndex: "name",
+              render: (name: string, r) => (
+                <a onClick={() => navigate(`/skills/${r.id}`)}>{name}</a>
+              ),
+            },
+            { title: "标识", dataIndex: "slug", width: 150 },
+            {
+              title: "分类",
+              dataIndex: "category",
+              width: 100,
+              render: (c: string) => {
+                const cat = categories.find((item) => item.code === c);
+                return cat ? cat.label : c || "—";
+              },
+            },
+            {
+              title: "版本变更",
+              width: 160,
+              render: (_: unknown, r: PendingVersionSkillRecord) => (
+                <span>
+                  v{r.version} → <Tag color="orange">v{r.pending_version}</Tag>
+                </span>
+              ),
+            },
+            {
+              title: "提交时间",
+              dataIndex: "pending_created_at",
+              width: 200,
+              render: (t: string) => t || "—",
+            },
+            {
+              title: "操作",
+              width: 120,
+              render: (_: unknown, r: PendingVersionSkillRecord) => (
+                <Button
+                  size="small"
+                  type="primary"
+                  onClick={() => navigate(`/skills/${r.id}?tab=versions&versionId=${r.pending_version_id}`)}
+                >
+                  审核版本
+                </Button>
+              ),
+            },
+          ]}
+        />
+      ) : (
+        <Table
+          columns={columns}
+          dataSource={data}
+          rowKey="id"
+          loading={loading}
+          pagination={{
+            current: page,
+            total,
+            pageSize,
+            showSizeChanger: true,
+            pageSizeOptions: [10, 20, 50, 100],
+            onChange: (p, size) => {
+              if (size !== pageSize) { setPageSize(size); setPage(1); }
+              else { setPage(p); }
+            },
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -13,15 +13,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 import uuid
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, String, Text, Boolean
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, Boolean, func
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, UUIDMixin, TimestampMixin
-from .enums import SkillStatus, ReviewStatus
+from .enums import SkillStatus, SkillVersionStatus, ReviewStatus
 
 
 class SkillCategory(UUIDMixin, TimestampMixin, Base):
@@ -118,6 +119,10 @@ class Skill(UUIDMixin, TimestampMixin, Base):
         "SkillInstallation", back_populates="skill",
         lazy="selectin", cascade="all, delete-orphan",
     )
+    versions: Mapped[list["SkillVersion"]] = relationship(
+        "SkillVersion", back_populates="skill",
+        lazy="noload", cascade="all, delete-orphan",
+    )
 
 
 class SkillFile(UUIDMixin, TimestampMixin, Base):
@@ -198,3 +203,73 @@ class SkillInstallation(UUIDMixin, TimestampMixin, Base):
     )
 
     skill: Mapped["Skill"] = relationship("Skill", back_populates="installations")
+
+
+class SkillVersionFile(UUIDMixin, TimestampMixin, Base):
+    """技能版本附件 — 存储 PENDING 版本的新附件和 ARCHIVED 版本的历史附件。"""
+    __tablename__ = "skill_version_files"
+
+    version_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("skill_versions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    file_type: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="reference",
+    )
+    file_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    storage_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    mime_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    size: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    version: Mapped["SkillVersion"] = relationship("SkillVersion", back_populates="files")
+
+
+class SkillVersion(UUIDMixin, TimestampMixin, Base):
+    """技能版本记录 — PENDING(待审核) / ARCHIVED(历史快照) / REJECTED(已驳回)。"""
+    __tablename__ = "skill_versions"
+
+    skill_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("skills.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    version: Mapped[str] = mapped_column(String(32), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    license: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    compatibility: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    allowed_tools: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tags: Mapped[list[str] | None] = mapped_column(JSONB, default=list)
+    workflow_timeline: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSONB, default=list,
+    )
+
+    # ── 审核字段 ──
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default=SkillVersionStatus.PENDING,
+    )
+    reviewer_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    review_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )
+
+    # ── 时间字段 ──
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True,
+    )  # ARCHIVED: 该版本原始发布时间; PENDING: NULL
+
+    # ── 关联 ──
+    skill: Mapped["Skill"] = relationship("Skill", back_populates="versions")
+    files: Mapped[list["SkillVersionFile"]] = relationship(
+        "SkillVersionFile", back_populates="version",
+        lazy="selectin", cascade="all, delete-orphan",
+    )

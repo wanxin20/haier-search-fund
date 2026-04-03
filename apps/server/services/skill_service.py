@@ -14,6 +14,7 @@ import posixpath
 import re
 import tempfile
 import zipfile
+from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -25,8 +26,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.middleware.errors import (
     BusinessError, ConflictError, ForbiddenError, NotFoundError,
 )
-from apps.server.models.enums import ReviewStatus, SkillFileType, SkillStatus, UserRole
-from apps.server.models.skill import Skill, SkillFile, SkillInstallation, SkillReview
+from apps.server.models.enums import ReviewStatus, SkillFileType, SkillStatus, SkillVersionStatus, UserRole
+from apps.server.models.skill import Skill, SkillFile, SkillInstallation, SkillReview, SkillVersion, SkillVersionFile
 from apps.server.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,37 @@ def _check_owner_or_admin(skill: Skill, user: User) -> None:
     """校验当前用户是技能作者或管理员。"""
     if skill.author_id != user.id and user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN):
         raise ForbiddenError(code="NOT_RESOURCE_OWNER", message="非技能作者，无权操作")
+
+
+def _parse_version_tuple(ver: str) -> tuple[int, ...]:
+    """将语义化版本号字符串解析为可比较的整数元组。
+
+    支持 x.y.z 格式，非数字部分忽略。
+    例如: "1.2.3" → (1, 2, 3), "0.1.0" → (0, 1, 0)
+    """
+    parts: list[int] = []
+    for seg in ver.split("."):
+        digits: str = ""
+        for ch in seg:
+            if ch.isdigit():
+                digits += ch
+            else:
+                break
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+def _validate_version_upgrade(current: str, new: str) -> None:
+    """校验新版本号严格大于当前版本号。"""
+    try:
+        cur_tuple: tuple[int, ...] = _parse_version_tuple(current)
+        new_tuple: tuple[int, ...] = _parse_version_tuple(new)
+    except (ValueError, TypeError):
+        raise BusinessError(message=f"版本号格式不合法: {new}，请使用语义化版本如 1.0.0")
+    if new_tuple <= cur_tuple:
+        raise BusinessError(
+            message=f"新版本号 {new} 须大于当前版本 {current}",
+        )
 
 
 class SkillService:
@@ -449,6 +481,125 @@ class SkillService:
             return SkillFileType.REFERENCE
         return SkillFileType.ASSET
 
+    # ── 压缩包处理公共方法 ─────────────────────────────────────
+
+    @staticmethod
+    def _extract_archive(file_bytes: bytes, filename: str) -> dict[str, bytes]:
+        """从 zip/rar 压缩包提取所有文件，返回 {相对路径: 文件内容}。"""
+        lower_name: str = filename.lower()
+        is_rar: bool = lower_name.endswith(".rar")
+        is_zip: bool = lower_name.endswith(".zip")
+        if not is_rar and not is_zip:
+            raise BusinessError(message="仅支持 .zip 或 .rar 格式的压缩包")
+
+        extracted: dict[str, bytes] = {}
+
+        if is_zip:
+            try:
+                with zipfile.ZipFile(io.BytesIO(file_bytes), "r") as zf:
+                    for info in zf.infolist():
+                        if info.is_dir():
+                            continue
+                        extracted[info.filename] = zf.read(info.filename)
+            except zipfile.BadZipFile:
+                raise BusinessError(message="无效的 zip 文件，无法解压")
+        else:
+            tmp_path: str = ""
+            try:
+                with tempfile.NamedTemporaryFile(
+                    suffix=".rar", delete=False,
+                ) as tmp:
+                    tmp.write(file_bytes)
+                    tmp_path = tmp.name
+                rf = RarFile(tmp_path)
+                for info in rf.infolist():
+                    if info.is_dir():
+                        continue
+                    extracted[info.filename] = rf.read(info.filename)
+            except BadRarFile:
+                raise BusinessError(message="无效的 rar 文件，无法解压")
+            finally:
+                if tmp_path and os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+
+        if not extracted:
+            raise BusinessError(message="压缩包为空，未找到任何文件")
+        return extracted
+
+    @staticmethod
+    def _find_skill_md(extracted: dict[str, bytes]) -> tuple[str, str]:
+        """在解压结果中查找 SKILL.md，返回 (skill_md_path, root_prefix)。"""
+        for path in extracted:
+            normalized: str = path.replace("\\", "/")
+            parts: list[str] = normalized.split("/")
+            if parts[-1].lower() == "skill.md":
+                root_prefix: str = ""
+                if len(parts) > 1:
+                    root_prefix = "/".join(parts[:-1]) + "/"
+                return path, root_prefix
+        raise BusinessError(
+            message="压缩包中未找到 SKILL.md 文件（需放在根目录或一级子目录下）",
+        )
+
+    @staticmethod
+    def _import_files(
+        db: AsyncSession,
+        model_class: type,
+        parent_field: str,
+        parent_id: UUID,
+        extracted: dict[str, bytes],
+        skill_md_path: str,
+        root_prefix: str,
+    ) -> int:
+        """从解压结果中导入附件，返回导入数量。
+
+        通用方法，同时服务于 skill_files 和 skill_version_files 两张表。
+
+        Args:
+            model_class: ORM 模型类（SkillFile 或 SkillVersionFile）
+            parent_field: 外键字段名（"skill_id" 或 "version_id"）
+            parent_id: 外键值
+        """
+        file_count: int = 0
+        for raw_path, content_bytes in extracted.items():
+            normalized_path: str = raw_path.replace("\\", "/")
+            if normalized_path == skill_md_path.replace("\\", "/"):
+                continue
+            rel_path: str = normalized_path
+            if root_prefix and normalized_path.startswith(root_prefix):
+                rel_path = normalized_path[len(root_prefix):]
+            if not rel_path:
+                continue
+            if not any(rel_path.startswith(p) for p in _ALLOWED_PATH_PREFIXES):
+                continue
+            if file_count >= MAX_FILES_PER_SKILL:
+                logger.warning("附件数量超过限制 %d，跳过剩余文件", MAX_FILES_PER_SKILL)
+                break
+            file_name: str = rel_path.split("/")[-1]
+            file_type: str = SkillService._detect_file_type(rel_path)
+            mime, _ = mimetypes.guess_type(file_name)
+            text_content: str | None = None
+            try:
+                decoded: str = content_bytes.decode("utf-8")
+                if len(decoded) <= MAX_TEXT_FILE_SIZE:
+                    text_content = decoded
+            except UnicodeDecodeError:
+                pass
+            record = model_class(
+                **{parent_field: parent_id},
+                file_type=file_type,
+                file_path=rel_path,
+                file_name=file_name,
+                content=text_content,
+                mime_type=mime,
+                size=len(content_bytes),
+            )
+            db.add(record)
+            file_count += 1
+        return file_count
+
+    # ── 压缩包导入 ─────────────────────────────────────────────
+
     @staticmethod
     async def import_from_archive(
         db: AsyncSession,
@@ -470,66 +621,8 @@ class SkillService:
         Returns:
             创建的 Skill ORM 对象
         """
-        lower_name: str = filename.lower()
-        is_rar: bool = lower_name.endswith(".rar")
-        is_zip: bool = lower_name.endswith(".zip")
-        if not is_rar and not is_zip:
-            raise BusinessError(message="仅支持 .zip 或 .rar 格式的压缩包")
-
-        # ── 解压并收集文件 ──
-        extracted: dict[str, bytes] = {}  # 相对路径 → 文件内容
-
-        if is_zip:
-            try:
-                with zipfile.ZipFile(io.BytesIO(file_bytes), "r") as zf:
-                    for info in zf.infolist():
-                        if info.is_dir():
-                            continue
-                        extracted[info.filename] = zf.read(info.filename)
-            except zipfile.BadZipFile:
-                raise BusinessError(message="无效的 zip 文件，无法解压")
-        else:
-            # RAR 格式：写入临时文件后用 unrar2-cffi 解压（内置原生库，无需系统 unrar）
-            tmp_path: str = ""
-            try:
-                with tempfile.NamedTemporaryFile(
-                    suffix=".rar", delete=False,
-                ) as tmp:
-                    tmp.write(file_bytes)
-                    tmp_path = tmp.name
-                rf = RarFile(tmp_path)
-                for info in rf.infolist():
-                    if info.is_dir():
-                        continue
-                    extracted[info.filename] = rf.read(info.filename)
-            except BadRarFile:
-                raise BusinessError(message="无效的 rar 文件，无法解压")
-            finally:
-                if tmp_path and os.path.exists(tmp_path):
-                    os.remove(tmp_path)
-
-        if not extracted:
-            raise BusinessError(message="压缩包为空，未找到任何文件")
-
-        # ── 查找 SKILL.md（支持任意深度，以 SKILL.md 所在目录为根） ──
-        skill_md_path: str | None = None
-        root_prefix: str = ""
-        for path in extracted:
-            # 标准化路径分隔符
-            normalized: str = path.replace("\\", "/")
-            parts: list[str] = normalized.split("/")
-            base_name: str = parts[-1].lower()
-            if base_name == "skill.md":
-                skill_md_path = path
-                # 如果在子目录中（如 slug/SKILL.md），记录前缀用于剥离
-                if len(parts) > 1:
-                    root_prefix = "/".join(parts[:-1]) + "/"
-                break
-
-        if not skill_md_path:
-            raise BusinessError(
-                message="压缩包中未找到 SKILL.md 文件（需放在根目录或一级子目录下）",
-            )
+        extracted: dict[str, bytes] = SkillService._extract_archive(file_bytes, filename)
+        skill_md_path, root_prefix = SkillService._find_skill_md(extracted)
 
         # ── 解析 SKILL.md ──
         try:
@@ -583,55 +676,9 @@ class SkillService:
         await db.flush()
 
         # ── 提取附件文件 ──
-        file_count: int = 0
-        for raw_path, content_bytes in extracted.items():
-            normalized_path: str = raw_path.replace("\\", "/")
-            # 跳过 SKILL.md 本身
-            if normalized_path == skill_md_path.replace("\\", "/"):
-                continue
-
-            # 剥离根目录前缀（如 slug/ ）
-            rel_path: str = normalized_path
-            if root_prefix and normalized_path.startswith(root_prefix):
-                rel_path = normalized_path[len(root_prefix):]
-
-            if not rel_path:
-                continue
-
-            # 仅接受 scripts/ references/ assets/ 下的文件
-            if not any(rel_path.startswith(p) for p in _ALLOWED_PATH_PREFIXES):
-                logger.debug("跳过不在允许目录下的文件: %s", rel_path)
-                continue
-
-            if file_count >= MAX_FILES_PER_SKILL:
-                logger.warning("附件数量超过限制 %d，跳过剩余文件", MAX_FILES_PER_SKILL)
-                break
-
-            file_name: str = rel_path.split("/")[-1]
-            file_type: str = SkillService._detect_file_type(rel_path)
-            mime, _ = mimetypes.guess_type(file_name)
-
-            # 尝试作为文本文件存储
-            text_content: str | None = None
-            try:
-                decoded: str = content_bytes.decode("utf-8")
-                if len(decoded) <= MAX_TEXT_FILE_SIZE:
-                    text_content = decoded
-            except UnicodeDecodeError:
-                pass  # 二进制文件，text_content 保持 None
-
-            sf: SkillFile = SkillFile(
-                skill_id=skill.id,
-                file_type=file_type,
-                file_path=rel_path,
-                file_name=file_name,
-                content=text_content,
-                mime_type=mime,
-                size=len(content_bytes),
-            )
-            db.add(sf)
-            file_count += 1
-
+        file_count: int = SkillService._import_files(
+            db, SkillFile, "skill_id", skill.id, extracted, skill_md_path, root_prefix,
+        )
         await db.flush()
         logger.info("从压缩包导入技能成功: slug=%s, 附件数=%d", slug, file_count)
         # 标记需要后台生成时间线
@@ -686,3 +733,307 @@ class SkillService:
                     zf.writestr(full_path, f.content)
 
         return buf.getvalue()
+
+    # ── 版本更新（带审核） ───────────────────────────────────────
+
+    @staticmethod
+    async def _get_pending_version(
+        db: AsyncSession, skill_id: UUID, version_id: UUID,
+    ) -> SkillVersion:
+        """查询指定技能的 PENDING 版本，不存在则抛出 NotFoundError。"""
+        result = await db.execute(
+            select(SkillVersion).where(
+                SkillVersion.id == version_id,
+                SkillVersion.skill_id == skill_id,
+                SkillVersion.status == SkillVersionStatus.PENDING,
+            ),
+        )
+        pending: SkillVersion | None = result.scalar_one_or_none()
+        if not pending:
+            raise NotFoundError("待审核版本不存在")
+        return pending
+
+    @staticmethod
+    async def upload_new_version(
+        db: AsyncSession,
+        skill_id: UUID,
+        current_user: User,
+        file_bytes: bytes,
+        filename: str,
+    ) -> SkillVersion:
+        """上传新版本压缩包，创建 PENDING 版本记录。不修改 skills 主表。
+
+        校验：技能状态为 PUBLISHED、无其他 PENDING 版本、slug 一致、版本号递增。
+        """
+        skill: Skill = await SkillService.get_skill(db, skill_id)
+        _check_owner_or_admin(skill, current_user)
+
+        if skill.status != SkillStatus.PUBLISHED:
+            raise BusinessError(message="只有已发布状态的技能可以上传新版本")
+
+        # 检查是否已有 PENDING 版本
+        existing_pending = await db.execute(
+            select(SkillVersion).where(
+                SkillVersion.skill_id == skill_id,
+                SkillVersion.status == SkillVersionStatus.PENDING,
+            ),
+        )
+        if existing_pending.scalar_one_or_none():
+            raise ConflictError(message="该技能已有待审核的新版本，请先撤回或等待审核完成")
+
+        # 解压并解析
+        extracted: dict[str, bytes] = SkillService._extract_archive(file_bytes, filename)
+        skill_md_path, root_prefix = SkillService._find_skill_md(extracted)
+
+        try:
+            skill_md_text: str = extracted[skill_md_path].decode("utf-8")
+        except UnicodeDecodeError:
+            raise BusinessError(message="SKILL.md 文件编码错误，请使用 UTF-8 编码")
+
+        fm, body = SkillService._parse_frontmatter(skill_md_text)
+
+        # 校验 slug 一致
+        slug: str = fm.get("name", "").strip()
+        if not slug:
+            raise BusinessError(message="SKILL.md frontmatter 缺少 name 字段（技能标识）")
+        if slug != skill.slug:
+            raise BusinessError(
+                message=f"技能标识不匹配: 压缩包中为 {slug}，当前技能为 {skill.slug}，标识不允许修改",
+            )
+
+        # 解析 metadata
+        meta: dict[str, str] = fm.get("metadata", {})
+        new_version: str = meta.get("version", "").strip().strip('"').strip("'")
+        if not new_version:
+            raise BusinessError(message="SKILL.md frontmatter metadata 缺少 version 字段")
+
+        # 校验版本号递增
+        _validate_version_upgrade(skill.version, new_version)
+
+        if len(body) > MAX_CONTENT_LENGTH:
+            raise BusinessError(message=f"技能内容超过最大长度 {MAX_CONTENT_LENGTH} 字符")
+
+        # 创建 PENDING 版本记录
+        tags_str: str = meta.get("tags", "")
+        sv: SkillVersion = SkillVersion(
+            skill_id=skill.id,
+            version=new_version,
+            content=body,
+            description=fm.get("description", ""),
+            license=fm.get("license") or None,
+            compatibility=fm.get("compatibility") or None,
+            allowed_tools=fm.get("allowed-tools") or None,
+            category=meta.get("category") or None,
+            tags=[t.strip() for t in tags_str.split(",") if t.strip()] if tags_str else [],
+            status=SkillVersionStatus.PENDING,
+        )
+        db.add(sv)
+        await db.flush()
+
+        # 导入附件到 skill_version_files
+        file_count: int = SkillService._import_files(
+            db, SkillVersionFile, "version_id", sv.id, extracted, skill_md_path, root_prefix,
+        )
+        await db.flush()
+        await db.refresh(sv, ["files"])
+
+        logger.info(
+            "新版本已提交审核: slug=%s, version=%s, 附件数=%d",
+            skill.slug, new_version, file_count,
+        )
+        return sv
+
+    @staticmethod
+    async def approve_version(
+        db: AsyncSession,
+        skill_id: UUID,
+        version_id: UUID,
+        reviewer_id: UUID,
+        comment: str | None = None,
+    ) -> Skill:
+        """审核通过待审核版本，执行版本切换。
+
+        1. 快照当前版本为 ARCHIVED（含附件复制到 skill_version_files）
+        2. 用 PENDING 版本数据覆盖 skills 主表
+        3. 用 PENDING 版本附件替换 skill_files
+        4. 将 PENDING 记录标记为 ARCHIVED
+        5. 清空时间线，标记重新生成
+        """
+        skill: Skill = await SkillService.get_skill(db, skill_id)
+        pending: SkillVersion = await SkillService._get_pending_version(db, skill_id, version_id)
+
+        # ── 1. 快照当前版本 ──
+        snapshot_time = skill.updated_at
+        archived: SkillVersion = SkillVersion(
+            skill_id=skill.id,
+            version=skill.version,
+            content=skill.content,
+            description=skill.description,
+            license=skill.license,
+            compatibility=skill.compatibility,
+            allowed_tools=skill.allowed_tools,
+            category=skill.category,
+            tags=skill.tags,
+            workflow_timeline=skill.workflow_timeline,
+            status=SkillVersionStatus.ARCHIVED,
+            published_at=snapshot_time,
+        )
+        db.add(archived)
+        await db.flush()
+
+        # 复制当前附件到快照
+        for f in skill.files:
+            vf: SkillVersionFile = SkillVersionFile(
+                version_id=archived.id,
+                file_type=f.file_type,
+                file_path=f.file_path,
+                file_name=f.file_name,
+                content=f.content,
+                storage_key=f.storage_key,
+                mime_type=f.mime_type,
+                size=f.size,
+            )
+            db.add(vf)
+
+        # ── 2. 覆盖 skills 主表 ──
+        skill.version = pending.version
+        skill.content = pending.content
+        skill.description = pending.description
+        skill.license = pending.license
+        skill.compatibility = pending.compatibility
+        skill.allowed_tools = pending.allowed_tools
+        skill.category = pending.category or skill.category
+        skill.tags = pending.tags or skill.tags
+        skill.workflow_timeline = []  # 清空，后台重新生成
+
+        # ── 3. 替换 skill_files ──
+        for f in list(skill.files):
+            await db.delete(f)
+
+        # PENDING 版本附件复制到 skill_files
+        for vf in pending.files:
+            sf: SkillFile = SkillFile(
+                skill_id=skill.id,
+                file_type=vf.file_type,
+                file_path=vf.file_path,
+                file_name=vf.file_name,
+                content=vf.content,
+                storage_key=vf.storage_key,
+                mime_type=vf.mime_type,
+                size=vf.size,
+            )
+            db.add(sf)
+
+        # ── 4. 将 PENDING 记录标记为 ARCHIVED ──
+        now: datetime = datetime.now(timezone.utc)
+        pending.status = SkillVersionStatus.ARCHIVED
+        pending.reviewer_id = reviewer_id
+        pending.review_comment = comment
+        pending.reviewed_at = now
+        pending.published_at = now
+
+        # 保留 PENDING 版本附件在 skill_version_files 中作为历史记录
+
+        await db.flush()
+        await db.refresh(skill, ["files", "updated_at"])
+
+        logger.info(
+            "版本审核通过: slug=%s, %s → %s",
+            skill.slug, archived.version, pending.version,
+        )
+        skill._need_timeline = bool(skill.content and skill.content.strip())  # type: ignore[attr-defined]
+        return skill
+
+    @staticmethod
+    async def reject_version(
+        db: AsyncSession,
+        skill_id: UUID,
+        version_id: UUID,
+        reviewer_id: UUID,
+        comment: str | None = None,
+    ) -> SkillVersion:
+        """驳回待审核版本。保留记录供作者查看。"""
+        pending: SkillVersion = await SkillService._get_pending_version(db, skill_id, version_id)
+
+        pending.status = SkillVersionStatus.REJECTED
+        pending.reviewer_id = reviewer_id
+        pending.review_comment = comment
+        pending.reviewed_at = datetime.now(timezone.utc)
+        await db.flush()
+        logger.info("版本已驳回: skill_id=%s, version=%s", skill_id, pending.version)
+        return pending
+
+    @staticmethod
+    async def withdraw_version(
+        db: AsyncSession,
+        skill_id: UUID,
+        version_id: UUID,
+        current_user: User,
+    ) -> None:
+        """作者撤回待审核版本，删除 PENDING 记录及其附件。"""
+        skill: Skill = await SkillService.get_skill(db, skill_id)
+        _check_owner_or_admin(skill, current_user)
+        pending: SkillVersion = await SkillService._get_pending_version(db, skill_id, version_id)
+        await db.delete(pending)  # CASCADE 删除关联的 skill_version_files
+        await db.flush()
+        logger.info("版本已撤回: skill_id=%s, version=%s", skill_id, pending.version)
+
+    # ── 版本历史查询 ─────────────────────────────────────────
+
+    @staticmethod
+    async def list_pending_version_skills(
+        db: AsyncSession,
+    ) -> list[dict[str, Any]]:
+        """查询所有含 PENDING 版本的已发布技能，返回技能基本信息 + 待审核版本摘要。"""
+        stmt = (
+            select(
+                Skill.id,
+                Skill.name,
+                Skill.slug,
+                Skill.version,
+                Skill.category,
+                Skill.author_id,
+                SkillVersion.id.label("pending_version_id"),
+                SkillVersion.version.label("pending_version"),
+                SkillVersion.created_at.label("pending_created_at"),
+            )
+            .join(SkillVersion, SkillVersion.skill_id == Skill.id)
+            .where(
+                Skill.status == SkillStatus.PUBLISHED,
+                SkillVersion.status == SkillVersionStatus.PENDING,
+            )
+            .order_by(SkillVersion.created_at.desc())
+        )
+        result = await db.execute(stmt)
+        return [row._asdict() for row in result.all()]
+
+    @staticmethod
+    async def list_versions(
+        db: AsyncSession, skill_id: UUID,
+    ) -> list[SkillVersion]:
+        """查询技能版本列表（按 created_at 降序，包含所有状态）。
+
+        调用方需自行验证 skill_id 存在性。
+        """
+        result = await db.execute(
+            select(SkillVersion)
+            .where(SkillVersion.skill_id == skill_id)
+            .order_by(SkillVersion.created_at.desc()),
+        )
+        return list(result.scalars().all())
+
+    @staticmethod
+    async def get_version(
+        db: AsyncSession, skill_id: UUID, version_id: UUID,
+    ) -> SkillVersion:
+        """获取指定版本详情（含附件）。"""
+        result = await db.execute(
+            select(SkillVersion).where(
+                SkillVersion.id == version_id,
+                SkillVersion.skill_id == skill_id,
+            ),
+        )
+        sv: SkillVersion | None = result.scalar_one_or_none()
+        if not sv:
+            raise NotFoundError("版本不存在")
+        return sv

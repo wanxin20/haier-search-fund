@@ -165,3 +165,83 @@ class SkillCategoryUpdate(BaseModel):
 class SkillPreviewResponse(BaseModel):
     """预览生成的 SKILL.md 内容"""
     markdown: str
+
+
+# ── 版本历史 ─────────────────────────────────────────────────
+
+
+class VersionReviewRequest(BaseModel):
+    """版本审核请求"""
+    comment: str | None = None
+
+
+class SkillVersionFileItem(BaseModel):
+    """版本附件"""
+    id: str
+    file_type: str
+    file_path: str
+    file_name: str
+    content: str | None = None
+    mime_type: str | None = None
+    size: int = 0
+
+
+class SkillVersionItem(BaseModel):
+    """版本列表项"""
+    id: str
+    version: str
+    description: str | None = None
+    status: str                        # pending / archived / rejected
+    file_count: int = 0
+    reviewer_id: str | None = None
+    review_comment: str | None = None
+    reviewed_at: str | None = None
+    published_at: str | None = None
+    created_at: str | None = None
+
+
+class SkillVersionDetailResponse(BaseModel):
+    """版本详情（含完整内容和附件）"""
+    id: str
+    skill_id: str
+    version: str
+    content: str
+    description: str | None = None
+    license: str | None = None
+    compatibility: str | None = None
+    allowed_tools: str | None = None
+    category: str | None = None
+    tags: list[str] | None = None
+    workflow_timeline: list[WorkflowTimelineStep] = []
+    status: str
+    files: list[SkillVersionFileItem] = []
+    reviewer_id: str | None = None
+    review_comment: str | None = None
+    reviewed_at: str | None = None
+    published_at: str | None = None
+    created_at: str | None = None
+
+
+class SkillVersionListResponse(BaseModel):
+    """版本历史列表响应"""
+    items: list[SkillVersionItem]
+    current_version: str
+
+
+class PendingVersionSkillItem(BaseModel):
+    """含待审核版本的技能摘要"""
+    id: str
+    name: str
+    slug: str
+    version: str                       # 当前线上版本
+    category: str | None = None
+    author_id: str
+    pending_version_id: str            # 待审核版本 ID
+    pending_version: str               # 待审核版本号
+    pending_created_at: str | None = None
+
+
+class PendingVersionSkillListResponse(BaseModel):
+    """含待审核版本的技能列表响应"""
+    items: list[PendingVersionSkillItem]
+    total: int

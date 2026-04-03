@@ -102,10 +102,70 @@ export interface SkillCategoryCreateRequest {
   sort_order?: number;
 }
 
+/** 含待审核版本的技能摘要 */
+export interface PendingVersionSkillRecord {
+  id: string;
+  name: string;
+  slug: string;
+  version: string;
+  category: string | null;
+  author_id: string;
+  pending_version_id: string;
+  pending_version: string;
+  pending_created_at: string | null;
+}
+
 /** 更新分类请求 */
 export interface SkillCategoryUpdateRequest {
   code?: string;
   label?: string;
   sort_order?: number;
   is_active?: boolean;
+}
+
+/** 版本附件 */
+export interface SkillVersionFileRecord {
+  id: string;
+  file_type: string;
+  file_path: string;
+  file_name: string;
+  content: string | null;
+  mime_type: string | null;
+  size: number;
+}
+
+/** 版本列表项 */
+export interface SkillVersionRecord {
+  id: string;
+  version: string;
+  description: string | null;
+  status: string;
+  file_count: number;
+  reviewer_id: string | null;
+  review_comment: string | null;
+  reviewed_at: string | null;
+  published_at: string | null;
+  created_at: string | null;
+}
+
+/** 版本详情 */
+export interface SkillVersionDetailRecord {
+  id: string;
+  skill_id: string;
+  version: string;
+  content: string;
+  description: string | null;
+  license: string | null;
+  compatibility: string | null;
+  allowed_tools: string | null;
+  category: string | null;
+  tags: string[] | null;
+  workflow_timeline: WorkflowTimelineStep[];
+  status: string;
+  files: SkillVersionFileRecord[];
+  reviewer_id: string | null;
+  review_comment: string | null;
+  reviewed_at: string | null;
+  published_at: string | null;
+  created_at: string | null;
 }
