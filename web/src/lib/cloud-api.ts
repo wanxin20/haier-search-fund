@@ -22,8 +22,10 @@ export function cloudToken(): string {
   return localStorage.getItem(CLOUD_STORAGE_KEY) ?? '';
 }
 
+const DEFAULT_CLOUD_URL = 'http://139.217.226.70:5100';
+
 export function cloudBaseUrl(): string {
-  return localStorage.getItem(CLOUD_URL_KEY) ?? '';
+  return localStorage.getItem(CLOUD_URL_KEY) || DEFAULT_CLOUD_URL;
 }
 
 export function cloudHeaders(): Record<string, string> {

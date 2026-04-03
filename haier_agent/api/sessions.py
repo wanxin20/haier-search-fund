@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from . import OkResponse, error_response
 from ..server.security import verify_local_token
 from ..config import get_settings
+from ..engine.client_pool import pool
 from ..engine.session import SessionMapper
 from ..utils.logger import get_logger
 
@@ -42,7 +43,7 @@ def create_sessions_router() -> APIRouter:
 
     def _mapper() -> SessionMapper:
         settings = get_settings()
-        return SessionMapper(settings.db_path, settings.sdk_cwd)
+        return SessionMapper(settings.db_path)
 
     def _check_ownership(mapper: SessionMapper, session_id: str, user_id: str):
         """校验会话归属权。通过返回 None，否则返回错误响应。"""
@@ -244,6 +245,8 @@ def create_sessions_router() -> APIRouter:
         mapper = _mapper()
         if err := _check_ownership(mapper, session_id, user_id):
             return err
+        # 先从连接池驱逐（断开对应的 CLI 进程），再删除 SQLite 记录
+        await pool.evict(session_id)
         deleted = mapper.delete(session_id)
         if not deleted:
             return error_response(404, "RESOURCE_NOT_FOUND", "会话不存在")

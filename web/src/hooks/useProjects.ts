@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getProjects, createProject, deleteProject, type Project } from '../lib/cloud-api';
 
+const ACTIVE_PROJECT_KEY = 'haier-active-project-id';
+
 interface ProjectsState {
   loading: boolean;
   projects: Project[];
@@ -20,15 +22,24 @@ export function useProjects() {
     setState(s => ({ ...s, loading: true }));
     try {
       const projects = await getProjects();
-      setState(s => ({
-        ...s,
-        loading: false,
-        projects,
-        activeProject: s.activeProject
-          ? projects.find(p => p.id === s.activeProject!.id) ?? projects[0] ?? null
-          : projects[0] ?? null,
-        error: null,
-      }));
+      setState(s => {
+        let active: Project | null = null;
+        if (s.activeProject) {
+          // 已有选中项目，刷新后保持
+          active = projects.find(p => p.id === s.activeProject!.id) ?? null;
+        }
+        if (!active) {
+          // 首次加载或项目已删除：尝试从 localStorage 恢复
+          const savedId = localStorage.getItem(ACTIVE_PROJECT_KEY);
+          if (savedId) {
+            active = projects.find(p => p.id === savedId) ?? null;
+          }
+        }
+        if (!active) {
+          active = projects[0] ?? null;
+        }
+        return { ...s, loading: false, projects, activeProject: active, error: null };
+      });
     } catch (e) {
       setState(s => ({ ...s, loading: false, error: String(e) }));
     }
@@ -37,11 +48,13 @@ export function useProjects() {
   useEffect(() => { refresh(); }, [refresh]);
 
   const selectProject = useCallback((project: Project) => {
+    localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
     setState(s => ({ ...s, activeProject: project }));
   }, []);
 
   const addProject = useCallback(async (name: string, description?: string) => {
     const project = await createProject({ name, description });
+    localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
     setState(s => ({
       ...s,
       projects: [...s.projects, project],
@@ -53,13 +66,20 @@ export function useProjects() {
 
   const removeProject = useCallback(async (projectId: string) => {
     await deleteProject(projectId);
-    setState(s => ({
-      ...s,
-      projects: s.projects.filter(p => p.id !== projectId),
-      activeProject: s.activeProject?.id === projectId
-        ? s.projects.find(p => p.id !== projectId) ?? null
-        : s.activeProject,
-    }));
+    let nextActiveId: string | null = null;
+    setState(s => {
+      const remaining = s.projects.filter(p => p.id !== projectId);
+      const nextActive = s.activeProject?.id === projectId
+        ? remaining[0] ?? null
+        : s.activeProject;
+      nextActiveId = nextActive?.id ?? null;
+      return { ...s, projects: remaining, activeProject: nextActive };
+    });
+    if (nextActiveId) {
+      localStorage.setItem(ACTIVE_PROJECT_KEY, nextActiveId);
+    } else {
+      localStorage.removeItem(ACTIVE_PROJECT_KEY);
+    }
     refresh();
   }, [refresh]);
 

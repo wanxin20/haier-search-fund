@@ -1,4 +1,4 @@
-"""Skills listing & extract endpoint — scans ~/.claude/skills/ for SKILL.md skills."""
+"""Skills listing & extract endpoint — scans ~/.haier-agent/engine/skills/ for SKILL.md skills."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def create_skills_router() -> APIRouter:
         file: UploadFile = File(...),
         _=Depends(verify_local_token),
     ) -> ExtractResponse:
-        """接收前端从云端下载的技能 zip 包，解压到 ~/.claude/skills/ 目录。"""
+        """接收前端从云端下载的技能 zip 包，解压到 engine/skills/ 目录。"""
         content = await file.read()
 
         if len(content) > _MAX_EXTRACT_BYTES:
@@ -92,7 +92,7 @@ def create_skills_router() -> APIRouter:
         body: CreateSkillBody,
         _=Depends(verify_local_token),
     ) -> ExtractResponse:
-        """直接创建本地技能 — 将 SKILL.md 写入 ~/.claude/skills/{slug}/，无需打包。"""
+        """直接创建本地技能 — 将 SKILL.md 写入 engine/skills/{slug}/，无需打包。"""
         try:
             skill_dir = _CLAUDE_SKILLS_DIR / body.slug
             skill_dir.mkdir(parents=True, exist_ok=True)

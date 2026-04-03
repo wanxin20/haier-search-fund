@@ -3,12 +3,12 @@ import { Folder, Search, RefreshCw, AlertCircle, Upload, Loader2, Plus, Lock, Fo
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
-import { getFileTree, createDirectory, uploadFileVFS, deleteFileVFS, indexFileVFS, shareFileToProject, type VFSNode } from '../../lib/cloud-api';
+import { getFileTree, createDirectory, uploadFileVFS, deleteFileVFS, indexFileVFS, shareFileToProject, moveFileVFS, type VFSNode } from '../../lib/cloud-api';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { useProjectContext } from '../../contexts/ProjectContext';
 import type { InjectedFile } from './Workspace';
-import { FileTreeNode } from './FileTreeNode';
+import { FileTreeNode, parseVfsDrag } from './FileTreeNode';
 
 /** 从扁平 VFSNode[] 构建 parent_id → children 的映射 */
 function buildChildrenMap(nodes: VFSNode[]): Map<string | null, VFSNode[]> {
@@ -55,6 +55,8 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
   const toast = useToast();
   const confirm = useConfirm();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
 
   const showToast = toast.show;
 
@@ -214,6 +216,19 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
     }
   }, [subDirName, projectId, creatingSubDirParent, showToast, loadTree]);
 
+  const handleMoveToDir = useCallback(async (fileId: string, targetDirId: string | null) => {
+    const file = nodesRef.current.find(n => n.id === fileId);
+    if (file && file.parent_id === targetDirId) return;
+
+    try {
+      await moveFileVFS(fileId, targetDirId);
+      showToast('文件已移动');
+      await loadTree();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '移动失败');
+    }
+  }, [showToast, loadTree]);
+
   const handleDropToDir = useCallback((dirId: string | null, files: FileList) => {
     handleUpload(files, dirId ?? undefined);
     if (dirId) setExpanded(prev => new Set(prev).add(dirId));
@@ -225,8 +240,13 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setDragOver(false);
+    const payload = parseVfsDrag(e.dataTransfer);
+    if (payload) {
+      handleMoveToDir(payload.id, null);
+      return;
+    }
     handleUpload(e.dataTransfer.files);
-  }, [handleUpload]);
+  }, [handleUpload, handleMoveToDir]);
 
   const matchesSearch = useCallback((name: string) => {
     if (!search) return true;
@@ -327,7 +347,7 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
         </div>
       )}
 
-      <ScrollArea className="flex-1 -mx-4 px-4">
+      <ScrollArea className="flex-1 -mx-2 px-2">
         {loading && <div className="text-sm text-zinc-500 py-4 text-center">加载中...</div>}
         {error && (
           <div className="flex items-center gap-2 text-sm text-red-400 py-4">
@@ -362,6 +382,7 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
               onDropToDir={handleDropToDir}
               onShare={fileView === 'personal' ? handleShare : undefined}
               onCreateSubDir={handleStartCreateSubDir}
+              onMoveToDir={handleMoveToDir}
             />
           ))}
 

@@ -29,18 +29,3 @@ class SessionNotFoundError(AgentError):
             f"会话 {session_id} 不存在", code="SESSION_NOT_FOUND"
         )
         self.session_id = session_id
-
-
-
-class EmbeddingError(AgentError):
-    """Raised when an embedding operation fails."""
-
-    def __init__(self, detail: str):
-        super().__init__(detail, code="EMBEDDING_ERROR")
-
-
-class RAGError(AgentError):
-    """Raised on RAG pipeline failures."""
-
-    def __init__(self, detail: str):
-        super().__init__(detail, code="RAG_ERROR")

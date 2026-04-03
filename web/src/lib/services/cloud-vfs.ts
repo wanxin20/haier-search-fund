@@ -1,6 +1,6 @@
 // ── VFS (Virtual File System) ──
 
-import { cloudFetch, cloudHeaders, cloudToken, cloudBaseUrl, jsonGet, jsonPost, jsonDelete } from '../cloud-api';
+import { cloudFetch, cloudHeaders, cloudToken, cloudBaseUrl, jsonGet, jsonPost, jsonPut, jsonDelete } from '../cloud-api';
 
 export interface VFSNode {
   type: 'directory' | 'file';
@@ -96,7 +96,19 @@ export async function shareFileToProject(fileId: string): Promise<VFSNode> {
   return jsonPost(`/api/files/${fileId}/share`, {});
 }
 
-/** 手动索引文件到知识库 */
+export interface VFSMoveResult {
+  id: string;
+  name: string;
+  path: string;
+  directory_id: string | null;
+}
+
+/** 移动文件到目标目录（null 表示移到根目录） */
+export async function moveFileVFS(fileId: string, directoryId: string | null): Promise<VFSMoveResult> {
+  return jsonPut(`/api/files/${fileId}/move`, { directory_id: directoryId });
+}
+
+/** 手动索引文���到知识库 */
 export async function indexFileVFS(fileId: string, projectId: string): Promise<{ detail: string }> {
   const res = await cloudFetch(`/api/knowledge/index/${fileId}?project_id=${projectId}`, {
     method: 'POST',

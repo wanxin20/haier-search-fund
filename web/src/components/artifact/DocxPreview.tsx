@@ -45,7 +45,7 @@ export function DocxPreview({ data, fileName }: DocxPreviewProps) {
   }, [data]);
 
   return (
-    <div className="overflow-hidden" style={{ background: '#fff' }}>
+    <div className="flex-1 flex flex-col overflow-hidden min-h-0" style={{ background: '#fff' }}>
       {/* 免责提示 */}
       <div
         className="px-3 py-2 text-xs text-amber-600 bg-amber-50 flex items-center gap-1.5"
@@ -70,7 +70,7 @@ export function DocxPreview({ data, fileName }: DocxPreviewProps) {
       )}
 
       {/* docx-preview 渲染容器 */}
-      <div ref={containerRef} className="docx-preview-container overflow-auto" />
+      <div ref={containerRef} className="docx-preview-container flex-1 overflow-auto min-h-0" />
     </div>
   );
 }

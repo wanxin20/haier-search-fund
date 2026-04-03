@@ -1,4 +1,4 @@
-"""Scan SKILL.md instruction skills from ~/.claude/skills/."""
+"""Scan SKILL.md instruction skills from ~/.haier-agent/engine/skills/."""
 
 from __future__ import annotations
 
@@ -7,12 +7,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..config import get_engine_dir
 from ..utils.logger import get_logger
 
 logger = get_logger(__name__)
 
 _FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
-_CLAUDE_SKILLS_DIR = Path.home() / ".claude" / "skills"
+_CLAUDE_SKILLS_DIR = get_engine_dir() / "skills"
 
 # TTL cache for scan results
 _cache: list[dict[str, Any]] | None = None
@@ -86,7 +87,7 @@ def load_skill_md(skill_dir: Path) -> dict[str, Any] | None:
 
 
 def scan_claude_skills_dir(*, force: bool = False) -> list[dict[str, Any]]:
-    """Scan ~/.claude/skills/ for user-level SKILL.md skills.
+    """Scan engine/skills/ for user-level SKILL.md skills.
 
     Results are cached for 30 seconds to avoid repeated disk I/O.
     """

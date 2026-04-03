@@ -8,12 +8,12 @@ import { usePopoverPicker } from '../../hooks/usePopoverPicker';
 import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 import { useScrollAreaAutoScroll } from '../../hooks/useAutoScroll';
 import { getFileTree, type VFSNode, getFileDownloadUrl } from '../../lib/cloud-api';
-import { VFS_DRAG_TYPE } from './FileTreeNode';
+import { VFS_DRAG_TYPE, parseVfsDrag } from './FileTreeNode';
 import { getSkills, type SkillInfo } from '../../lib/api';
 import ProjectSelector from '../../components/ProjectSelector';
 import { useProjectContext } from '../../contexts/ProjectContext';
 import { useAuthContext } from '../../contexts/AuthContext';
-import { UserBubble, AssistantBubble } from './MessageBubbles';
+import { UserBubble, AssistantBubble, StreamingStatus } from './MessageBubbles';
 
 // ── Main Component ──
 
@@ -54,22 +54,25 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
   // 已注入文件 ID Set，O(1) 查找
   const injectedIds = useMemo(() => new Set(injectedFiles.map(f => f.id)), [injectedFiles]);
 
-  const handlePickFile = useCallback((node: VFSNode) => {
-    onInjectFile({ id: node.id, name: node.name, path: node.path, size: node.size });
-    // 自动在输入框追加 @文件名 引用标记
+  const appendFileTag = useCallback((name: string) => {
     setInput(prev => {
-      const tag = `@${node.name}`;
+      const tag = `@${name}`;
       if (prev.includes(tag)) return prev;
       return prev ? `${prev} ${tag} ` : `${tag} `;
     });
+  }, []);
+
+  const handlePickFile = useCallback((node: VFSNode) => {
+    onInjectFile({ id: node.id, name: node.name, path: node.path, size: node.size });
+    appendFileTag(node.name);
     filePicker.close();
-  }, [onInjectFile, filePicker.close]);
+  }, [onInjectFile, appendFileTag, filePicker.close]);
 
   const handlePickSkill = useCallback((skill: SkillInfo) => {
     setInput(prev => `${prev}/${skill.name} `.trimStart());
     skillPicker.close();
   }, [skillPicker.close]);
-  const scrollContainerRef = useScrollAreaAutoScroll([messages], !!activeProject);
+  const { containerRef: scrollContainerRef, scrollToBottom } = useScrollAreaAutoScroll([messages], !!activeProject);
 
   const handleSend = () => {
     const text = input.trim();
@@ -89,6 +92,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     }
 
     send(text, context);
+    scrollToBottom();
   };
 
   // ── 拖拽文件引用到对话区 ──
@@ -122,18 +126,11 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     e.preventDefault();
     dragCounter.current = 0;
     setChatDragOver(false);
-    const raw = e.dataTransfer.getData(VFS_DRAG_TYPE);
-    if (!raw) return;
-    try {
-      const file = JSON.parse(raw) as { id: string; name: string; path: string; size: number | null };
-      onInjectFile({ id: file.id, name: file.name, path: file.path, size: file.size });
-      setInput(prev => {
-        const tag = `@${file.name}`;
-        if (prev.includes(tag)) return prev;
-        return prev ? `${prev} ${tag} ` : `${tag} `;
-      });
-    } catch { /* 忽略无效数据 */ }
-  }, [onInjectFile]);
+    const payload = parseVfsDrag(e.dataTransfer);
+    if (!payload) return;
+    onInjectFile(payload);
+    appendFileTag(payload.name);
+  }, [onInjectFile, appendFileTag]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -141,6 +138,18 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
       handleSend();
     }
   };
+
+  const lastMsg = messages[messages.length - 1];
+  const streamingIndicator = isRunning ? (
+    lastMsg?.role === 'assistant' ? (
+      <div className="max-w-3xl mx-auto mb-2"><StreamingStatus msg={lastMsg} /></div>
+    ) : (
+      <div className="max-w-3xl mx-auto mb-2 flex items-center gap-2 text-xs text-indigo-500">
+        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        <span>正在准备...</span>
+      </div>
+    )
+  ) : null;
 
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 relative">
@@ -243,6 +252,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
             onDragLeave={onChatDragLeave}
             onDrop={onChatDrop}
           >
+              {isRunning && streamingIndicator}
               {injectedFiles.length > 0 && (
                 <div className="max-w-3xl mx-auto mb-2 flex flex-wrap gap-1.5">
                   {injectedFiles.map((f) => (

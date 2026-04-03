@@ -14,6 +14,7 @@ import { reducer, MAX_RETRIES, RETRY_DELAY_MS } from './agentReducer';
 
 // Re-export public types so existing consumers keep working
 export type { ChatMessage, TokenUsage, ToolCallEvent, ToolResultEvent, ArtifactEvent } from './agentTypes';
+export { ARTIFACT_LABELS } from './agentTypes';
 
 /** 将 API 的 SessionUsage（snake_case）转为前端 TokenUsage（camelCase） */
 function mapUsage(u?: SessionUsage | null): TokenUsage | null {

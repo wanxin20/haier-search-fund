@@ -34,8 +34,6 @@ class SettingsResponse(BaseModel):
     server_url: str
     port: int
     sdk_max_turns: int
-    chunk_size: int
-    chunk_overlap: int
     max_file_size_mb: int
     log_level: str
     dev: bool
@@ -48,8 +46,6 @@ class SettingsUpdate(BaseModel):
     default_model: str | None = None
     server_url: str | None = None
     sdk_max_turns: int | None = None
-    chunk_size: int | None = None
-    chunk_overlap: int | None = None
     max_file_size_mb: int | None = None
     log_level: str | None = None
 
@@ -119,8 +115,6 @@ def _build_response(s: AppSettings) -> SettingsResponse:
         server_url=s.server_url,
         port=s.port,
         sdk_max_turns=s.sdk_max_turns,
-        chunk_size=s.chunk_size,
-        chunk_overlap=s.chunk_overlap,
         max_file_size_mb=s.max_file_size_mb,
         log_level=s.log_level,
         dev=s.dev,

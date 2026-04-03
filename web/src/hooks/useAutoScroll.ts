@@ -43,6 +43,7 @@ export function useScrollAreaAutoScroll(deps: unknown[], enabled = true) {
   const viewportRef = useRef<HTMLElement | null>(null);
   const isNearBottomRef = useRef(true);
   const rafRef = useRef(0);
+  const forceNextRef = useRef(false);
   const trigger = useTrigger(deps);
 
   const getViewport = useCallback(() => {
@@ -70,9 +71,25 @@ export function useScrollAreaAutoScroll(deps: unknown[], enabled = true) {
     return () => el.removeEventListener('scroll', handleScroll);
   }, [enabled, handleScroll, getViewport]);
 
+  // 强制滚到底部（发送消息时调用）
+  const scrollToBottom = useCallback(() => {
+    forceNextRef.current = true;
+    isNearBottomRef.current = true;
+    const el = getViewport();
+    if (el) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = requestAnimationFrame(() => {
+        el.scrollTop = el.scrollHeight;
+      });
+    }
+  }, [getViewport]);
+
   // 当依赖变化 + 用户在底部时，rAF 滚动到底
   useEffect(() => {
-    if (!enabled || !isNearBottomRef.current) return;
+    if (!enabled) return;
+    const force = forceNextRef.current;
+    forceNextRef.current = false;
+    if (!isNearBottomRef.current && !force) return;
     cancelAnimationFrame(rafRef.current);
     rafRef.current = requestAnimationFrame(() => {
       const el = getViewport();
@@ -81,7 +98,7 @@ export function useScrollAreaAutoScroll(deps: unknown[], enabled = true) {
     return () => cancelAnimationFrame(rafRef.current);
   }, [enabled, getViewport, trigger]);
 
-  return containerRef;
+  return { containerRef, scrollToBottom };
 }
 
 /**

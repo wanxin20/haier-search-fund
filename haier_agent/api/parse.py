@@ -10,8 +10,8 @@ from pydantic import BaseModel
 
 from . import error_response
 from ..server.security import verify_local_token
-from ..config import get_settings
-from ..rag.parsers import parse_file
+from ..config import get_project_data_dir
+from ..parsers import parse_file
 from ..utils.logger import get_logger
 from ..utils.path import safe_resolve, PathTraversalError
 
@@ -31,10 +31,11 @@ def create_parse_router() -> APIRouter:
 
     @router.post("/files/parse")
     async def parse_file_endpoint(
+        project_id: str = Query("default", description="项目 ID"),
         path: str = Query(..., description="相对路径"),
         _=Depends(verify_local_token),
     ):
-        base = Path(get_settings().sdk_cwd)
+        base = get_project_data_dir(project_id)
         try:
             target = safe_resolve(base, path)
         except PathTraversalError:

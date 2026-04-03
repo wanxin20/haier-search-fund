@@ -105,83 +105,29 @@ export interface FileInfo {
   modified: number;
 }
 
-export async function getFiles(path: string = ''): Promise<FileInfo[]> {
-  return jsonGet('/agent/files', path ? { path } : undefined);
+export async function getFiles(projectId: string, path: string = ''): Promise<FileInfo[]> {
+  const params: Record<string, string> = { project_id: projectId };
+  if (path) params.path = path;
+  return jsonGet('/agent/files', params);
 }
 
-export async function readFile(path: string): Promise<{ path: string; content: string }> {
-  return jsonGet('/agent/files/read', { path });
+export async function readFile(projectId: string, path: string): Promise<{ path: string; content: string }> {
+  return jsonGet('/agent/files/read', { project_id: projectId, path });
 }
 
 /** 获取文件原始二进制内容（用于 docx-preview 等前端渲染库） */
-export async function fetchFileBlob(path: string): Promise<ArrayBuffer> {
+export async function fetchFileBlob(projectId: string, path: string): Promise<ArrayBuffer> {
   const url = new URL('/agent/files/raw', window.location.origin);
+  url.searchParams.set('project_id', projectId);
   url.searchParams.set('path', path);
   const res = await apiFetch(url.toString(), { headers: authHeader(), timeoutMs: 60_000 });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return res.arrayBuffer();
 }
 
-export async function uploadFile(file: File, dest: string = ''): Promise<{ ok: boolean; path: string; size: number }> {
-  const form = new FormData();
-  form.append('file', file);
-  const url = new URL('/agent/files/upload', window.location.origin);
-  if (dest) url.searchParams.set('dest', dest);
-  const res = await apiFetch(url.toString(), {
-    method: 'POST',
-    headers: authHeader(),
-    body: form,
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  return res.json();
-}
-
-export function uploadFileWithProgress(
-  file: File,
-  dest: string,
-  onProgress: (pct: number) => void,
-): Promise<{ ok: boolean; path: string; size: number }> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    const url = new URL('/agent/files/upload', window.location.origin);
-    if (dest) url.searchParams.set('dest', dest);
-    xhr.open('POST', url.toString());
-
-    const token = getToken();
-    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100));
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve(JSON.parse(xhr.responseText));
-      } else {
-        reject(new Error(`Upload failed: ${xhr.status}`));
-      }
-    };
-    xhr.onerror = () => reject(new Error('Upload network error'));
-
-    const form = new FormData();
-    form.append('file', file);
-    xhr.send(form);
-  });
-}
-
-export async function indexFile(path: string): Promise<{ ok: boolean; path: string; chunks: number }> {
-  const url = new URL('/agent/files/index', window.location.origin);
-  url.searchParams.set('path', path);
-  const res = await apiFetch(url.toString(), {
-    method: 'POST',
-    headers: authHeaders(),
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  return res.json();
-}
-
-export async function deleteFile(path: string): Promise<void> {
+export async function deleteFile(projectId: string, path: string): Promise<void> {
   const url = new URL('/agent/files', window.location.origin);
+  url.searchParams.set('project_id', projectId);
   url.searchParams.set('path', path);
   const res = await apiFetch(url.toString(), {
     method: 'DELETE',
@@ -372,8 +318,9 @@ export async function updateAgentSettings(data: Partial<AgentSettings>): Promise
 
 // ── File Parsing ──
 
-export async function parseFile(path: string): Promise<{ path: string; content: string; truncated: boolean }> {
+export async function parseFile(projectId: string, path: string): Promise<{ path: string; content: string; truncated: boolean }> {
   const url = new URL('/agent/files/parse', window.location.origin);
+  url.searchParams.set('project_id', projectId);
   url.searchParams.set('path', path);
   const res = await apiFetch(url.toString(), {
     method: 'POST',

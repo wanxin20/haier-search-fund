@@ -1,14 +1,171 @@
+"""应用配置 — 统一目录管理。
+
+所有产物统一存储在 ~/.haier-agent/ 下（可通过 HAIER_DATA_DIR 覆盖）：
+  .haier-agent/
+  ├── .env                          # 用户持久化配置
+  ├── local.db                      # SQLite（会话映射 + usage）
+  ├── engine/                       # SDK 内部文件（CLAUDE_CONFIG_DIR 指向此处）
+  │   ├── projects/                 # SDK session .jsonl 文件
+  │   └── skills/                   # 技能文件
+  └── projects/                     # 按项目隔离（以项目名称命名）
+      ├── .index.json               # project_id → 目录名 映射
+      └── 新能源汽车/
+          └── ...                   # Agent 产物（cwd 指向此处）
+"""
+
+import json
+import logging
 import os
+import re
 from pathlib import Path
 from functools import lru_cache
 
 from pydantic import Field
 from pydantic_settings import BaseSettings
 
+_log = logging.getLogger("haier_agent.config")
+
+
+# ── 路径工具 ──────────────────────────────────────────────────────
+
+_base_dir_cache: Path | None = None
+
 
 def _get_base_dir() -> Path:
-    """获取数据根目录：~/.haier-agent（可通过 HAIER_DATA_DIR 覆盖）。"""
-    return Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent"))
+    """获取数据根目录：~/.haier-agent（可通过 HAIER_DATA_DIR 覆盖）。运行期间不变，结果缓存。"""
+    global _base_dir_cache
+    if _base_dir_cache is None:
+        _base_dir_cache = Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent"))
+    return _base_dir_cache
+
+
+def get_engine_dir() -> Path:
+    """获取 SDK 内部文件目录：~/.haier-agent/engine/。
+
+    CLAUDE_CONFIG_DIR 环境变量指向此处，确保 SDK 子进程的
+    session 文件、skills 等全部在 .haier-agent 内部，
+    用户磁盘上不会出现独立的 ~/.claude/ 目录。
+    """
+    return _get_base_dir() / "engine"
+
+
+# ── 项目目录映射 ──────────────────────────────────────────────────
+# 用户看到的项目目录以项目名称命名（如"新能源汽车"），而非 UUID。
+# 通过 .index.json 维护 project_id → 目录名 的映射。
+
+# Windows NTFS / macOS APFS / Linux ext4 通用的非法字符
+_FS_UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+_WINDOWS_RESERVED = {
+    "CON", "PRN", "AUX", "NUL",
+    *(f"COM{i}" for i in range(1, 10)),
+    *(f"LPT{i}" for i in range(1, 10)),
+}
+
+_ensured_project_dirs: set[str] = set()
+_index_cache: dict[str, str] | None = None
+
+
+def _index_path() -> Path:
+    return _get_base_dir() / "projects" / ".index.json"
+
+
+def _load_index() -> dict[str, str]:
+    """加载 project_id → 目录名 映射。"""
+    global _index_cache
+    if _index_cache is not None:
+        return _index_cache
+    idx = _index_path()
+    if idx.is_file():
+        try:
+            data = json.loads(idx.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                _index_cache = data
+                return _index_cache
+        except (json.JSONDecodeError, OSError):
+            pass
+    _index_cache = {}
+    return _index_cache
+
+
+def _save_index(index: dict[str, str]) -> None:
+    """持久化映射到 .index.json。写入成功后才更新内存缓存。"""
+    global _index_cache
+    idx = _index_path()
+    idx.parent.mkdir(parents=True, exist_ok=True)
+    idx.write_text(json.dumps(index, ensure_ascii=False, indent=2), encoding="utf-8")
+    _index_cache = index  # 写入成功后才更新缓存
+
+
+_MAX_DIRNAME_LEN = 200  # NTFS 限制 255，留余量给后缀
+
+
+def _safe_dirname(name: str) -> str:
+    """将项目名称清洗为安全的文件系统目录名（保留中文等 Unicode 字符）。"""
+    cleaned = _FS_UNSAFE.sub("_", name).strip().strip(".")
+    if cleaned.upper() in _WINDOWS_RESERVED:
+        cleaned = f"_{cleaned}"
+    if len(cleaned) > _MAX_DIRNAME_LEN:
+        cleaned = cleaned[:_MAX_DIRNAME_LEN]
+    return cleaned or "unnamed"
+
+
+def register_project_name(project_id: str, name: str) -> None:
+    """注册/更新项目名称映射。如果项目名称变化，同步重命名目录。"""
+    if not project_id or not name:
+        return
+    index = _load_index()
+    dirname = _safe_dirname(name)
+
+    # 避免与其他项目目录重名：追加短 ID 后缀
+    final_dirname = dirname
+    used_names = {d for pid, d in index.items() if pid != project_id}
+    if final_dirname in used_names:
+        short_id = project_id[:8] if len(project_id) >= 8 else project_id
+        final_dirname = f"{dirname}_{short_id}"
+    # 极端情况：带后缀的名称仍冲突，追加更长 ID
+    if final_dirname in used_names:
+        final_dirname = f"{dirname}_{project_id}"
+
+    old_dirname = index.get(project_id)
+    if old_dirname == final_dirname:
+        return  # 名称未变，跳过磁盘 I/O
+
+    # 如果旧目录存在且名称变了，尝试重命名
+    projects_root = _get_base_dir() / "projects"
+    if old_dirname and old_dirname != final_dirname:
+        old_path = projects_root / old_dirname
+        new_path = projects_root / final_dirname
+        if old_path.is_dir() and not new_path.exists():
+            try:
+                old_path.rename(new_path)
+            except OSError as exc:
+                _log.warning("项目目录重命名失败: %s → %s: %s", old_path, new_path, exc)
+        _ensured_project_dirs.discard(project_id)
+
+    # 写前复制，避免写入失败时缓存与磁盘不一致
+    new_index = {**index, project_id: final_dirname}
+    _save_index(new_index)
+
+
+def get_project_data_dir(project_id: str, *, create: bool = False) -> Path:
+    """获取项目数据目录路径。
+
+    优先使用项目名称作为目录名（通过 register_project_name 注册），
+    若未注册则回退到 sanitized project_id。
+
+    默认只返回路径不创建目录。传 create=True 时才创建（仅 Agent 运行时需要）。
+    """
+    index = _load_index()
+    dirname = index.get(project_id)
+    if not dirname:
+        dirname = _safe_dirname(project_id)
+
+    d = _get_base_dir() / "projects" / dirname
+    if create and project_id not in _ensured_project_dirs:
+        d.mkdir(parents=True, exist_ok=True)
+        _ensured_project_dirs.add(project_id)
+    return d
 
 
 def _get_env_file() -> str:
@@ -31,18 +188,14 @@ HAIER_ANTHROPIC_API_KEY=
 # 默认模型（默认: claude-sonnet-4-20250514）
 # HAIER_DEFAULT_MODEL=claude-sonnet-4-20250514
 
-# 后端服务地址
-# HAIER_SERVER_URL=https://api.haier-agent.com
+# 后端服务地址（默认: http://139.217.226.70:5100）
+# HAIER_SERVER_URL=http://139.217.226.70:5100
 
 # 本地服务端口（默认: 8765）
 # HAIER_PORT=8765
 
 # SDK 最大对话轮数（默认: 50）
 # HAIER_SDK_MAX_TURNS=50
-
-# 文档分块参数
-# HAIER_CHUNK_SIZE=512
-# HAIER_CHUNK_OVERLAP=64
 
 # 单文件大小上限 MB（默认: 100）
 # HAIER_MAX_FILE_SIZE_MB=100
@@ -52,32 +205,27 @@ HAIER_ANTHROPIC_API_KEY=
 """
 
 
+# ── Settings ──────────────────────────────────────────────────────
+
 class AppSettings(BaseSettings):
     """Application-wide settings loaded from env / .env file."""
 
     db_path: str = ""
-    chroma_path: str = ""
-    skills_dir: str = ""
     port: int = Field(default=8765, ge=1024, le=65535)
-    server_url: str = ""
+    server_url: str = "http://139.217.226.70:5100"
     default_model: str = "claude-sonnet-4-20250514"
     anthropic_api_key: str = ""
     anthropic_base_url: str = ""
-    voyage_api_key: str = ""
     log_level: str = "INFO"
     dev: bool = False
-    chunk_size: int = 512
-    chunk_overlap: int = 64
     max_file_size_mb: int = 100
     # SDK 配置
     sdk_max_turns: int = 50
     sdk_permission_mode: str = "bypassPermissions"
     sdk_cli_path: str = ""
-    sdk_cwd: str = ""
 
     class Config:
         env_prefix = "HAIER_"
-        # 使用用户目录下的持久化 .env，打包后同样有效
         env_file = _get_env_file()
         extra = "ignore"
 
@@ -85,24 +233,21 @@ class AppSettings(BaseSettings):
         base_dir = _get_base_dir()
         base_dir.mkdir(parents=True, exist_ok=True)
 
-        # 首次启动：生成默认配置文件，方便用户手动编辑
+        # 首次启动：生成默认配置文件
         env_file = base_dir / ".env"
         if not env_file.exists():
             env_file.write_text(_DEFAULT_ENV_TEMPLATE, encoding="utf-8")
 
+        # ── 设置 CLAUDE_CONFIG_DIR（进程级） ──
+        engine_dir = get_engine_dir()
+        engine_dir.mkdir(parents=True, exist_ok=True)
+        os.environ.setdefault("CLAUDE_CONFIG_DIR", str(engine_dir))
+
+        # ── 确保 projects/ 基目录存在 ──
+        (base_dir / "projects").mkdir(exist_ok=True)
+
         if not self.db_path:
             self.db_path = str(base_dir / "local.db")
-        if not self.chroma_path:
-            self.chroma_path = str(base_dir / "chroma")
-        if not self.skills_dir:
-            self.skills_dir = str(base_dir / "skills")
-        Path(self.skills_dir).mkdir(parents=True, exist_ok=True)
-        if not self.sdk_cwd:
-            self.sdk_cwd = str(base_dir / "data")
-        data_dir = Path(self.sdk_cwd)
-        data_dir.mkdir(parents=True, exist_ok=True)
-        for sub in ("projects", "uploads", "cache"):
-            (data_dir / sub).mkdir(exist_ok=True)
 
 
 @lru_cache

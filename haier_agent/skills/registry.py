@@ -1,4 +1,4 @@
-"""Skill registry — scans SKILL.md skills from ~/.claude/skills/."""
+"""Skill registry — scans SKILL.md skills from ~/.haier-agent/engine/skills/."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ class SkillRegistry:
         self._skills: dict[str, dict[str, Any]] = {}
 
     def scan(self) -> None:
-        """Scan ~/.claude/skills/ for user-level SKILL.md instruction skills."""
+        """Scan engine/skills/ for user-level SKILL.md instruction skills."""
         self._skills.clear()
         for manifest in scan_claude_skills_dir():
             self._skills[manifest["name"]] = manifest

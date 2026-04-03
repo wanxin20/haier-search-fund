@@ -40,11 +40,26 @@ _pending_reads: dict[str, str] = {}
 
 # ── 内部辅助 ──────────────────────────────────────────────────────────────
 
+# 文档类扩展名 — 视为最终产物，显示在结果区
+# 文档类扩展名 — 视为最终交付物显示在结果区。
+# 不含 .json/.yaml/.xml 等结构化数据文件，避免中间产物污染结果区。
+_RESULT_EXTENSIONS = frozenset({
+    ".md", ".txt", ".csv", ".html",
+    ".docx", ".doc", ".pdf", ".xlsx", ".xls", ".pptx", ".ppt",
+})
+
+
 def _make_file_artifact(file_path: str, content: str | None = None) -> dict[str, Any]:
-    """构造 file 类型 artifact 事件，内容超过阈值自动截断。"""
+    """构造 file 类型 artifact 事件，内容超过阈值自动截断。
+
+    is_result=True 的文档类文件显示在结果区，
+    is_result=False 的脚本/代码文件仅在对话区显示文件名卡片。
+    """
+    ext = os.path.splitext(file_path)[1].lower()
     data: dict[str, Any] = {
         "file_name": os.path.basename(file_path),
         "file_path": file_path,
+        "is_result": ext in _RESULT_EXTENSIONS,
     }
     if isinstance(content, str) and content:
         data["content"] = content[:_MAX_ARTIFACT_CONTENT_LEN]

@@ -1,19 +1,22 @@
-"""Local file operation endpoints."""
+"""Local file operation endpoints — 按项目隔离。
+
+文件浏览和读取基于项目工作目录：~/.haier-agent/projects/<project_id>/。
+上传功能已移除（文件上传走云端 VFS）。
+"""
 
 from __future__ import annotations
 
-import asyncio
+import shutil
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, UploadFile, File, Query
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import OkResponse, error_response
 
 from ..server.security import verify_local_token
-from ..config import get_settings
-from ..rag.indexer import Indexer
+from ..config import get_project_data_dir
 from ..utils.logger import get_logger
 from ..utils.path import safe_resolve, PathTraversalError
 
@@ -41,36 +44,22 @@ class FileContentResponse(BaseModel):
     content: str
 
 
-class FileUploadResponse(BaseModel):
-    ok: bool
-    path: str
-    size: int
-
-
-class FileIndexResponse(BaseModel):
-    ok: bool
-    path: str
-    chunks: int
-
-
 def create_files_router() -> APIRouter:
     router = APIRouter()
 
-    def _data_dir() -> Path:
-        return Path(get_settings().sdk_cwd)
-
     @router.get("/files")
     async def list_files(
-        path: str = Query("", description="相对于 data 目录的子路径"),
+        project_id: str = Query("default", description="项目 ID"),
+        path: str = Query("", description="相对于项目目录的子路径"),
         _=Depends(verify_local_token),
     ):
-        base = _data_dir()
+        base = get_project_data_dir(project_id)
         try:
             target = safe_resolve(base, path) if path else base
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         if not target.is_dir():
-            return error_response(404, "RESOURCE_NOT_FOUND", "目录不存在")
+            return []  # 项目目录尚未创建（Agent 未运行过），返回空列表
         result: list[FileInfo] = []
         for entry in sorted(target.iterdir()):
             stat = entry.stat()
@@ -87,11 +76,13 @@ def create_files_router() -> APIRouter:
 
     @router.get("/files/read")
     async def read_file(
+        project_id: str = Query("default", description="项目 ID"),
         path: str = Query(..., description="相对路径"),
         _=Depends(verify_local_token),
     ):
+        base = get_project_data_dir(project_id)
         try:
-            target = safe_resolve(_data_dir(), path)
+            target = safe_resolve(base, path)
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         if not target.is_file():
@@ -106,12 +97,14 @@ def create_files_router() -> APIRouter:
 
     @router.get("/files/raw")
     async def raw_file(
+        project_id: str = Query("default", description="项目 ID"),
         path: str = Query(..., description="相对路径"),
         _=Depends(verify_local_token),
     ):
         """返回原始二进制文件，用于前端 docx-preview 等库直接渲染。"""
+        base = get_project_data_dir(project_id)
         try:
-            target = safe_resolve(_data_dir(), path)
+            target = safe_resolve(base, path)
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         if not target.is_file():
@@ -125,79 +118,24 @@ def create_files_router() -> APIRouter:
             filename=target.name,
         )
 
-    @router.post("/files/upload")
-    async def upload_file(
-        file: UploadFile = File(...),
-        dest: str = Query("", description="目标子目录"),
-        _=Depends(verify_local_token),
-    ):
-        settings = get_settings()
-        max_bytes = settings.max_file_size_mb * 1024 * 1024
-        # Pre-check declared size to reject obviously oversized uploads
-        # before reading the entire body into memory.
-        if file.size is not None and file.size > max_bytes:
-            return error_response(
-                400,
-                "FILE_TOO_LARGE",
-                f"文件过大，上限 {settings.max_file_size_mb}MB",
-            )
-        base = _data_dir()
-        try:
-            dest_dir = safe_resolve(base, dest) if dest else base / "uploads"
-        except PathTraversalError:
-            return error_response(403, "PERMISSION_DENIED", "路径不允许")
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        target = dest_dir / (file.filename or "uploaded")
-        data = await file.read()
-        if len(data) > max_bytes:
-            return error_response(
-                400,
-                "FILE_TOO_LARGE",
-                f"文件过大，上限 {settings.max_file_size_mb}MB",
-            )
-        target.write_bytes(data)
-        logger.info("file_uploaded", path=str(target), size=len(data))
-        return FileUploadResponse(ok=True, path=str(target.relative_to(base)), size=len(data))
-
-    @router.post("/files/index")
-    async def index_file(
-        path: str = Query(..., description="相对路径"),
-        _=Depends(verify_local_token),
-    ):
-        """Index a file into the RAG knowledge base (ChromaDB)."""
-        base = _data_dir()
-        try:
-            target = safe_resolve(base, path)
-        except PathTraversalError:
-            return error_response(403, "PERMISSION_DENIED", "路径不允许")
-        if not target.is_file():
-            return error_response(404, "RESOURCE_NOT_FOUND", "文件不存在")
-        settings = get_settings()
-        indexer = Indexer(settings)
-        try:
-            chunks = await asyncio.to_thread(indexer.index_file, str(target))
-        except Exception as exc:
-            return error_response(400, "VALIDATION_ERROR", f"索引失败: {exc}")
-        logger.info("file_indexed_via_api", path=path, chunks=chunks)
-        return FileIndexResponse(ok=True, path=path, chunks=chunks)
-
     @router.delete("/files")
     async def delete_file(
+        project_id: str = Query("default", description="项目 ID"),
         path: str = Query(...),
         _=Depends(verify_local_token),
     ):
+        base = get_project_data_dir(project_id)
         try:
-            target = safe_resolve(_data_dir(), path)
+            target = safe_resolve(base, path)
         except PathTraversalError:
             return error_response(403, "PERMISSION_DENIED", "路径不允许")
         if not target.exists():
             return error_response(404, "RESOURCE_NOT_FOUND", "文件不存在")
         if target.is_dir():
-            import shutil
             shutil.rmtree(target)
         else:
             target.unlink()
-        logger.info("file_deleted", path=path)
+        logger.info("file_deleted", project_id=project_id, path=path)
         return OkResponse(ok=True)
 
     return router

@@ -1,16 +1,24 @@
 import React, { useState } from 'react';
 import { FileText, Folder, FolderOpen, FolderPlus, Upload, Trash2, Zap, Loader2, Paperclip, ChevronRight, ChevronDown, Share2, Lock } from 'lucide-react';
 import type { VFSNode } from '../../lib/cloud-api';
+import type { InjectedFile } from './Workspace';
 import { formatSize } from '../../lib/utils';
 
-/** 拖拽文件引用时使用的自定义 MIME 类型 */
 export const VFS_DRAG_TYPE = 'application/x-vfs-file';
+
+export type VfsDragPayload = InjectedFile;
+
+export function parseVfsDrag(dt: DataTransfer): VfsDragPayload | null {
+  const raw = dt.getData(VFS_DRAG_TYPE);
+  if (!raw) return null;
+  try { return JSON.parse(raw) as VfsDragPayload; } catch { return null; }
+}
 
 const INDEXABLE = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.txt', '.md', '.csv']);
 
 export function FileTreeNode({
   node, depth, childrenMap, expanded, indexing, uploading, matchesSearch,
-  onToggle, onIndex, onInject, onDelete, onUploadToDir, onDropToDir, onShare, onCreateSubDir,
+  onToggle, onIndex, onInject, onDelete, onUploadToDir, onDropToDir, onShare, onCreateSubDir, onMoveToDir,
 }: {
   node: VFSNode;
   depth: number;
@@ -27,6 +35,7 @@ export function FileTreeNode({
   onDropToDir: (dirId: string | null, files: FileList) => void;
   onShare?: (fileId: string, name: string) => void;
   onCreateSubDir?: (parentId: string) => void;
+  onMoveToDir?: (fileId: string, targetDirId: string) => void;
 }) {
   const isDir = node.type === 'directory';
   const isExpanded = expanded.has(node.id);
@@ -45,7 +54,7 @@ export function FileTreeNode({
         className={`group flex items-center gap-0.5 py-1 rounded-md ${
           dirDragOver ? 'bg-indigo-500/20 ring-1 ring-indigo-500/50' : 'hover:bg-zinc-800/50'
         }`}
-        style={{ paddingLeft: `${depth * 16 + 8}px`, paddingRight: '8px' }}
+        style={{ paddingLeft: `${depth * 12 + 8}px`, paddingRight: '4px' }}
         draggable={!isDir}
         onDragStart={!isDir ? (e: React.DragEvent) => {
           e.dataTransfer.setData(VFS_DRAG_TYPE, JSON.stringify({ id: node.id, name: node.name, path: node.path, size: node.size }));
@@ -55,15 +64,18 @@ export function FileTreeNode({
         onDragLeave={isDir ? (e) => { e.stopPropagation(); setDirDragOver(false); } : undefined}
         onDrop={isDir ? (e) => {
           e.preventDefault(); e.stopPropagation(); setDirDragOver(false);
-          if (e.dataTransfer.files.length > 0) onDropToDir(node.id, e.dataTransfer.files);
+          const payload = parseVfsDrag(e.dataTransfer);
+          if (payload && onMoveToDir) {
+            onMoveToDir(payload.id, node.id);
+          } else if (e.dataTransfer.files.length > 0) {
+            onDropToDir(node.id, e.dataTransfer.files);
+          }
         } : undefined}
       >
-        {isDir ? (
+        {isDir && (
           <button onClick={() => onToggle(node.id)} className="p-0.5 shrink-0 text-zinc-500 hover:text-zinc-300">
             {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
-        ) : (
-          <span className="w-[18px] shrink-0" />
         )}
 
         <button
@@ -133,10 +145,11 @@ export function FileTreeNode({
               onDropToDir={onDropToDir}
               onShare={onShare}
               onCreateSubDir={onCreateSubDir}
+              onMoveToDir={onMoveToDir}
             />
           ))}
           {(!children || children.length === 0) && (
-            <div style={{ paddingLeft: `${(depth + 1) * 16 + 8}px` }} className="text-xs text-zinc-600 py-1">
+            <div style={{ paddingLeft: `${(depth + 1) * 12 + 8}px` }} className="text-xs text-zinc-600 py-1">
               {dirDragOver ? '松开以上传到此目录' : '空目录'}
             </div>
           )}

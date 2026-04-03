@@ -28,6 +28,7 @@ from fastapi import FastAPI
 
 from .config import get_settings
 from .db.sqlite import run_migrations
+from .engine.client_pool import pool
 from .server.app import create_app
 from .server.security import get_local_token
 from .utils.logger import get_logger
@@ -48,6 +49,7 @@ def _run_startup() -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Application lifespan: run startup/shutdown hooks."""
     _run_startup()
+    pool.start()  # 启动客户端连接池后台清理任务
     settings = get_settings()
     token = get_local_token()
     logger.info(
@@ -58,6 +60,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     print(f"\n  Haier Agent is running at  http://localhost:{settings.port}")
     print(f"  Local token: {token}\n")
     yield
+    await pool.shutdown()  # 优雅关闭所有池中 CLI 进程
     logger.info("agent_shutdown")
 
 

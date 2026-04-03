@@ -37,6 +37,13 @@ export interface ArtifactEvent {
   data: Record<string, unknown>;
 }
 
+export const ARTIFACT_LABELS: Record<string, string> = {
+  echarts: '图表',
+  mermaid: '流程图',
+  table: '表格',
+  file: '文件',
+};
+
 export interface ErrorEvent {
   type: 'error';
   message: string;

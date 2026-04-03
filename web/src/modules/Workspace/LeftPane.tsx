@@ -43,12 +43,12 @@ export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, us
           </TabsList>
         </div>
 
-        <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
+        <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 px-2 py-3">
           <FilesTab onInjectFile={onInjectFile} />
         </TabsContent>
 
         <TabsContent value="members" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
-          <MembersPanel projectId={projectId} />
+          <MembersPanel projectId={projectId} userId={userId} />
         </TabsContent>
 
         <TabsContent value="context" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
@@ -69,7 +69,7 @@ export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, us
 
 // ── 成员管理面板 ──
 
-function MembersPanel({ projectId }: { projectId: string }) {
+function MembersPanel({ projectId, userId }: { projectId: string; userId: string }) {
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loading, setLoading] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -92,6 +92,7 @@ function MembersPanel({ projectId }: { projectId: string }) {
   useEffect(() => { loadMembers(); }, [loadMembers]);
 
   const memberIds = useMemo(() => new Set(members.map(m => m.user_id)), [members]);
+  const isOwner = useMemo(() => members.some(m => m.user_id === userId && m.role === 'owner'), [members, userId]);
 
   const handleSearch = useCallback(async (q: string) => {
     setSearchQuery(q);
@@ -146,9 +147,11 @@ function MembersPanel({ projectId }: { projectId: string }) {
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex items-center justify-between mb-3 shrink-0">
         <span className="text-sm text-zinc-400">{members.length} 位成员</span>
-        <Button variant="ghost" size="sm" className="h-7 text-xs text-zinc-400 hover:text-indigo-400" onClick={() => setAdding(!adding)}>
-          <UserPlus className="w-3.5 h-3.5 mr-1" /> 添加
-        </Button>
+        {isOwner && (
+          <Button variant="ghost" size="sm" className="h-7 text-xs text-zinc-400 hover:text-indigo-400" onClick={() => setAdding(!adding)}>
+            <UserPlus className="w-3.5 h-3.5 mr-1" /> 添加
+          </Button>
+        )}
       </div>
 
       {adding && (
@@ -200,7 +203,7 @@ function MembersPanel({ projectId }: { projectId: string }) {
                     <div className="text-[10px] text-zinc-600">{m.role === 'owner' ? '组长' : '成员'}</div>
                   </div>
                 </div>
-                {m.role !== 'owner' && (
+                {isOwner && m.role !== 'owner' && (
                   <button
                     onClick={() => handleRemove(m.user_id, m.display_name || m.username)}
                     className="p-1 rounded text-zinc-600 hover:text-red-400 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"

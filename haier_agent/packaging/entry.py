@@ -2,14 +2,30 @@
 
 在任何 haier_agent 模块 import 之前完成：
 1. sys.stdout / sys.stderr 安全重定向（console=False 时为 None，logging 会崩）
-2. 桌面快捷方式创建（首次运行）
-3. 全局异常兜底（失败时弹 MessageBox）
+2. 统一 SDK 配置目录（CLAUDE_CONFIG_DIR → .haier-agent/engine/）
+3. 桌面快捷方式创建（首次运行）
+4. 全局异常兜底（失败时弹 MessageBox）
 """
 
 import sys
 import os
 from pathlib import Path
 from datetime import datetime
+
+# ── 0. 隐藏子进程控制台窗口 ────────────────────────────────────────
+# SDK 通过 anyio.open_process() 启动 Claude CLI 子进程，未传 CREATE_NO_WINDOW，
+# 导致每次对话都会弹出一个黑色终端窗口。在 frozen 模式下 patch subprocess.Popen，
+# 自动为所有子进程添加 CREATE_NO_WINDOW 标志。
+if sys.platform == "win32" and getattr(sys, "frozen", False):
+    import subprocess as _sp
+    _original_popen_init = _sp.Popen.__init__
+
+    def _patched_popen_init(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if "creationflags" not in kwargs:
+            kwargs["creationflags"] = _sp.CREATE_NO_WINDOW
+        _original_popen_init(self, *args, **kwargs)
+
+    _sp.Popen.__init__ = _patched_popen_init  # type: ignore[assignment]
 
 # ── 1. 安全重定向 stdout/stderr ──────────────────────────────────
 # PyInstaller console=False 时 sys.stdout/stderr 为 None，
@@ -18,6 +34,11 @@ from datetime import datetime
 
 _base_dir = Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent"))
 _base_dir.mkdir(parents=True, exist_ok=True)
+
+# ── 2. 统一 SDK 配置目录 ──
+# 必须在 import haier_agent 之前设置，确保 SDK 子进程不会创建独立的 ~/.claude/ 目录。
+# 使用 setdefault 以允许用户通过环境变量自定义。
+os.environ.setdefault("CLAUDE_CONFIG_DIR", str(_base_dir / "engine"))
 
 # 日志文件放在 exe 同级目录，方便客户查看
 if getattr(sys, "frozen", False):
@@ -45,7 +66,7 @@ _log_fp.write(f"{'='*60}\n")
 _log_fp.flush()
 
 
-# ── 2. 桌面快捷方式（首次运行）─────────────────────────────────
+# ── 3. 桌面快捷方式（首次运行）─────────────────────────────────
 
 def _create_desktop_shortcut() -> None:
     """首次运行时在桌面创建快捷方式（仅 Windows）。
@@ -100,7 +121,7 @@ def _create_desktop_shortcut() -> None:
         pass  # 快捷方式创建失败不影响正常启动
 
 
-# ── 3. 失败时弹窗提示 ──────────────────────────────────────────
+# ── 4. 失败时弹窗提示 ──────────────────────────────────────────
 
 def _show_error(title: str, message: str) -> None:
     """通过 Windows MessageBox 显示错误信息（仅 Windows）。"""
@@ -114,7 +135,7 @@ def _show_error(title: str, message: str) -> None:
         pass
 
 
-# ── 4. 入口 ────────────────────────────────────────────────────
+# ── 5. 入口 ────────────────────────────────────────────────────
 
 if __name__ == "__main__":
     try:

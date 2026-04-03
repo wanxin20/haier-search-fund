@@ -22,7 +22,8 @@ export function Workspace() {
   const { activeProject } = useProjectContext();
   const { user } = useAuthContext();
   const userId = user?.id ?? '';
-  const agent = useAgent(activeProject?.id ?? 'default', userId);
+  const projectId = activeProject?.id ?? 'default';
+  const agent = useAgent(projectId, userId);
 
   useEffect(() => {
     if (activeProject) {
@@ -90,7 +91,7 @@ export function Workspace() {
                 onInjectFile={handleInjectFile}
                 injectedFiles={injectedFiles}
                 usage={agent.usage}
-                projectId={activeProject?.id ?? 'default'}
+                projectId={projectId}
                 userId={userId}
                 currentSessionId={agent.sessionId}
                 onSwitchSession={agent.switchSession}
@@ -115,7 +116,7 @@ export function Workspace() {
           <>
             <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm" onClick={() => setRightOpen(false)} />
             <div className="fixed inset-y-0 right-0 z-50 w-96 flex flex-col shrink-0" style={{ background: 'var(--glass-bg-strong, #fff)' }}>
-              <RightPane messages={agent.messages} />
+              <RightPane messages={agent.messages} projectId={projectId} />
             </div>
           </>
         )}
@@ -126,13 +127,13 @@ export function Workspace() {
         <Group orientation="horizontal" defaultLayout={defaultLayout} onLayoutChanged={onLayoutChanged}>
           {leftOpen && (
             <>
-              <Panel id="left" defaultSize="20%" minSize="15%" maxSize="35%">
+              <Panel id="left" defaultSize="20%" minSize="18%" maxSize="35%">
                 <div className="h-full flex flex-col overflow-hidden" style={{ background: 'var(--glass-bg-strong, #fff)' }}>
                   <LeftPane
                     onInjectFile={handleInjectFile}
                     injectedFiles={injectedFiles}
                     usage={agent.usage}
-                    projectId={activeProject?.id ?? 'default'}
+                    projectId={projectId}
                     userId={userId}
                     currentSessionId={agent.sessionId}
                     onSwitchSession={agent.switchSession}
@@ -168,7 +169,7 @@ export function Workspace() {
               </Separator>
               <Panel id="right" defaultSize="20%" minSize="15%">
                 <div className="h-full flex flex-col overflow-hidden" style={{ background: 'var(--glass-bg-strong, #fff)' }}>
-                  <RightPane messages={agent.messages} />
+                  <RightPane messages={agent.messages} projectId={projectId} />
                 </div>
               </Panel>
             </>

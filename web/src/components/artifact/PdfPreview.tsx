@@ -23,38 +23,53 @@ export function PdfPreview({ data, fileName }: PdfPreviewProps) {
   const [loading, setLoading] = useState(false);
   const [pageCount, setPageCount] = useState(0);
   const [scale, setScale] = useState(DEFAULT_SCALE);
+
+  // 缓存已加载的 PDFDocumentProxy，避免缩放时重新加载
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  // 跟踪当前 data 的标识，data 变化时才重新加载
+  const dataIdRef = useRef(0);
 
   const zoomIn = useCallback(() => setScale((s) => Math.min(SCALE_MAX, s + SCALE_STEP)), []);
   const zoomOut = useCallback(() => setScale((s) => Math.max(SCALE_MIN, s - SCALE_STEP)), []);
 
-  // 加载 PDF 文档
+  // data 变化 → 加载新文档
   useEffect(() => {
     if (!data) return;
+
+    const id = ++dataIdRef.current;
+    let loadTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+
     setLoading(true);
     setError(null);
+    setPageCount(0);
 
-    const loadTask = pdfjsLib.getDocument({ data: data.slice(0) });
+    // 销毁旧文档
+    pdfDocRef.current?.destroy();
+    pdfDocRef.current = null;
+
+    loadTask = pdfjsLib.getDocument({ data: data.slice(0) });
 
     loadTask.promise
       .then((doc) => {
+        if (id !== dataIdRef.current) { doc.destroy(); return; }
         pdfDocRef.current = doc;
         setPageCount(doc.numPages);
         setLoading(false);
       })
       .catch((err) => {
+        if (id !== dataIdRef.current) return;
         setError(err instanceof Error ? err.message : 'PDF 加载失败');
         setLoading(false);
       });
 
     return () => {
-      loadTask.destroy();
+      loadTask?.destroy().catch(() => {});
       pdfDocRef.current?.destroy();
       pdfDocRef.current = null;
     };
   }, [data]);
 
-  // 渲染所有页面
+  // pageCount 或 scale 变化 → 渲染页面（复用已加载的 doc）
   useEffect(() => {
     const doc = pdfDocRef.current;
     const container = containerRef.current;
@@ -62,36 +77,51 @@ export function PdfPreview({ data, fileName }: PdfPreviewProps) {
 
     let cancelled = false;
 
-    (async () => {
-      // 清空旧 canvas
+    const releaseCanvases = () => {
+      container.querySelectorAll('canvas').forEach((c) => { c.width = 0; c.height = 0; });
       container.innerHTML = '';
+    };
+
+    (async () => {
+      releaseCanvases();
 
       for (let i = 1; i <= pageCount; i++) {
         if (cancelled) break;
-        const page = await doc.getPage(i);
-        const viewport = page.getViewport({ scale });
+        try {
+          const page = await doc.getPage(i);
+          if (cancelled) break;
 
-        const canvas = document.createElement('canvas');
-        canvas.style.width = `${Math.floor(viewport.width)}px`;
-        canvas.style.height = `${Math.floor(viewport.height)}px`;
-        canvas.style.display = 'block';
-        canvas.style.margin = '0 auto 12px';
-        canvas.style.boxShadow = '0 1px 6px rgba(0,0,0,0.12)';
-        canvas.style.background = '#fff';
+          const dpr = window.devicePixelRatio || 1;
+          const viewport = page.getViewport({ scale: scale * dpr });
+          const cssViewport = page.getViewport({ scale });
 
-        // pdfjs v5：传 canvas 会自动设置宽高和 DPR
-        await page.render({ canvas, viewport }).promise;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          canvas.style.width = `${Math.floor(cssViewport.width)}px`;
+          canvas.style.height = `${Math.floor(cssViewport.height)}px`;
+          canvas.style.display = 'block';
+          canvas.style.margin = '0 auto 12px';
+          canvas.style.boxShadow = '0 1px 6px rgba(0,0,0,0.12)';
+          canvas.style.background = '#fff';
 
-        if (!cancelled) container.appendChild(canvas);
+          const ctx = canvas.getContext('2d')!;
+          await page.render({ canvasContext: ctx, viewport } as any).promise;
+
+          if (!cancelled) container.appendChild(canvas);
+        } catch (err) {
+          if (!cancelled) console.warn('PDF render error on page', i, err);
+          break;
+        }
       }
     })();
 
-    return () => { cancelled = true; };
+    return () => { cancelled = true; releaseCanvases(); };
   }, [pageCount, scale]);
 
   return (
     <div className="flex flex-col h-full overflow-hidden" style={{ background: '#f0f0f0' }}>
-      {/* 顶栏：免责提示 + 缩放 + 页数 */}
+      {/* 顶栏 */}
       <div
         className="shrink-0 px-3 py-1.5 flex items-center gap-3 text-xs bg-amber-50 text-amber-600"
         style={{ borderBottom: '1px solid rgba(245,158,11,0.15)' }}
@@ -126,7 +156,6 @@ export function PdfPreview({ data, fileName }: PdfPreviewProps) {
         </div>
       )}
 
-      {/* PDF 页面渲染容器 */}
       <div ref={containerRef} className="flex-1 overflow-auto py-3" />
     </div>
   );

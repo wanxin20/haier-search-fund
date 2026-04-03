@@ -12,6 +12,7 @@ from claude_agent_sdk import (
     get_session_messages as sdk_get_session_messages,
 )
 
+from ..config import get_engine_dir
 from ..db.sqlite import get_connection
 from ..utils.logger import get_logger
 
@@ -163,6 +164,8 @@ class SessionMapper:
 
     def delete(self, sdk_session_id: str) -> bool:
         """Remove a session mapping and clean up SDK storage."""
+        # 先查 project_id，用于推算 cwd 以清理 .jsonl 文件
+        project_id = self.get_project_id(sdk_session_id)
         with self._conn() as conn:
             cur = conn.execute(
                 "DELETE FROM session_map WHERE sdk_session_id = ?",
@@ -170,20 +173,26 @@ class SessionMapper:
             )
             deleted = cur.rowcount > 0
         # Best-effort: 清理 SDK 磁盘上的 .jsonl 会话文件
-        self._cleanup_sdk_session_file(sdk_session_id)
+        cwd = self.sdk_cwd
+        if not cwd and project_id:
+            from ..config import get_project_data_dir
+            cwd = str(get_project_data_dir(project_id))
+        self._cleanup_sdk_session_file(sdk_session_id, cwd_override=cwd)
         return deleted
 
-    def _cleanup_sdk_session_file(self, session_id: str) -> None:
+    def _cleanup_sdk_session_file(
+        self, session_id: str, *, cwd_override: str | None = None,
+    ) -> None:
         """尝试删除 SDK 存储的会话文件。
 
-        路径规则: ~/.claude/projects/<sanitize(realpath(cwd))>/<session_id>.jsonl
-        内联路径计算，不依赖 SDK 内部 API，升级安全。
+        路径规则: <CLAUDE_CONFIG_DIR>/projects/<sanitize(realpath(cwd))>/<session_id>.jsonl
+        CLAUDE_CONFIG_DIR 由 config.py 统一设置为 ~/.haier-agent/engine/。
         """
         try:
-            cwd = self.sdk_cwd
+            cwd = cwd_override or self.sdk_cwd
             if not cwd:
                 return
-            config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")
+            config_dir = str(get_engine_dir())
             resolved = unicodedata.normalize("NFC", os.path.realpath(cwd))
             sanitized = re.sub(r"[^a-zA-Z0-9]", "-", resolved)
             session_file = Path(config_dir) / "projects" / sanitized / f"{session_id}.jsonl"
