@@ -5,8 +5,8 @@ import type { DashboardData } from "../types";
 import { getDashboard } from "../services/admin";
 
 const STAGE_LABELS: Record<string, string> = {
-  research: "立项调研", screening: "初筛通过", due_diligence: "深度尽调",
-  investment_review: "投决会审", signing: "签约交割", post_investment: "投后管理",
+  pre_investment: "投前", in_investment: "投中",
+  post_investment: "投后", closed: "项目结束",
 };
 
 export default function Dashboard() {

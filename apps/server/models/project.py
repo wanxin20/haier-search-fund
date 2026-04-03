@@ -54,7 +54,7 @@ class Project(UUIDMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
     stage: Mapped[str] = mapped_column(
-        String(32), nullable=False, default=ProjectStage.RESEARCH
+        String(32), nullable=False, default=ProjectStage.PRE_INVESTMENT
     )
     priority: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")
     settings: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

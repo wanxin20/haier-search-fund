@@ -24,6 +24,24 @@ from .base import Base, UUIDMixin, TimestampMixin
 from .enums import SkillStatus, ReviewStatus
 
 
+class SkillCategory(UUIDMixin, TimestampMixin, Base):
+    """技能分类 — 动态管理，替代硬编码分类列表。"""
+    __tablename__ = "skill_categories"
+
+    code: Mapped[str] = mapped_column(
+        String(64), unique=True, nullable=False,
+    )  # 分类标识（英文），如 analysis
+    label: Mapped[str] = mapped_column(
+        String(128), nullable=False,
+    )  # 分类显示名（中文），如 数据分析
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0,
+    )  # 排序权重，越小越靠前
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True,
+    )  # 是否启用
+
+
 class Skill(UUIDMixin, TimestampMixin, Base):
     """技能主表 — 对应 SKILL.md 的 frontmatter + body。"""
     __tablename__ = "skills"
@@ -94,11 +112,11 @@ class Skill(UUIDMixin, TimestampMixin, Base):
     )
     reviews: Mapped[list["SkillReview"]] = relationship(
         "SkillReview", back_populates="skill",
-        lazy="selectin",
+        lazy="selectin", cascade="all, delete-orphan",
     )
     installations: Mapped[list["SkillInstallation"]] = relationship(
         "SkillInstallation", back_populates="skill",
-        lazy="selectin",
+        lazy="selectin", cascade="all, delete-orphan",
     )
 
 

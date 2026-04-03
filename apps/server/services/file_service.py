@@ -5,7 +5,7 @@ import uuid as uuid_mod
 from typing import BinaryIO
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import ConflictError, ForbiddenError, NotFoundError
@@ -216,6 +216,62 @@ class FileService:
 
         return shared_file
 
+    async def move_file(
+        self,
+        db: AsyncSession,
+        file_id: UUID,
+        target_directory_id: UUID | None,
+        current_user: User,
+    ) -> File:
+        """移动文件到目标目录。
+
+        权限规则：
+        - personal 文件：仅 owner 本人可移动
+        - project 文件：项目成员均可移动
+
+        校验规则：
+        - 目标目录必须存在且属于同一项目
+        - 目标目录不能与当前目录相同
+        """
+        result = await db.execute(select(File).where(File.id == file_id))
+        file_record = result.scalar_one_or_none()
+        if not file_record:
+            raise NotFoundError("文件不存在")
+
+        # 权限校验：个人文件仅所有者可移动
+        if file_record.visibility == FileVisibility.PERSONAL:
+            if file_record.owner_id != current_user.id and not _is_admin(current_user):
+                raise ForbiddenError(
+                    code="NOT_FILE_OWNER",
+                    message="仅文件所有者可移动个人文件",
+                )
+
+        # 不允许移到相同目录
+        if file_record.directory_id == target_directory_id:
+            raise ConflictError("文件已在该目录下，无需移动")
+
+        # 校验目标目录
+        dir_path = ""
+        if target_directory_id:
+            dir_result = await db.execute(
+                select(Directory).where(Directory.id == target_directory_id)
+            )
+            target_dir = dir_result.scalar_one_or_none()
+            if not target_dir:
+                raise NotFoundError("目标目录不存在")
+            if target_dir.project_id != file_record.project_id:
+                raise ForbiddenError(
+                    code="CROSS_PROJECT_MOVE",
+                    message="不允许跨项目移动文件",
+                )
+            dir_path = target_dir.path
+
+        # 更新文件目录和路径
+        file_record.directory_id = target_directory_id
+        file_record.path = f"{dir_path}/{file_record.name}".lstrip("/")
+        await db.flush()
+        return file_record
+
     async def delete_file(
         self,
         db: AsyncSession,
@@ -262,6 +318,22 @@ class FileService:
             a_file = a_result.scalar_one_or_none()
             if a_file:
                 a_file.shared_file_id = None
+
+        # 清理知识库关联数据：knowledge_embeddings → memories → file_index_status
+        await db.execute(
+            text("DELETE FROM knowledge_embeddings WHERE file_id = :fid"),
+            {"fid": str(file_id)},
+        )
+        await db.execute(
+            text("DELETE FROM memories WHERE project_id = :pid AND key = :key"),
+            {"pid": str(file_record.project_id), "key": f"file:{file_id}"},
+        )
+        await db.execute(
+            text("DELETE FROM file_index_status WHERE file_id = :fid"),
+            {"fid": str(file_id)},
+        )
+        # 清理缩略图目录
+        await self._storage.delete_prefix(f"thumbnails/{file_id}")
 
         storage_key = file_record.storage_key
         await db.delete(file_record)

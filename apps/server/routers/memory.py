@@ -62,9 +62,11 @@ async def list_memories(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MemoryListResponse:
-    """拉取项目长期记忆（需为该项目所属工作空间的成员）。"""
+    """拉取项目长期记忆。管理员可查看项目下所有记忆，普通用户只查看自己的。"""
+    # 管理员查看全部记忆，普通用户按 user_id 过滤
+    uid = None if current_user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN) else current_user.id
     items, total = await MemoryService.list_memories(
-        db, project_id, current_user.id, category, offset, limit
+        db, project_id, uid, category, offset, limit
     )
     return MemoryListResponse(items=[_to_memory_response(m) for m in items], total=total)
 

@@ -20,12 +20,10 @@ from apps.server.dependencies.project_access import (
 
 # 合法的阶段转换路径（与 project_stages.json x-allowed-transitions 一致）
 ALLOWED_TRANSITIONS: dict[str, list[str]] = {
-    ProjectStage.RESEARCH: [ProjectStage.SCREENING],
-    ProjectStage.SCREENING: [ProjectStage.DUE_DILIGENCE, ProjectStage.RESEARCH],
-    ProjectStage.DUE_DILIGENCE: [ProjectStage.INVESTMENT_REVIEW, ProjectStage.SCREENING],
-    ProjectStage.INVESTMENT_REVIEW: [ProjectStage.SIGNING, ProjectStage.DUE_DILIGENCE],
-    ProjectStage.SIGNING: [ProjectStage.POST_INVESTMENT, ProjectStage.INVESTMENT_REVIEW],
-    ProjectStage.POST_INVESTMENT: [],  # 终态
+    ProjectStage.PRE_INVESTMENT: [ProjectStage.IN_INVESTMENT],
+    ProjectStage.IN_INVESTMENT: [ProjectStage.POST_INVESTMENT, ProjectStage.PRE_INVESTMENT],
+    ProjectStage.POST_INVESTMENT: [ProjectStage.CLOSED, ProjectStage.IN_INVESTMENT],
+    ProjectStage.CLOSED: [],  # 终态
 }
 
 

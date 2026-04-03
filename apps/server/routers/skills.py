@@ -11,22 +11,22 @@ from uuid import UUID
 
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     Depends,
     Query,
     UploadFile,
     File as FastAPIFile,
 )
 from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.server.db.session import get_db, async_session_factory
+from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.rbac import require_role
-from apps.server.models.enums import SkillStatus, UserRole
-from apps.server.models.skill import Skill, SkillFile
+from apps.server.models.enums import AsyncTaskType, SkillStatus, UserRole
+from apps.server.models.skill import Skill, SkillCategory, SkillFile
 from apps.server.models.user import User
-from apps.server.middleware.errors import BusinessError
+from apps.server.middleware.errors import BusinessError, NotFoundError
 from apps.server.schemas.common import MessageResponse
 from apps.server.dependencies.project_access import check_project_access
 from apps.server.schemas.skill import (
@@ -35,7 +35,9 @@ from apps.server.schemas.skill import (
     ReviewRequest,
     ReviewResponse,
     SkillCategoriesResponse,
+    SkillCategoryCreate,
     SkillCategoryItem,
+    SkillCategoryUpdate,
     SkillCreate,
     SkillDetailResponse,
     SkillFileResponse,
@@ -46,6 +48,7 @@ from apps.server.schemas.skill import (
     SkillUpdate,
 )
 from apps.server.services.skill_service import SkillService, _check_owner_or_admin
+from apps.server.services.task_queue import TaskQueueService
 from apps.server.services.timeline_service import extract_timeline
 
 logger = logging.getLogger(__name__)
@@ -53,58 +56,24 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/skills", tags=["skills"])
 
 
-# ── 后台任务：异步生成时间线 ──────────────────────────────────
+# ── 后台任务入队：时间线生成 ─────────────────────────────────
 
 
-async def _generate_timeline_background(
-    skill_id: UUID,
-    content: str,
-    dispatched_at: str,
-) -> None:
-    """后台任务：调用 LLM 提取时间线并写入数据库，不阻塞主请求。
+async def _enqueue_timeline_if_needed(s: Skill, db: AsyncSession) -> None:
+    """若技能标记了 _need_timeline，将时间线生成任务写入持久化队列。
 
-    通过 dispatched_at 时间戳防止竞态：若技能在后台任务执行期间被手动编辑，
-    updated_at 会晚于 dispatched_at，此时放弃写入以保留用户的手动修改。
-    """
-    try:
-        async with async_session_factory() as db:
-            timeline = await extract_timeline(db, content)
-            if timeline:
-                skill = await SkillService.get_skill(db, skill_id)
-                # 防竞态：若技能在后台执行期间被更新过，放弃写入
-                if skill.updated_at and skill.updated_at.isoformat() > dispatched_at:
-                    logger.info(
-                        "后台时间线生成跳过: skill_id=%s（技能已被更新）",
-                        skill_id,
-                    )
-                    return
-                skill.workflow_timeline = timeline
-                await db.commit()
-                logger.info(
-                    "后台时间线生成完成: skill_id=%s, steps=%d", skill_id, len(timeline)
-                )
-    except Exception as e:
-        logger.error("后台时间线生成失败: skill_id=%s, error=%s", skill_id, e)
-
-
-async def _dispatch_timeline_if_needed(
-    s: Skill,
-    background_tasks: BackgroundTasks,
-    db: AsyncSession,
-) -> None:
-    """若技能标记了 _need_timeline，先提交事务再调度后台任务。
-
-    FastAPI 的 BackgroundTasks 在 get_db() 依赖 cleanup 之前执行，
-    后台任务使用独立 session，若主事务未 commit 则查不到技能。
-    此处提前 commit 确保数据可见，get_db() 的后续 commit 为空操作。
+    任务与主事务一起 commit，保证原子性：技能数据和任务记录要么同时入库，
+    要么同时回滚。Worker 会自动轮询并执行。
     """
     if getattr(s, "_need_timeline", False):
-        await db.commit()
-        background_tasks.add_task(
-            _generate_timeline_background,
-            s.id,
-            s.content,
-            s.updated_at.isoformat() if s.updated_at else "",
+        await TaskQueueService.enqueue(
+            db,
+            task_type=AsyncTaskType.TIMELINE_GENERATE,
+            payload={
+                "skill_id": str(s.id),
+                "content": s.content,
+                "dispatched_at": s.updated_at.isoformat() if s.updated_at else "",
+            },
         )
 
 
@@ -180,20 +149,102 @@ def _to_detail_response(s: Skill) -> SkillDetailResponse:
 
 @router.get("/categories")
 async def skill_categories(
+    include_inactive: bool = Query(False, description="是否包含已禁用的分类"),
     _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ) -> SkillCategoriesResponse:
-    """技能分类列表"""
+    """技能分类列表（从数据库动态查询）"""
+    q = select(SkillCategory).order_by(SkillCategory.sort_order)
+    if not include_inactive:
+        q = q.where(SkillCategory.is_active.is_(True))
+    result = await db.execute(q)
+    cats = result.scalars().all()
     return SkillCategoriesResponse(
         categories=[
-            SkillCategoryItem(code="analysis", label="数据分析"),
-            SkillCategoryItem(code="research", label="行业研究"),
-            SkillCategoryItem(code="document", label="文档处理"),
-            SkillCategoryItem(code="visualization", label="可视化"),
-            SkillCategoryItem(code="workflow", label="工作流"),
-            SkillCategoryItem(code="coding", label="编程开发"),
-            SkillCategoryItem(code="other", label="其他"),
+            SkillCategoryItem(
+                id=str(c.id), code=c.code, label=c.label,
+                sort_order=c.sort_order, is_active=c.is_active,
+            )
+            for c in cats
         ]
     )
+
+
+@router.post("/categories")
+async def create_category(
+    body: SkillCategoryCreate,
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> SkillCategoryItem:
+    """创建技能分类（仅管理员）"""
+    existing = await db.execute(
+        select(SkillCategory).where(SkillCategory.code == body.code),
+    )
+    if existing.scalar_one_or_none():
+        raise BusinessError(message=f"分类标识 '{body.code}' 已存在")
+    cat = SkillCategory(code=body.code, label=body.label, sort_order=body.sort_order)
+    db.add(cat)
+    await db.flush()
+    return SkillCategoryItem(
+        id=str(cat.id), code=cat.code, label=cat.label,
+        sort_order=cat.sort_order, is_active=cat.is_active,
+    )
+
+
+@router.patch("/categories/{category_id}")
+async def update_category(
+    category_id: UUID,
+    body: SkillCategoryUpdate,
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> SkillCategoryItem:
+    """更新技能分类（仅管理员）"""
+    result = await db.execute(
+        select(SkillCategory).where(SkillCategory.id == category_id),
+    )
+    cat: SkillCategory | None = result.scalar_one_or_none()
+    if not cat:
+        raise NotFoundError("分类不存在")
+    if body.code is not None:
+        # 检查 code 唯一性
+        dup = await db.execute(
+            select(SkillCategory).where(
+                SkillCategory.code == body.code,
+                SkillCategory.id != category_id,
+            ),
+        )
+        if dup.scalar_one_or_none():
+            raise BusinessError(message=f"分类标识 '{body.code}' 已被占用")
+        cat.code = body.code
+    if body.label is not None:
+        cat.label = body.label
+    if body.sort_order is not None:
+        cat.sort_order = body.sort_order
+    if body.is_active is not None:
+        cat.is_active = body.is_active
+    await db.flush()
+    return SkillCategoryItem(
+        id=str(cat.id), code=cat.code, label=cat.label,
+        sort_order=cat.sort_order, is_active=cat.is_active,
+    )
+
+
+@router.delete("/categories/{category_id}")
+async def delete_category(
+    category_id: UUID,
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """删除技能分类（仅管理员）。已被技能引用的分类不会影响已有数据。"""
+    result = await db.execute(
+        select(SkillCategory).where(SkillCategory.id == category_id),
+    )
+    cat: SkillCategory | None = result.scalar_one_or_none()
+    if not cat:
+        raise NotFoundError("分类不存在")
+    await db.delete(cat)
+    await db.flush()
+    return MessageResponse(detail="分类已删除")
 
 
 @router.get("/my")
@@ -218,7 +269,6 @@ async def my_skills(
 
 @router.post("/upload-archive")
 async def upload_skill_archive(
-    background_tasks: BackgroundTasks,
     file: UploadFile = FastAPIFile(...),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -236,7 +286,7 @@ async def upload_skill_archive(
         content_bytes,
         filename,
     )
-    await _dispatch_timeline_if_needed(s, background_tasks, db)
+    await _enqueue_timeline_if_needed(s, db)
     return _to_skill_response(s)
 
 
@@ -266,7 +316,6 @@ async def list_skills(
 @router.post("")
 async def create_skill(
     body: SkillCreate,
-    background_tasks: BackgroundTasks,
     current_user: User = Depends(
         require_role(UserRole.DEVELOPER, UserRole.ADMIN, UserRole.SUPER_ADMIN),
     ),
@@ -287,7 +336,7 @@ async def create_skill(
         compatibility=body.compatibility,
         allowed_tools=body.allowed_tools,
     )
-    await _dispatch_timeline_if_needed(s, background_tasks, db)
+    await _enqueue_timeline_if_needed(s, db)
     return _to_skill_response(s)
 
 
@@ -306,7 +355,6 @@ async def get_skill(
 async def update_skill(
     skill_id: UUID,
     body: SkillUpdate,
-    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SkillResponse:
@@ -330,7 +378,7 @@ async def update_skill(
             else None
         ),
     )
-    await _dispatch_timeline_if_needed(s, background_tasks, db)
+    await _enqueue_timeline_if_needed(s, db)
     return _to_skill_response(s)
 
 

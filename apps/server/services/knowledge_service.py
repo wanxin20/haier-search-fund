@@ -183,7 +183,7 @@ class KnowledgeService:
                     VALUES (
                         gen_random_uuid(), :mid, :fid, :ci, :ct,
                         :ctype, :tkey, :sname,
-                        :emb::vector, :meta::jsonb
+                        CAST(:emb AS vector), CAST(:meta AS jsonb)
                     )
                 """), {
                     "mid": str(memory.id),
@@ -227,9 +227,11 @@ class KnowledgeService:
             if query and image_url:
                 query_embedding = await _embedder.embed_fusion(db, text=query, image_url=image_url)
             elif image_url:
-                query_embedding = await _embedder.embed_image(db, image_url)
+                query_embedding = await _embedder.embed_fusion(db, image_url=image_url)
             elif query:
-                query_embedding = await _embedder.embed_single_text(db, query)
+                # 使用融合嵌入（enable_fusion=true），使文本查询向量同时兼容
+                # 文本语义空间和视觉语义空间，支持跨模态搜索（如文本搜图片）
+                query_embedding = await _embedder.embed_fusion(db, text=query)
             else:
                 raise ValueError("query 和 image 至少需要提供一个")
 
@@ -261,12 +263,12 @@ class KnowledgeService:
                 WITH vector_search AS (
                     SELECT ke.id,
                            ROW_NUMBER() OVER (
-                               ORDER BY ke.embedding <=> :embedding::vector
+                               ORDER BY ke.embedding <=> CAST(:embedding AS vector)
                            ) AS rank_v
                     FROM knowledge_embeddings ke
                     JOIN memories m ON m.id = ke.memory_id
                     WHERE ke.embedding IS NOT NULL {filter_sql}
-                    ORDER BY ke.embedding <=> :embedding::vector
+                    ORDER BY ke.embedding <=> CAST(:embedding AS vector)
                     LIMIT :pool_size
                 ),
                 text_search AS (
@@ -284,7 +286,7 @@ class KnowledgeService:
                     ke.chunk_text, ke.content_type, ke.thumbnail_key,
                     ke.source_name, ke.metadata,
                     m.project_id, m.key AS memory_key,
-                    1 - (ke.embedding <=> :embedding::vector) AS similarity,
+                    1 - (ke.embedding <=> CAST(:embedding AS vector)) AS similarity,
                     COALESCE(1.0 / (:rrf_k + v.rank_v), 0)
                         + COALESCE(1.0 / (:rrf_k + t.rank_t), 0) AS rrf_score
                 FROM knowledge_embeddings ke
@@ -302,12 +304,12 @@ class KnowledgeService:
                     ke.chunk_text, ke.content_type, ke.thumbnail_key,
                     ke.source_name, ke.metadata,
                     m.project_id, m.key AS memory_key,
-                    1 - (ke.embedding <=> :embedding::vector) AS similarity,
-                    1 - (ke.embedding <=> :embedding::vector) AS rrf_score
+                    1 - (ke.embedding <=> CAST(:embedding AS vector)) AS similarity,
+                    1 - (ke.embedding <=> CAST(:embedding AS vector)) AS rrf_score
                 FROM knowledge_embeddings ke
                 JOIN memories m ON m.id = ke.memory_id
                 WHERE ke.embedding IS NOT NULL {filter_sql}
-                ORDER BY ke.embedding <=> :embedding::vector
+                ORDER BY ke.embedding <=> CAST(:embedding AS vector)
                 LIMIT :top_k
             """)
 

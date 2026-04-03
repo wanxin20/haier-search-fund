@@ -19,13 +19,13 @@ import { listUsers } from "../services/users";
 import { useAuth } from "../contexts/AuthContext";
 
 const STAGE_LABELS: Record<string, string> = {
-  research: "立项调研", screening: "初筛通过", due_diligence: "深度尽调",
-  investment_review: "投决会审", signing: "签约交割", post_investment: "投后管理",
+  pre_investment: "投前", in_investment: "投中",
+  post_investment: "投后", closed: "项目结束",
 };
 
 const STAGE_COLORS: Record<string, string> = {
-  research: "blue", screening: "green", due_diligence: "orange",
-  investment_review: "purple", signing: "magenta", post_investment: "cyan",
+  pre_investment: "blue", in_investment: "orange",
+  post_investment: "green", closed: "default",
 };
 
 const STAGE_OPTIONS = Object.entries(STAGE_LABELS).map(([value, label]) => ({ value, label }));

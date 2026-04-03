@@ -3,16 +3,17 @@ from .enums import (
     UserRole, UserStatus, ProjectStage, SkillStatus, ReviewStatus,
     WorkflowStatus, TriggerType, MemoryCategory, AnnouncementCategory,
     ConfigCategory, ContentType, IndexStatus, SkillFileType,
-    ProjectMemberRole, FileVisibility,
+    ProjectMemberRole, FileVisibility, AsyncTaskStatus, AsyncTaskType,
 )
 from .user import User
 from .project import ProjectMember, Project, Conversation
 from .file import Directory, File
-from .skill import Skill, SkillFile, SkillReview, SkillInstallation
+from .skill import SkillCategory, Skill, SkillFile, SkillReview, SkillInstallation
 from .memory import Memory, KnowledgeEmbedding
 from .workflow import Workflow
 from .config import SystemConfig
 from .audit import AuditLog, Announcement
+from .async_task import AsyncTask
 
 __all__ = [
     "Base",
@@ -39,6 +40,7 @@ __all__ = [
     "Conversation",
     "Directory",
     "File",
+    "SkillCategory",
     "Skill",
     "SkillFile",
     "SkillReview",
@@ -49,4 +51,7 @@ __all__ = [
     "SystemConfig",
     "AuditLog",
     "Announcement",
+    "AsyncTask",
+    "AsyncTaskStatus",
+    "AsyncTaskType",
 ]
