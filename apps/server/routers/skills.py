@@ -24,7 +24,7 @@ from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.rbac import require_role
 from apps.server.models.enums import AsyncTaskType, SkillStatus, UserRole
-from apps.server.models.skill import Skill, SkillCategory, SkillFile
+from apps.server.models.skill import Skill, SkillCategory, SkillFile, SkillVersion
 from apps.server.models.user import User
 from apps.server.middleware.errors import BusinessError, NotFoundError
 from apps.server.schemas.common import MessageResponse
@@ -46,6 +46,13 @@ from apps.server.schemas.skill import (
     SkillResponse,
     SkillReviewItem,
     SkillUpdate,
+    VersionReviewRequest,
+    SkillVersionDetailResponse,
+    SkillVersionFileItem,
+    SkillVersionItem,
+    SkillVersionListResponse,
+    PendingVersionSkillItem,
+    PendingVersionSkillListResponse,
 )
 from apps.server.services.skill_service import SkillService, _check_owner_or_admin
 from apps.server.services.task_queue import TaskQueueService
@@ -141,6 +148,57 @@ def _to_detail_response(s: Skill) -> SkillDetailResponse:
             )
             for r in s.reviews
         ],
+    )
+
+
+def _to_version_item(v: SkillVersion) -> SkillVersionItem:
+    """将 SkillVersion ORM 对象转换为列表项响应。"""
+    return SkillVersionItem(
+        id=str(v.id),
+        version=v.version,
+        description=v.description,
+        status=v.status,
+        file_count=len(v.files),
+        reviewer_id=str(v.reviewer_id) if v.reviewer_id else None,
+        review_comment=v.review_comment,
+        reviewed_at=v.reviewed_at.isoformat() if v.reviewed_at else None,
+        published_at=v.published_at.isoformat() if v.published_at else None,
+        created_at=v.created_at.isoformat() if v.created_at else None,
+    )
+
+
+def _to_version_detail(sv: SkillVersion) -> SkillVersionDetailResponse:
+    """将 SkillVersion ORM 对象转换为详情响应。"""
+    return SkillVersionDetailResponse(
+        id=str(sv.id),
+        skill_id=str(sv.skill_id),
+        version=sv.version,
+        content=sv.content,
+        description=sv.description,
+        license=sv.license,
+        compatibility=sv.compatibility,
+        allowed_tools=sv.allowed_tools,
+        category=sv.category,
+        tags=sv.tags,
+        workflow_timeline=sv.workflow_timeline or [],
+        status=sv.status,
+        files=[
+            SkillVersionFileItem(
+                id=str(f.id),
+                file_type=f.file_type,
+                file_path=f.file_path,
+                file_name=f.file_name,
+                content=f.content,
+                mime_type=f.mime_type,
+                size=f.size,
+            )
+            for f in sv.files
+        ],
+        reviewer_id=str(sv.reviewer_id) if sv.reviewer_id else None,
+        review_comment=sv.review_comment,
+        reviewed_at=sv.reviewed_at.isoformat() if sv.reviewed_at else None,
+        published_at=sv.published_at.isoformat() if sv.published_at else None,
+        created_at=sv.created_at.isoformat() if sv.created_at else None,
     )
 
 
@@ -247,6 +305,30 @@ async def delete_category(
     return MessageResponse(detail="分类已删除")
 
 
+@router.get("/pending-versions")
+async def pending_version_skills(
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> PendingVersionSkillListResponse:
+    """查询所有含待审核新版本的技能列表（仅管理员）"""
+    rows: list[dict] = await SkillService.list_pending_version_skills(db)
+    items = [
+        PendingVersionSkillItem(
+            id=str(r["id"]),
+            name=r["name"],
+            slug=r["slug"],
+            version=r["version"],
+            category=r["category"],
+            author_id=str(r["author_id"]),
+            pending_version_id=str(r["pending_version_id"]),
+            pending_version=r["pending_version"],
+            pending_created_at=r["pending_created_at"].isoformat() if r["pending_created_at"] else None,
+        )
+        for r in rows
+    ]
+    return PendingVersionSkillListResponse(items=items, total=len(items))
+
+
 @router.get("/my")
 async def my_skills(
     offset: int = Query(0, ge=0),
@@ -288,6 +370,26 @@ async def upload_skill_archive(
     )
     await _enqueue_timeline_if_needed(s, db)
     return _to_skill_response(s)
+
+
+@router.post("/{skill_id}/versions/upload")
+async def upload_new_version(
+    skill_id: UUID,
+    file: UploadFile = FastAPIFile(...),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SkillVersionDetailResponse:
+    """上传压缩包提交新版本审核。
+
+    解析 SKILL.md，校验 slug 一致和版本号递增，
+    创建 PENDING 版本记录（不影响线上版本），等待管理员审核。
+    """
+    content_bytes: bytes = await file.read()
+    filename: str = file.filename or "unknown.zip"
+    sv: SkillVersion = await SkillService.upload_new_version(
+        db, skill_id, current_user, content_bytes, filename,
+    )
+    return _to_version_detail(sv)
 
 
 # ── 标准 CRUD ────────────────────────────────────────────────
@@ -483,6 +585,82 @@ async def regenerate_timeline(
     s.workflow_timeline = timeline
     await db.flush()
     return _to_detail_response(s)
+
+
+# ── 版本审核 ──────────────────────────────────────────────────
+
+
+@router.post("/{skill_id}/versions/{version_id}/approve")
+async def approve_version(
+    skill_id: UUID,
+    version_id: UUID,
+    body: VersionReviewRequest,
+    reviewer: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> SkillDetailResponse:
+    """审核通过新版本 — 执行版本切换，后台重新生成时间线。仅管理员。"""
+    s: Skill = await SkillService.approve_version(
+        db, skill_id, version_id, reviewer.id, body.comment,
+    )
+    await _enqueue_timeline_if_needed(s, db)
+    return _to_detail_response(s)
+
+
+@router.post("/{skill_id}/versions/{version_id}/reject")
+async def reject_version(
+    skill_id: UUID,
+    version_id: UUID,
+    body: VersionReviewRequest,
+    reviewer: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> SkillVersionDetailResponse:
+    """驳回新版本 — 保留记录供作者查看驳回原因。仅管理员。"""
+    sv: SkillVersion = await SkillService.reject_version(
+        db, skill_id, version_id, reviewer.id, body.comment,
+    )
+    return _to_version_detail(sv)
+
+
+@router.delete("/{skill_id}/versions/{version_id}")
+async def withdraw_version(
+    skill_id: UUID,
+    version_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """撤回待审核版本（作者或管理员可操作）。"""
+    await SkillService.withdraw_version(db, skill_id, version_id, current_user)
+    return MessageResponse(detail="待审核版本已撤回")
+
+
+# ── 版本历史 ──────────────────────────────────────────────────
+
+
+@router.get("/{skill_id}/versions")
+async def list_skill_versions(
+    skill_id: UUID,
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SkillVersionListResponse:
+    """查询技能版本历史（含 PENDING / ARCHIVED / REJECTED）"""
+    skill: Skill = await SkillService.get_skill(db, skill_id)
+    versions: list[SkillVersion] = await SkillService.list_versions(db, skill_id)
+    return SkillVersionListResponse(
+        items=[_to_version_item(v) for v in versions],
+        current_version=skill.version,
+    )
+
+
+@router.get("/{skill_id}/versions/{version_id}")
+async def get_skill_version(
+    skill_id: UUID,
+    version_id: UUID,
+    _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> SkillVersionDetailResponse:
+    """查看版本详情（含完整内容和附件列表）"""
+    sv: SkillVersion = await SkillService.get_version(db, skill_id, version_id)
+    return _to_version_detail(sv)
 
 
 # ── 下载与预览 ───────────────────────────────────────────────

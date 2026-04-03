@@ -141,6 +141,15 @@ class AsyncTaskType(StrEnum):
     FILE_INDEX = "file_index"                # 文件知识库索引（embedding）
 
 
+# ── 技能版本相关 ──────────────────────────────────────────────
+
+class SkillVersionStatus(StrEnum):
+    """技能版本状态"""
+    PENDING = "pending"    # 待审核（新上传，未生效）
+    ARCHIVED = "archived"  # 历史版本（已被新版本替代）
+    REJECTED = "rejected"  # 已驳回
+
+
 # ── 技能附件相关 ──────────────────────────────────────────────
 
 class SkillFileType(StrEnum):

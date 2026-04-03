@@ -4,11 +4,12 @@ from .enums import (
     WorkflowStatus, TriggerType, MemoryCategory, AnnouncementCategory,
     ConfigCategory, ContentType, IndexStatus, SkillFileType,
     ProjectMemberRole, FileVisibility, AsyncTaskStatus, AsyncTaskType,
+    SkillVersionStatus,
 )
 from .user import User
 from .project import ProjectMember, Project, Conversation
 from .file import Directory, File
-from .skill import SkillCategory, Skill, SkillFile, SkillReview, SkillInstallation
+from .skill import SkillCategory, Skill, SkillFile, SkillReview, SkillInstallation, SkillVersion, SkillVersionFile
 from .memory import Memory, KnowledgeEmbedding
 from .workflow import Workflow
 from .config import SystemConfig
@@ -45,6 +46,9 @@ __all__ = [
     "SkillFile",
     "SkillReview",
     "SkillInstallation",
+    "SkillVersion",
+    "SkillVersionFile",
+    "SkillVersionStatus",
     "Memory",
     "KnowledgeEmbedding",
     "Workflow",
