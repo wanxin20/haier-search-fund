@@ -21,8 +21,8 @@ if sys.platform == "win32" and getattr(sys, "frozen", False):
     _original_popen_init = _sp.Popen.__init__
 
     def _patched_popen_init(self, *args, **kwargs):  # type: ignore[no-untyped-def]
-        if "creationflags" not in kwargs:
-            kwargs["creationflags"] = _sp.CREATE_NO_WINDOW
+        # 位或运算：无论 SDK/anyio 是否已设置 creationflags，都追加 CREATE_NO_WINDOW
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | _sp.CREATE_NO_WINDOW
         _original_popen_init(self, *args, **kwargs)
 
     _sp.Popen.__init__ = _patched_popen_init  # type: ignore[assignment]
