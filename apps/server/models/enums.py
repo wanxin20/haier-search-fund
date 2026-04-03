@@ -44,12 +44,10 @@ class FileVisibility(StrEnum):
 
 class ProjectStage(StrEnum):
     """搜索基金项目生命周期阶段（与 project_stages.json 一致）"""
-    RESEARCH = "research"                    # 立项调研
-    SCREENING = "screening"                  # 初筛通过
-    DUE_DILIGENCE = "due_diligence"          # 深度尽调
-    INVESTMENT_REVIEW = "investment_review"   # 投决会审
-    SIGNING = "signing"                      # 签约交割
-    POST_INVESTMENT = "post_investment"       # 投后管理
+    PRE_INVESTMENT = "pre_investment"         # 投前
+    IN_INVESTMENT = "in_investment"           # 投中
+    POST_INVESTMENT = "post_investment"       # 投后
+    CLOSED = "closed"                        # 项目结束
 
 
 # ── 技能商店相关 ──────────────────────────────────────────────

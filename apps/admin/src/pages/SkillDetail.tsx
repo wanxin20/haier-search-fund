@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Button, Card, Collapse, Descriptions, Empty, Input, List, Popconfirm, Space,
+  Button, Card, Collapse, Descriptions, Empty, Form, Input, List, Modal, Popconfirm, Space,
   Tabs, Tag, Timeline, Upload, Select, message,
 } from "antd";
 import {
@@ -10,10 +10,11 @@ import {
   UploadOutlined,
 } from "@ant-design/icons";
 import type { AxiosError } from "axios";
-import type { SkillDetailRecord, ApiErrorResponse } from "../types";
+import type { SkillDetailRecord, SkillCategoryItem, ApiErrorResponse } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import {
   getSkill,
+  getCategories,
   reviewSkill,
   publishSkill,
   archiveSkill,
@@ -24,6 +25,7 @@ import {
   deleteSkillFile,
   previewSkillMd,
   regenerateTimeline,
+  updateSkill,
 } from "../services/skills";
 
 /** 状态颜色映射 */
@@ -45,17 +47,6 @@ const REVIEW_STATUS_LABELS: Record<string, string> = {
   pending: "待处理",
 };
 
-/** 分类中文标签 */
-const CATEGORY_LABELS: Record<string, string> = {
-  analysis: "数据分析",
-  research: "行业研究",
-  document: "文档处理",
-  visualization: "可视化",
-  workflow: "工作流",
-  coding: "编程开发",
-  other: "其他",
-};
-
 export default function SkillDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -68,6 +59,10 @@ export default function SkillDetail() {
   const [uploadFileType, setUploadFileType] = useState("reference");
   const [uploadFilePath, setUploadFilePath] = useState("");
   const [regenerating, setRegenerating] = useState(false);
+  const [categories, setCategories] = useState<SkillCategoryItem[]>([]);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editForm] = Form.useForm();
+  const [editSaving, setEditSaving] = useState(false);
 
   /** 加载技能详情 */
   const fetchSkill = () => {
@@ -78,6 +73,11 @@ export default function SkillDetail() {
       .finally(() => setLoading(false));
   };
   useEffect(fetchSkill, [id]);
+
+  /** 加载分类列表 */
+  useEffect(() => {
+    getCategories().then((res) => setCategories(res.data.categories));
+  }, []);
 
   /** 审核操作 */
   const handleReview = async (approved: boolean) => {
@@ -182,6 +182,43 @@ export default function SkillDetail() {
     fetchSkill();
   };
 
+  /** 打开编辑弹窗 */
+  const handleOpenEdit = () => {
+    if (!skill) return;
+    editForm.setFieldsValue({
+      name: skill.name,
+      description: skill.description,
+      category: skill.category,
+      version: skill.version,
+      tags: skill.tags,
+      license: skill.license,
+      compatibility: skill.compatibility,
+      allowed_tools: skill.allowed_tools,
+    });
+    setEditModalOpen(true);
+  };
+
+  /** 保存基本信息编辑 */
+  const handleSaveEdit = async () => {
+    if (!id) return;
+    try {
+      const values = await editForm.validateFields();
+      setEditSaving(true);
+      await updateSkill(id, values);
+      message.success("基本信息已更新");
+      setEditModalOpen(false);
+      fetchSkill();
+    } catch (err) {
+      if ((err as AxiosError)?.response) {
+        message.error(
+          (err as AxiosError<ApiErrorResponse>).response?.data?.message || "保存失败",
+        );
+      }
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   if (loading || !skill) {
     return <div>加载中...</div>;
   }
@@ -207,9 +244,14 @@ export default function SkillDetail() {
           </Tag>
         </Space>
         <Space>
+          {canEdit && (
+            <Button icon={<EditOutlined />} onClick={handleOpenEdit}>
+              编辑信息
+            </Button>
+          )}
           {skill.status === "draft" && canEdit && (
-            <Button icon={<EditOutlined />} onClick={() => navigate(`/skills/${id}/edit`)}>
-              编辑
+            <Button onClick={() => navigate(`/skills/${id}/edit`)}>
+              编辑内容
             </Button>
           )}
           {skill.status === "draft" && hasPermission("skill:submit") && (
@@ -254,7 +296,7 @@ export default function SkillDetail() {
                   <Descriptions.Item label="技能名称">{skill.name}</Descriptions.Item>
                   <Descriptions.Item label="标识(slug)">{skill.slug}</Descriptions.Item>
                   <Descriptions.Item label="版本">{skill.version}</Descriptions.Item>
-                  <Descriptions.Item label="分类">{skill.category ? (CATEGORY_LABELS[skill.category] || skill.category) : "—"}</Descriptions.Item>
+                  <Descriptions.Item label="分类">{skill.category ? (categories.find((c) => c.code === skill.category)?.label || skill.category) : "—"}</Descriptions.Item>
                   <Descriptions.Item label="标签">
                     {skill.tags?.map((t) => <Tag key={t}>{t}</Tag>) || "—"}
                   </Descriptions.Item>
@@ -523,6 +565,47 @@ export default function SkillDetail() {
           },
         ]}
       />
+
+      {/* 编辑基本信息弹窗 */}
+      <Modal
+        title="编辑基本信息"
+        open={editModalOpen}
+        onCancel={() => setEditModalOpen(false)}
+        onOk={handleSaveEdit}
+        confirmLoading={editSaving}
+        width={640}
+      >
+        <Form form={editForm} layout="vertical">
+          <Form.Item name="name" label="技能名称" rules={[{ required: true, message: "请输入技能名称" }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="description" label="描述">
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item name="category" label="分类">
+            <Select
+              placeholder="选择分类"
+              allowClear
+              options={categories.map((c) => ({ label: c.label, value: c.code }))}
+            />
+          </Form.Item>
+          <Form.Item name="version" label="版本">
+            <Input />
+          </Form.Item>
+          <Form.Item name="tags" label="标签">
+            <Select mode="tags" placeholder="输入标签后回车" />
+          </Form.Item>
+          <Form.Item name="license" label="许可证">
+            <Input placeholder="如 Apache-2.0" />
+          </Form.Item>
+          <Form.Item name="compatibility" label="环境要求">
+            <Input />
+          </Form.Item>
+          <Form.Item name="allowed_tools" label="预授权工具">
+            <Input placeholder='如 "Bash(git:*) Read Write"' />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 }

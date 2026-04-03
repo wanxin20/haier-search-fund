@@ -135,13 +135,31 @@ class SkillListResponse(BaseModel):
 
 class SkillCategoryItem(BaseModel):
     """分类项"""
+    id: str | None = None
     code: str
     label: str
+    sort_order: int = 0
+    is_active: bool = True
 
 
 class SkillCategoriesResponse(BaseModel):
     """分类列表响应"""
     categories: list[SkillCategoryItem]
+
+
+class SkillCategoryCreate(BaseModel):
+    """创建分类请求"""
+    code: str = Field(..., max_length=64, description="分类标识（英文）")
+    label: str = Field(..., max_length=128, description="分类显示名（中文）")
+    sort_order: int = Field(0, description="排序权重，越小越靠前")
+
+
+class SkillCategoryUpdate(BaseModel):
+    """更新分类请求（所有字段可选）"""
+    code: str | None = Field(None, max_length=64)
+    label: str | None = Field(None, max_length=128)
+    sort_order: int | None = None
+    is_active: bool | None = None
 
 
 class SkillPreviewResponse(BaseModel):

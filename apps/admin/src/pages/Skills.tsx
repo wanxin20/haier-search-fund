@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Table, Tag, Button, Space, Tabs, Select, Popconfirm, message } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { PlusOutlined, SettingOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
 import type { SkillRecord, SkillCategoryItem, ApiErrorResponse } from "../types";
@@ -29,17 +29,6 @@ const STATUS_LABELS: Record<string, string> = {
   submitted: "待审核",
   published: "已发布",
   archived: "已下架",
-};
-
-/** 分类中文标签 */
-const CATEGORY_LABELS: Record<string, string> = {
-  analysis: "数据分析",
-  research: "行业研究",
-  document: "文档处理",
-  visualization: "可视化",
-  workflow: "工作流",
-  coding: "编程开发",
-  other: "其他",
 };
 
 export default function Skills() {
@@ -129,7 +118,10 @@ export default function Skills() {
       dataIndex: "category",
       key: "category",
       width: 100,
-      render: (c: string) => CATEGORY_LABELS[c] || c || "—",
+      render: (c: string) => {
+        const cat = categories.find((item) => item.code === c);
+        return cat ? cat.label : c || "—";
+      },
     },
     { title: "版本", dataIndex: "version", key: "version", width: 80 },
     {
@@ -202,8 +194,16 @@ export default function Skills() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>技能管理</h2>
-        {hasPermission("skill:write") && (
-          <Space>
+        <Space>
+          {hasPermission("skill:write") && (
+            <Button
+              icon={<SettingOutlined />}
+              onClick={() => navigate("/skills/categories")}
+            >
+              分类管理
+            </Button>
+          )}
+          {hasPermission("skill:write") && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -211,8 +211,8 @@ export default function Skills() {
             >
               创建技能
             </Button>
-          </Space>
-        )}
+          )}
+        </Space>
       </div>
 
       <div style={{ display: "flex", gap: 16, marginBottom: 16 }}>

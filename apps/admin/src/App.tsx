@@ -23,6 +23,7 @@ import ProjectDetail from "./pages/ProjectDetail";
 import Skills from "./pages/Skills";
 import SkillCreate from "./pages/SkillCreate";
 import SkillDetail from "./pages/SkillDetail";
+import SkillCategories from "./pages/SkillCategories";
 import Workflows from "./pages/Workflows";
 import Announcements from "./pages/Announcements";
 import SystemConfig from "./pages/SystemConfig";
@@ -105,6 +106,7 @@ function AdminLayout() {
               <Route path="/skills" element={<Skills />} />
               <Route path="/skills/create" element={<SkillCreate />} />
               <Route path="/skills/:id" element={<SkillDetail />} />
+              <Route path="/skills/categories" element={<SkillCategories />} />
               <Route path="/skills/:id/edit" element={<SkillCreate />} />
               <Route path="/workflows" element={<Workflows />} />
               <Route path="/announcements" element={<Announcements />} />

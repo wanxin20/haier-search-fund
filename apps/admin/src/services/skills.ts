@@ -12,6 +12,8 @@ import type {
   SkillReviewRequest,
   SkillFileRecord,
   SkillCategoryItem,
+  SkillCategoryCreateRequest,
+  SkillCategoryUpdateRequest,
 } from "../types/skill";
 
 /** 技能列表（支持 status/category 过滤） */
@@ -33,10 +35,34 @@ export function mySkills(params?: {
 }
 
 /** 分类列表 */
-export function getCategories(): Promise<
+export function getCategories(includeInactive = false): Promise<
   AxiosResponse<{ categories: SkillCategoryItem[] }>
 > {
-  return api.get("/skills/categories");
+  return api.get("/skills/categories", {
+    params: includeInactive ? { include_inactive: true } : undefined,
+  });
+}
+
+/** 创建分类 */
+export function createCategory(
+  data: SkillCategoryCreateRequest
+): Promise<AxiosResponse<SkillCategoryItem>> {
+  return api.post("/skills/categories", data);
+}
+
+/** 更新分类 */
+export function updateCategory(
+  categoryId: string,
+  data: SkillCategoryUpdateRequest
+): Promise<AxiosResponse<SkillCategoryItem>> {
+  return api.patch(`/skills/categories/${categoryId}`, data);
+}
+
+/** 删除分类 */
+export function deleteCategory(
+  categoryId: string
+): Promise<AxiosResponse<MessageResponse>> {
+  return api.delete(`/skills/categories/${categoryId}`);
 }
 
 /** 创建技能 */

@@ -18,15 +18,16 @@ from fastapi import (
     File as FastAPIFile,
 )
 from fastapi.responses import Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db, async_session_factory
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.rbac import require_role
 from apps.server.models.enums import SkillStatus, UserRole
-from apps.server.models.skill import Skill, SkillFile
+from apps.server.models.skill import Skill, SkillCategory, SkillFile
 from apps.server.models.user import User
-from apps.server.middleware.errors import BusinessError
+from apps.server.middleware.errors import BusinessError, NotFoundError
 from apps.server.schemas.common import MessageResponse
 from apps.server.dependencies.project_access import check_project_access
 from apps.server.schemas.skill import (
@@ -35,7 +36,9 @@ from apps.server.schemas.skill import (
     ReviewRequest,
     ReviewResponse,
     SkillCategoriesResponse,
+    SkillCategoryCreate,
     SkillCategoryItem,
+    SkillCategoryUpdate,
     SkillCreate,
     SkillDetailResponse,
     SkillFileResponse,
@@ -180,20 +183,102 @@ def _to_detail_response(s: Skill) -> SkillDetailResponse:
 
 @router.get("/categories")
 async def skill_categories(
+    include_inactive: bool = Query(False, description="是否包含已禁用的分类"),
     _user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ) -> SkillCategoriesResponse:
-    """技能分类列表"""
+    """技能分类列表（从数据库动态查询）"""
+    q = select(SkillCategory).order_by(SkillCategory.sort_order)
+    if not include_inactive:
+        q = q.where(SkillCategory.is_active.is_(True))
+    result = await db.execute(q)
+    cats = result.scalars().all()
     return SkillCategoriesResponse(
         categories=[
-            SkillCategoryItem(code="analysis", label="数据分析"),
-            SkillCategoryItem(code="research", label="行业研究"),
-            SkillCategoryItem(code="document", label="文档处理"),
-            SkillCategoryItem(code="visualization", label="可视化"),
-            SkillCategoryItem(code="workflow", label="工作流"),
-            SkillCategoryItem(code="coding", label="编程开发"),
-            SkillCategoryItem(code="other", label="其他"),
+            SkillCategoryItem(
+                id=str(c.id), code=c.code, label=c.label,
+                sort_order=c.sort_order, is_active=c.is_active,
+            )
+            for c in cats
         ]
     )
+
+
+@router.post("/categories")
+async def create_category(
+    body: SkillCategoryCreate,
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> SkillCategoryItem:
+    """创建技能分类（仅管理员）"""
+    existing = await db.execute(
+        select(SkillCategory).where(SkillCategory.code == body.code),
+    )
+    if existing.scalar_one_or_none():
+        raise BusinessError(message=f"分类标识 '{body.code}' 已存在")
+    cat = SkillCategory(code=body.code, label=body.label, sort_order=body.sort_order)
+    db.add(cat)
+    await db.flush()
+    return SkillCategoryItem(
+        id=str(cat.id), code=cat.code, label=cat.label,
+        sort_order=cat.sort_order, is_active=cat.is_active,
+    )
+
+
+@router.patch("/categories/{category_id}")
+async def update_category(
+    category_id: UUID,
+    body: SkillCategoryUpdate,
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> SkillCategoryItem:
+    """更新技能分类（仅管理员）"""
+    result = await db.execute(
+        select(SkillCategory).where(SkillCategory.id == category_id),
+    )
+    cat: SkillCategory | None = result.scalar_one_or_none()
+    if not cat:
+        raise NotFoundError("分类不存在")
+    if body.code is not None:
+        # 检查 code 唯一性
+        dup = await db.execute(
+            select(SkillCategory).where(
+                SkillCategory.code == body.code,
+                SkillCategory.id != category_id,
+            ),
+        )
+        if dup.scalar_one_or_none():
+            raise BusinessError(message=f"分类标识 '{body.code}' 已被占用")
+        cat.code = body.code
+    if body.label is not None:
+        cat.label = body.label
+    if body.sort_order is not None:
+        cat.sort_order = body.sort_order
+    if body.is_active is not None:
+        cat.is_active = body.is_active
+    await db.flush()
+    return SkillCategoryItem(
+        id=str(cat.id), code=cat.code, label=cat.label,
+        sort_order=cat.sort_order, is_active=cat.is_active,
+    )
+
+
+@router.delete("/categories/{category_id}")
+async def delete_category(
+    category_id: UUID,
+    _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """删除技能分类（仅管理员）。已被技能引用的分类不会影响已有数据。"""
+    result = await db.execute(
+        select(SkillCategory).where(SkillCategory.id == category_id),
+    )
+    cat: SkillCategory | None = result.scalar_one_or_none()
+    if not cat:
+        raise NotFoundError("分类不存在")
+    await db.delete(cat)
+    await db.flush()
+    return MessageResponse(detail="分类已删除")
 
 
 @router.get("/my")

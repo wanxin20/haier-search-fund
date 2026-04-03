@@ -8,52 +8,36 @@
     "description": "阶段定义（有序）",
     "ordered_stages": [
       {
-        "code": "research",
-        "label": "立项调研",
-        "description": "项目初始阶段，收集行业信息、识别潜在标的",
+        "code": "pre_investment",
+        "label": "投前",
+        "description": "投资前阶段，包含立项调研、初筛、深度尽调等工作",
         "order": 1,
         "color": "#1890FF",
         "icon": "search"
       },
       {
-        "code": "screening",
-        "label": "初筛通过",
-        "description": "通过初步筛选标准，进入候选池",
+        "code": "in_investment",
+        "label": "投中",
+        "description": "投资决策与执行阶段，包含投决会审、签约交割等工作",
         "order": 2,
-        "color": "#52C41A",
-        "icon": "filter"
-      },
-      {
-        "code": "due_diligence",
-        "label": "深度尽调",
-        "description": "深入调研目标公司，包括财务、法律、业务尽调",
-        "order": 3,
         "color": "#FA8C16",
         "icon": "audit"
       },
       {
-        "code": "investment_review",
-        "label": "投决会审",
-        "description": "提交投资决策委员会审议",
-        "order": 4,
-        "color": "#722ED1",
-        "icon": "team"
-      },
-      {
-        "code": "signing",
-        "label": "签约交割",
-        "description": "签订投资协议、完成资金交割",
-        "order": 5,
-        "color": "#EB2F96",
-        "icon": "file-done"
-      },
-      {
         "code": "post_investment",
-        "label": "投后管理",
+        "label": "投后",
         "description": "投资完成后的持续管理、增值服务与退出规划",
-        "order": 6,
-        "color": "#13C2C2",
+        "order": 3,
+        "color": "#52C41A",
         "icon": "dashboard"
+      },
+      {
+        "code": "closed",
+        "label": "项目结束",
+        "description": "项目已关闭，所有工作已完结",
+        "order": 4,
+        "color": "#8C8C8C",
+        "icon": "check-circle"
       }
     ]
   },
@@ -62,30 +46,26 @@
     "description": "数据库 / API 中使用的枚举值",
     "type": "string",
     "enum": [
-      "research",
-      "screening",
-      "due_diligence",
-      "investment_review",
-      "signing",
-      "post_investment"
+      "pre_investment",
+      "in_investment",
+      "post_investment",
+      "closed"
     ]
   },
 
   "x-allowed-transitions": {
     "description": "允许的阶段变更路径。乙在 PUT /api/projects/{id}/stage 中校验，甲在前端 UI 中限制可选项",
     "transitions": {
-      "research": ["screening"],
-      "screening": ["due_diligence", "research"],
-      "due_diligence": ["investment_review", "screening"],
-      "investment_review": ["signing", "due_diligence"],
-      "signing": ["post_investment", "investment_review"],
-      "post_investment": []
+      "pre_investment": ["in_investment"],
+      "in_investment": ["post_investment", "pre_investment"],
+      "post_investment": ["closed", "in_investment"],
+      "closed": []
     },
     "rules": [
-      "正常流程：按 order 顺序前进",
-      "允许回退一步：如尽调发现问题可退回初筛",
-      "post_investment 为终态，不可变更",
-      "不允许跳跃变更（如 research 直接到 signing）",
+      "正常流程：按 order 顺序前进（投前 → 投中 → 投后 → 项目结束）",
+      "允许回退一步：如投中发现问题可退回投前",
+      "closed 为终态，不可变更",
+      "不允许跳跃变更（如投前直接到投后）",
       "违反规则返回 INVALID_STAGE_TRANSITION 错误"
     ]
   },

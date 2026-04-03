@@ -88,6 +88,24 @@ export interface SkillReviewRequest {
 
 /** 分类项 */
 export interface SkillCategoryItem {
+  id?: string;
   code: string;
   label: string;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+/** 创建分类请求 */
+export interface SkillCategoryCreateRequest {
+  code: string;
+  label: string;
+  sort_order?: number;
+}
+
+/** 更新分类请求 */
+export interface SkillCategoryUpdateRequest {
+  code?: string;
+  label?: string;
+  sort_order?: number;
+  is_active?: boolean;
 }
