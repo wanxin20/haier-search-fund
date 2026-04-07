@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 from claude_agent_sdk import ClaudeSDKClient
 from claude_agent_sdk.types import ClaudeAgentOptions
@@ -23,6 +23,16 @@ logger = get_logger(__name__)
 
 # 默认空闲超时 5 分钟：无新消息则断开 CLI 进程
 DEFAULT_IDLE_TTL = 300
+
+
+@dataclass
+class PoolStats:
+    """连接池累计指标。"""
+
+    total_acquires: int = 0
+    total_reuses: int = 0
+    total_creates: int = 0
+    total_evictions: int = 0
 
 
 @dataclass
@@ -46,6 +56,7 @@ class ClientPool:
         self._idle_ttl = idle_ttl
         self._pool: dict[str, PoolEntry] = {}
         self._cleanup_task: asyncio.Task[None] | None = None
+        self._stats = PoolStats()
 
     # ── 生命周期 ──────────────────────────────────────────────────
 
@@ -82,12 +93,14 @@ class ClientPool:
         options: ClaudeAgentOptions,
     ) -> ClaudeSDKClient:
         """获取或创建 session 对应的客户端。复用时 options 被忽略。"""
+        self._stats.total_acquires += 1
         entry = self._pool.get(session_id)
 
         if entry is not None and not entry.in_use:
             if self._is_alive(entry):
                 entry.in_use = True
                 entry.last_active = time.monotonic()
+                self._stats.total_reuses += 1
                 logger.info("pool_reuse", session_id=session_id)
                 return entry.client
             logger.warning("pool_dead_client", session_id=session_id)
@@ -109,6 +122,7 @@ class ClientPool:
             in_use=True,
         )
         self._pool[session_id] = new_entry
+        self._stats.total_creates += 1
         logger.info("pool_create", session_id=session_id)
         return client
 
@@ -140,6 +154,16 @@ class ClientPool:
         """按 session_id 查找正在使用中的客户端（供 interrupt 端点调用）。"""
         entry = self._pool.get(session_id)
         return entry.client if entry and entry.in_use else None
+
+    def get_stats(self) -> dict[str, int]:
+        """返回连接池运行指标，供 /health 端点使用。"""
+        unique_entries = {id(e): e for e in self._pool.values()}
+        in_use = sum(1 for e in unique_entries.values() if e.in_use)
+        return {
+            "pool_size": len(unique_entries),
+            "in_use": in_use,
+            **asdict(self._stats),
+        }
 
     # ── 内部方法 ──────────────────────────────────────────────────
 
@@ -174,6 +198,7 @@ class ClientPool:
         await self._disconnect(entry, reason="evict")
         for key in list(entry.keys):
             self._pool.pop(key, None)
+        self._stats.total_evictions += 1
 
     async def _cleanup_loop(self) -> None:
         """后台定期扫描，断开空闲超时的客户端。每 60 秒检查一次。"""

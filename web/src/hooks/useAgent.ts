@@ -50,6 +50,7 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
     sessionId: null,
     usage: null,
     connectionStatus: 'idle' as const,
+    statusText: '',
   });
 
   const abortRef = useRef<AbortController>(undefined);
@@ -191,6 +192,9 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
               break;
             case 'done':
               dispatch({ type: 'DONE' });
+              break;
+            case 'status':
+              dispatch({ type: 'STATUS', message: event.message });
               break;
             case 'error':
               if (event.code === 'INTERRUPTED') {

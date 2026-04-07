@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Loader2, CheckCircle2, AlertCircle, Terminal,
   ChevronDown, ChevronUp, Check,
@@ -8,7 +8,7 @@ import { ScrollArea } from '../../components/ui/scroll-area';
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle,
 } from '../../components/ui/sheet';
-import { getCloudSkills, type CloudSkill } from '../../lib/cloud-api';
+import { getCloudSkills, type CloudSkill, type CloudSkillCategory } from '../../lib/cloud-api';
 import { getSkills, installSkillLocal } from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 
@@ -127,7 +127,7 @@ function DetailSheet({
           <div className="grid grid-cols-3 gap-3">
             {([
               ['下载量', String(skill.downloads)],
-              ['状态', skill.status === 'published' ? '已发布' : skill.status],
+              ['分类', skill.category || '未分类'],
               ['可见性', skill.is_public ? '公开' : '私有'],
             ] as const).map(([label, val]) => (
               <div key={label} className="p-3 rounded-lg bg-gray-50 border border-gray-100">
@@ -162,8 +162,9 @@ function DetailSheet({
 
 const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3';
 
-export function DiscoverView({ searchQuery }: { searchQuery: string }) {
+export function DiscoverView({ searchQuery, categories }: { searchQuery: string; categories: CloudSkillCategory[] }) {
   const [cloudSkills, setCloudSkills] = useState<CloudSkill[]>([]);
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedSkill, setSelectedSkill] = useState<CloudSkill | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -219,6 +220,30 @@ export function DiscoverView({ searchQuery }: { searchQuery: string }) {
 
   const openDetail = (s: CloudSkill) => setSelectedSkill(s);
 
+  /* ── 过滤 & 分区（hooks 必须在所有 early return 之前）── */
+  const { installedSkills, filtered } = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    const installed: CloudSkill[] = [];
+    const all: CloudSkill[] = [];
+    for (const s of cloudSkills) {
+      const matchesQ = !q || s.name.toLowerCase().includes(q) ||
+        s.slug.toLowerCase().includes(q) ||
+        (s.description ?? '').toLowerCase().includes(q);
+      if (!matchesQ) continue;
+      if (installedIds.has(s.id)) installed.push(s);
+      if (!activeCategory || s.category === activeCategory) all.push(s);
+    }
+    return { installedSkills: installed, filtered: all };
+  }, [cloudSkills, searchQuery, activeCategory, installedIds]);
+  const visibleInstalled = expanded ? installedSkills : installedSkills.slice(0, 8);
+  const categoryPills = useMemo(
+    () => [
+      { code: null as string | null, label: '全部技能' },
+      ...categories.map(c => ({ code: c.code as string | null, label: c.label })),
+    ],
+    [categories],
+  );
+
   /* ── 状态页 ── */
   if (loading) {
     return (
@@ -251,19 +276,6 @@ export function DiscoverView({ searchQuery }: { searchQuery: string }) {
       </div>
     );
   }
-
-  /* ── 过滤 & 分区 ── */
-  const q = searchQuery.toLowerCase();
-  const filtered = q
-    ? cloudSkills.filter(s =>
-        s.name.toLowerCase().includes(q) ||
-        s.slug.toLowerCase().includes(q) ||
-        (s.description ?? '').toLowerCase().includes(q),
-      )
-    : cloudSkills;
-
-  const installedSkills = filtered.filter(s => installedIds.has(s.id));
-  const visibleInstalled = expanded ? installedSkills : installedSkills.slice(0, 8);
 
   return (
     <div className="h-full relative">
@@ -309,12 +321,30 @@ export function DiscoverView({ searchQuery }: { searchQuery: string }) {
             <div className="border-t border-gray-100" />
           )}
 
-          {/* ── 全部技能 ── */}
+          {/* ── 类别 tab 栏 ── */}
           <section>
-            <div className="flex items-center gap-2.5 mb-3">
-              <h2 className="text-base font-semibold text-gray-800">全部技能</h2>
-              <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full font-medium">
-                {filtered.length}
+            <div className="flex items-center gap-6 border-b border-gray-100 mb-4">
+              {categoryPills.map(item => {
+                const active = activeCategory === item.code;
+                return (
+                  <button
+                    key={item.code ?? '__all'}
+                    onClick={() => setActiveCategory(activeCategory === item.code ? null : item.code)}
+                    className={`relative pb-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                      active
+                        ? 'text-gray-900'
+                        : 'text-gray-400 hover:text-gray-600'
+                    }`}
+                  >
+                    {item.label}
+                    {active && (
+                      <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-gray-900 rounded-full" />
+                    )}
+                  </button>
+                );
+              })}
+              <span className="text-xs text-gray-400 ml-auto pb-2.5">
+                {filtered.length} 个技能
               </span>
             </div>
             <div className={GRID}>

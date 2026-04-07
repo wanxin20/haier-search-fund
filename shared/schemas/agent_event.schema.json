@@ -13,7 +13,8 @@
     { "$ref": "#/$defs/ErrorEvent" },
     { "$ref": "#/$defs/SessionEvent" },
     { "$ref": "#/$defs/UsageEvent" },
-    { "$ref": "#/$defs/DoneEvent" }
+    { "$ref": "#/$defs/DoneEvent" },
+    { "$ref": "#/$defs/StatusEvent" }
   ],
 
   "$defs": {
@@ -176,6 +177,20 @@
       "required": ["type"],
       "properties": {
         "type": { "const": "done" }
+      },
+      "additionalProperties": false
+    },
+
+    "StatusEvent": {
+      "type": "object",
+      "description": "后端预处理状态通知（如文件读取进度），前端展示为轻量提示，空字符串表示清除",
+      "required": ["type", "message"],
+      "properties": {
+        "type": { "const": "status" },
+        "message": {
+          "type": "string",
+          "description": "状态文本，空字符串表示清除状态"
+        }
       },
       "additionalProperties": false
     },

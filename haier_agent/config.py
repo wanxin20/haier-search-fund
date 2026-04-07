@@ -197,6 +197,15 @@ HAIER_ANTHROPIC_API_KEY=
 # SDK 最大对话轮数（默认: 50）
 # HAIER_SDK_MAX_TURNS=50
 
+# SDK 主模型不可用时的降级模型（留空禁用，需与 API 端点兼容）
+# HAIER_SDK_FALLBACK_MODEL=
+
+# 单次会话成本上限（美元，0 = 不限制，默认: 5.0）
+# HAIER_SDK_MAX_BUDGET_USD=5.0
+
+# 扩展思维模式（adaptive/enabled/disabled，留空不传以兼容非 Claude API）
+# HAIER_SDK_THINKING=
+
 # 单文件大小上限 MB（默认: 100）
 # HAIER_MAX_FILE_SIZE_MB=100
 
@@ -223,6 +232,9 @@ class AppSettings(BaseSettings):
     sdk_max_turns: int = 50
     sdk_permission_mode: str = "bypassPermissions"
     sdk_cli_path: str = ""
+    sdk_fallback_model: str = ""  # 留空禁用；需与 API 兼容（如 DashScope 填 qwen 系列）
+    sdk_max_budget_usd: float = Field(default=5.0, ge=0)  # 0 = 不限制
+    sdk_thinking: str = ""  # adaptive / enabled / disabled / 留空不传（兼容非 Claude API）
 
     class Config:
         env_prefix = "HAIER_"

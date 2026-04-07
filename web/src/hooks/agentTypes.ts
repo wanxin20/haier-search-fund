@@ -71,6 +71,11 @@ export interface DoneEvent {
   type: 'done';
 }
 
+export interface StatusEvent {
+  type: 'status';
+  message: string;
+}
+
 export type AgentEvent =
   | ThinkingEvent
   | TextEvent
@@ -80,7 +85,8 @@ export type AgentEvent =
   | ErrorEvent
   | SessionEvent
   | UsageEvent
-  | DoneEvent;
+  | DoneEvent
+  | StatusEvent;
 
 // ── Chat message model ──
 
@@ -119,6 +125,8 @@ export interface AgentState {
   sessionId: string | null;
   usage: TokenUsage | null;
   connectionStatus: 'idle' | 'connected' | 'reconnecting' | 'error';
+  /** 后端预处理状态文本（如"正在读取文件..."），空串表示无状态 */
+  statusText: string;
 }
 
 export type Action =
@@ -135,4 +143,5 @@ export type Action =
   | { type: 'CLEAR' }
   | { type: 'LOAD_SESSION'; sessionId: string; messages?: ChatMessage[]; usage?: TokenUsage | null }
   | { type: 'RECONNECTING' }
-  | { type: 'CONNECTED' };
+  | { type: 'CONNECTED' }
+  | { type: 'STATUS'; message: string };

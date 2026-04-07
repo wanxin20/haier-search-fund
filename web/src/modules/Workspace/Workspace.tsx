@@ -60,6 +60,11 @@ export function Workspace() {
     setInjectedFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
+  // 切换对话或切换项目时清空引用文件
+  useEffect(() => {
+    setInjectedFiles([]);
+  }, [agent.sessionId, projectId]);
+
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-zinc-950 relative" style={{ background: 'var(--th-page-gradient, #fff)' }}>
       {/* Mobile top bar — visible only below lg breakpoint */}

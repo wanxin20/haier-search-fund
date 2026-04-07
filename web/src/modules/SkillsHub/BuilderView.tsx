@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../componen
 import { MarkdownContent } from '../../components/MarkdownContent';
 import JSZip from 'jszip';
 import { createSkillDirect } from '../../lib/api';
-import { uploadSkillArchive, submitSkillForReview } from '../../lib/cloud-api';
+import { uploadSkillArchive, submitSkillForReview, type CloudSkillCategory } from '../../lib/cloud-api';
 import { useToast } from '../../hooks/useToast';
 import { SKILL_GUIDE } from './skill-guide';
 
@@ -18,19 +18,18 @@ const INITIAL_FORM = {
   allowed_tools: '', category: '', tags: '',
 };
 
-export function BuilderView() {
+export function BuilderView({ categories }: { categories: CloudSkillCategory[] }) {
   const toast = useToast();
   const [step, setStep] = useState<'edit' | 'preview'>('edit');
   const [installing, setInstalling] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [installed, setInstalled] = useState(false);
   const [uploaded, setUploaded] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [guideOpen, setGuideOpen] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const updateField = (field: keyof typeof form, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -321,12 +320,16 @@ export function BuilderView() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium text-zinc-400">分类</label>
-                    <Input
-                      placeholder="如：research"
-                      className="bg-zinc-950 border-zinc-800 h-9"
+                    <select
+                      className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 h-9 text-sm text-zinc-100 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                       value={form.category}
                       onChange={e => updateField('category', e.target.value)}
-                    />
+                    >
+                      <option value="">请选择分类</option>
+                      {categories.map(cat => (
+                        <option key={cat.code} value={cat.code}>{cat.label}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium text-zinc-400">标签</label>

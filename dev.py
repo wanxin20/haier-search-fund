@@ -136,12 +136,18 @@ def start_web() -> subprocess.Popen | None:
     kill_port(3000)
     log("启动 Web 前端 (web) → http://localhost:3000")
     web_dir = ROOT / "web"
-    # 用 npx vite，Windows 下需要 shell=True
+    if not (web_dir / "node_modules").is_dir():
+        err("web/node_modules 不存在，请先运行: cd web && npm install")
+        return None
+    # 直接调用 node_modules/.bin/vite.cmd，避免 npx 在 Git Bash 下的兼容问题
+    if IS_WIN:
+        vite_cmd = str(web_dir / "node_modules" / ".bin" / "vite.cmd")
+    else:
+        vite_cmd = str(web_dir / "node_modules" / ".bin" / "vite")
     try:
         proc = subprocess.Popen(
-            "npx vite --port 3000 --strictPort",
+            [vite_cmd, "--port", "3000"],
             cwd=str(web_dir),
-            shell=True,
         )
         save_pid(proc.pid)
         ok(f"Web 前端 PID: {proc.pid}")
@@ -152,9 +158,9 @@ def start_web() -> subprocess.Popen | None:
 
 
 def main() -> None:
-    target = sys.argv[1] if len(sys.argv) > 1 else "all"
+    args = sys.argv[1:] or ["all"]
 
-    if target == "stop":
+    if "stop" in args:
         stop_all()
         return
 
@@ -166,7 +172,7 @@ def main() -> None:
 
     procs: list[subprocess.Popen] = []
 
-    targets = [target] if target != "all" else ["server", "agent", "web"]
+    targets = ["server", "agent", "web"] if "all" in args else args
 
     print("=" * 45)
     print("  Haier Search Fund — 开发环境启动")

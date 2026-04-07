@@ -10,12 +10,28 @@ export interface CloudSkill {
   version: string;
   author_id: string;
   status: string;
+  category: string | null;
   downloads: number;
   is_public: boolean;
 }
 
-export async function getCloudSkills(): Promise<CloudSkill[]> {
-  return jsonGetList('/api/skills?status=published');
+export interface CloudSkillCategory {
+  id: string;
+  code: string;
+  label: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export async function getCloudSkills(category?: string): Promise<CloudSkill[]> {
+  const params = new URLSearchParams({ status: 'published' });
+  if (category) params.set('category', category);
+  return jsonGetList(`/api/skills?${params.toString()}`);
+}
+
+export async function getCloudCategories(): Promise<CloudSkillCategory[]> {
+  const data = await jsonGet<{ categories: CloudSkillCategory[] }>('/api/skills/categories');
+  return data.categories;
 }
 
 export async function getSkillDetail(id: string): Promise<CloudSkill> {

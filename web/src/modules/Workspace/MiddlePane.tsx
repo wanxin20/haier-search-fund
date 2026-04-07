@@ -29,7 +29,7 @@ interface MiddlePaneProps {
 }
 
 export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, onToggleLeft, onToggleRight, leftOpen, rightOpen }: MiddlePaneProps) {
-  const { messages, isRunning, error, send, stop } = agent;
+  const { messages, isRunning, error, send, stop, statusText } = agent;
   const [input, setInput] = useState('');
   const online = useNetworkStatus();
   const { projects, activeProject, selectProject, addProject, removeProject, refresh: refreshProjects } = useProjectContext();
@@ -146,7 +146,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     ) : (
       <div className="max-w-3xl mx-auto mb-2 flex items-center gap-2 text-xs text-indigo-500">
         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-        <span>正在准备...</span>
+        <span>{statusText || '正在准备...'}</span>
       </div>
     )
   ) : null;
