@@ -21,6 +21,7 @@ from apps.server.routers import (
     config_api,
     files,
     knowledge,
+    mcp_services,
     memory,
     projects,
     roles,
@@ -143,6 +144,7 @@ app.include_router(workflows.router)
 app.include_router(sync.router)
 app.include_router(admin.router)
 app.include_router(config_api.router)
+app.include_router(mcp_services.router)
 
 
 @app.get("/")
