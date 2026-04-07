@@ -13,6 +13,7 @@ import {
   NotificationOutlined,
   LogoutOutlined,
   ScheduleOutlined,
+  ApiOutlined,
 } from "@ant-design/icons";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import AuthGuard from "./components/AuthGuard";
@@ -30,6 +31,7 @@ import Announcements from "./pages/Announcements";
 import AsyncTasks from "./pages/AsyncTasks";
 import SystemConfig from "./pages/SystemConfig";
 import AuditLogs from "./pages/AuditLogs";
+import McpServices from "./pages/McpServices";
 
 const { Sider, Content, Header } = Layout;
 
@@ -48,6 +50,7 @@ const allMenuItems: MenuItem[] = [
   { key: "/workflows", icon: <BranchesOutlined />, label: "工作流", permission: "workflow:read" },
   { key: "/announcements", icon: <NotificationOutlined />, label: "公告管理", permission: "admin:dashboard" },
   { key: "/async-tasks", icon: <ScheduleOutlined />, label: "异步任务", permission: "admin:dashboard" },
+  { key: "/mcp-services", icon: <ApiOutlined />, label: "MCP 服务管理", permission: "admin:config" },
   { key: "/system-config", icon: <SettingOutlined />, label: "系统配置", permission: "admin:config" },
   { key: "/audit-logs", icon: <AuditOutlined />, label: "审计日志", permission: "admin:audit" },
 ];
@@ -113,6 +116,7 @@ function AdminLayout() {
               <Route path="/skills/:id/edit" element={<SkillCreate />} />
               <Route path="/workflows" element={<Workflows />} />
               <Route path="/async-tasks" element={<AsyncTasks />} />
+              <Route path="/mcp-services" element={<McpServices />} />
               <Route path="/announcements" element={<Announcements />} />
               <Route path="/system-config" element={<SystemConfig />} />
               <Route path="/audit-logs" element={<AuditLogs />} />
