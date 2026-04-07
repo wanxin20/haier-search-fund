@@ -18,7 +18,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error.response?.status === 401 && !error.config._retry) {
+    // 登录接口的 401 是用户名/密码错误，不走 token 刷新逻辑
+    const requestUrl: string = error.config?.url || "";
+    const isLoginRequest = requestUrl.includes("/auth/login");
+    if (error.response?.status === 401 && !error.config._retry && !isLoginRequest) {
       const refreshToken = localStorage.getItem("refresh_token");
       if (refreshToken) {
         error.config._retry = true;

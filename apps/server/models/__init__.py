@@ -16,6 +16,7 @@ from .config import SystemConfig
 from .audit import AuditLog, Announcement
 from .async_task import AsyncTask
 from .mcp_service import McpService, McpServiceTool
+from .token_blacklist import TokenBlacklist
 
 __all__ = [
     "Base",
@@ -62,4 +63,5 @@ __all__ = [
     "McpServiceType",
     "McpService",
     "McpServiceTool",
+    "TokenBlacklist",
 ]

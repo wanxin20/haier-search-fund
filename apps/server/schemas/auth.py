@@ -43,7 +43,13 @@ class TokenResponse(BaseModel):
     user: UserResponse | None = None
 
 
+class LogoutRequest(BaseModel):
+    access_token: str
+    refresh_token: str | None = None
+
+
 class TokenPayload(BaseModel):
+    jti: str | None = None
     sub: str
     role: str | None = None
     type: str

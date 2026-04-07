@@ -1,12 +1,12 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
 import type { UserInfo } from "../types";
-import { getMe, login as loginApi, getMyPermissions } from "../services/auth";
+import { getMe, login as loginApi, logout as logoutApi, getMyPermissions } from "../services/auth";
 
 interface AuthState {
   user: UserInfo | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   hasPermission: (perm: string) => boolean;
 }
 
@@ -14,7 +14,7 @@ const AuthContext = createContext<AuthState>({
   user: null,
   loading: true,
   login: async () => {},
-  logout: () => {},
+  logout: async () => {},
   hasPermission: () => false,
 });
 
@@ -63,7 +63,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    const accessToken = localStorage.getItem("access_token");
+    const refreshToken = localStorage.getItem("refresh_token");
+    // 服务端撤销 Token（best-effort，即使失败也继续清理本地状态）
+    if (accessToken) {
+      try {
+        await logoutApi({
+          access_token: accessToken,
+          refresh_token: refreshToken || undefined,
+        });
+      } catch {
+        // 服务端登出失败不阻塞本地清理
+      }
+    }
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
     localStorage.removeItem("user");

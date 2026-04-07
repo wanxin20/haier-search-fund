@@ -14,6 +14,13 @@ export function getMyPermissions(): Promise<AxiosResponse<MyPermissionsResponse>
   return api.get("/roles/me");
 }
 
+export function logout(data: {
+  access_token: string;
+  refresh_token?: string;
+}): Promise<AxiosResponse<{ detail: string }>> {
+  return api.post("/auth/logout", data);
+}
+
 export function register(data: {
   username: string;
   email: string;
