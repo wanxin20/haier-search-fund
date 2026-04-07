@@ -24,6 +24,7 @@ from apps.server.schemas.auth import (
 )
 from apps.server.schemas.common import MessageResponse
 from apps.server.services.auth_service import AuthService
+from apps.server.utils.request import get_client_ip, get_user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -36,8 +37,8 @@ async def login(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
-    ip_address = request.client.host if request.client else None
-    user_agent = request.headers.get("user-agent")
+    ip_address = get_client_ip(request)
+    user_agent = get_user_agent(request)
     result = await AuthService.login(
         db, body.username, body.password,
         ip_address=ip_address, user_agent=user_agent,

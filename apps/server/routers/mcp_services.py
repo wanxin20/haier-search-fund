@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db
@@ -23,6 +23,7 @@ from apps.server.schemas.mcp_service import (
     McpServiceUpdate,
 )
 from apps.server.services.mcp_service_service import McpServiceService
+from apps.server.utils.audit import add_audit_log
 
 logger = logging.getLogger(__name__)
 
@@ -115,11 +116,18 @@ async def get_service(
 @router.post("", response_model=McpServiceDetailResponse, status_code=201)
 async def create_service(
     body: McpServiceCreate,
+    request: Request,
     _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> McpServiceDetailResponse:
     """创建 MCP 服务。"""
     svc = await McpServiceService.create_service(db, **body.model_dump())
+    add_audit_log(
+        db, user_id=_user.id, action="MCP_SERVICE_CREATE",
+        resource_type="mcp_services", resource_id=str(svc.id),
+        detail={"name": body.name, "slug": body.slug, "type": body.type},
+        request=request,
+    )
     return _to_detail_response(svc)
 
 
@@ -140,11 +148,20 @@ async def update_service(
 @router.delete("/{service_id}", status_code=204)
 async def delete_service(
     service_id: UUID,
+    request: Request,
     _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> None:
     """删除 MCP 服务（级联删除已发现工具）。"""
+    svc = await McpServiceService.get_service(db, service_id)
+    svc_name, svc_slug = svc.name, svc.slug  # 删除前缓存
     await McpServiceService.delete_service(db, service_id)
+    add_audit_log(
+        db, user_id=_user.id, action="MCP_SERVICE_DELETE",
+        resource_type="mcp_services", resource_id=str(service_id),
+        detail={"name": svc_name, "slug": svc_slug},
+        request=request,
+    )
 
 
 @router.post("/{service_id}/discover", response_model=McpServiceDiscoverResponse)

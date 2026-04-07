@@ -1,6 +1,7 @@
 export interface AuditRecord {
   id: string;
   user_id: string | null;
+  username: string | null;
   action: string;
   resource_type: string;
   resource_id: string | null;

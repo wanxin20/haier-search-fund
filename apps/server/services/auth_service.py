@@ -16,11 +16,11 @@ from apps.server.middleware.auth import (
     verify_token,
 )
 from apps.server.middleware.errors import AppError, ConflictError
-from apps.server.models.audit import AuditLog
 from apps.server.models.enums import UserRole, UserStatus
 from apps.server.models.token_blacklist import TokenBlacklist
 from apps.server.models.user import User
 from apps.server.schemas.auth import TokenResponse, UserResponse
+from apps.server.utils.audit import add_audit_log
 
 logger = logging.getLogger(__name__)
 
@@ -294,13 +294,13 @@ class AuthService:
         if reason:
             detail["reason"] = reason
 
-        log = AuditLog(
+        add_audit_log(
+            db,
             user_id=user_id,
             action="LOGIN_SUCCESS" if success else "LOGIN_FAILED",
             resource_type="auth",
-            resource_id=None,
+            resource_id=username,
             detail=detail,
             ip_address=ip_address,
             user_agent=user_agent,
         )
-        db.add(log)

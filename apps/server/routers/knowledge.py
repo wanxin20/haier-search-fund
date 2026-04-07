@@ -9,7 +9,7 @@ import asyncio
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db
@@ -26,6 +26,7 @@ from apps.server.schemas.knowledge import (
 )
 from apps.server.services.knowledge_service import KnowledgeService
 from apps.server.dependencies.project_access import check_project_access, require_project_access
+from apps.server.utils.audit import add_audit_log
 
 logger = logging.getLogger(__name__)
 
@@ -136,11 +137,11 @@ async def index_batch(
 @router.delete("/index/{file_id}")
 async def remove_index(
     file_id: UUID,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
     """删除文件的知识库索引（需为该文件所属项目的工作空间成员）。"""
-    # 通过 file_id 查询所属 project_id
     from sqlalchemy import select
     from apps.server.models.file import File
     from apps.server.middleware.errors import NotFoundError
@@ -151,6 +152,12 @@ async def remove_index(
     await check_project_access(db, file_obj.project_id, current_user)
 
     await KnowledgeService.delete_file_index(db, file_id)
+    add_audit_log(
+        db, user_id=current_user.id, action="KNOWLEDGE_INDEX_DELETE",
+        resource_type="knowledge", resource_id=str(file_id),
+        detail={"file_name": file_obj.original_name, "project_id": str(file_obj.project_id)},
+        request=request,
+    )
     return MessageResponse(detail="索引已删除")
 
 

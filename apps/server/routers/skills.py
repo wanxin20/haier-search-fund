@@ -13,6 +13,7 @@ from fastapi import (
     APIRouter,
     Depends,
     Query,
+    Request,
     UploadFile,
     File as FastAPIFile,
 )
@@ -57,6 +58,7 @@ from apps.server.schemas.skill import (
 from apps.server.services.skill_service import SkillService, _check_owner_or_admin
 from apps.server.services.task_queue import TaskQueueService
 from apps.server.services.timeline_service import extract_timeline
+from apps.server.utils.audit import add_audit_log
 
 logger = logging.getLogger(__name__)
 
@@ -515,6 +517,7 @@ async def submit_skill(
 async def review_skill(
     skill_id: UUID,
     body: ReviewRequest,
+    request: Request,
     reviewer: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> ReviewResponse:
@@ -526,28 +529,48 @@ async def review_skill(
         body.approved,
         body.comment,
     )
+    add_audit_log(
+        db, user_id=reviewer.id, action="SKILL_REVIEW",
+        resource_type="skills", resource_id=str(skill_id),
+        detail={"approved": body.approved, "comment": body.comment},
+        request=request,
+    )
     return ReviewResponse(review_id=str(review.id), status=review.status)
 
 
 @router.post("/{skill_id}/publish")
 async def publish_skill(
     skill_id: UUID,
+    request: Request,
     _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> SkillResponse:
     """发布/重新上架技能"""
     s: Skill = await SkillService.publish_skill(db, skill_id)
+    add_audit_log(
+        db, user_id=_user.id, action="SKILL_PUBLISH",
+        resource_type="skills", resource_id=str(skill_id),
+        detail={"name": s.name, "slug": s.slug},
+        request=request,
+    )
     return _to_skill_response(s)
 
 
 @router.post("/{skill_id}/archive")
 async def archive_skill(
     skill_id: UUID,
+    request: Request,
     _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> SkillResponse:
     """下架技能"""
     s: Skill = await SkillService.archive_skill(db, skill_id)
+    add_audit_log(
+        db, user_id=_user.id, action="SKILL_ARCHIVE",
+        resource_type="skills", resource_id=str(skill_id),
+        detail={"name": s.name, "slug": s.slug},
+        request=request,
+    )
     return _to_skill_response(s)
 
 

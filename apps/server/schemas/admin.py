@@ -32,6 +32,7 @@ class DashboardResponse(BaseModel):
 class AuditLogItem(BaseModel):
     id: str
     user_id: str | None
+    username: str | None = None
     action: str
     resource_type: str
     resource_id: str | None
