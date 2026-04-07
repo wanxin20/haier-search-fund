@@ -49,10 +49,18 @@ export default function Users() {
   const [resetTarget, setResetTarget] = useState<UserRecord | null>(null);
   const [resetForm] = Form.useForm<{ new_password: string }>();
 
+  // loading 状态
+  const [createSaving, setCreateSaving] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [resetSaving, setResetSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
   const fetchUsers = (p = page, size = pageSize) => {
     setLoading(true);
     listUsers({ offset: (p - 1) * size, limit: size })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
+      .catch(() => message.error("加载用户列表失败"))
       .finally(() => setLoading(false));
   };
 
@@ -61,6 +69,7 @@ export default function Users() {
   // ── 创建 ────────────────────────────────────────────────────
 
   const handleCreate = async (values: CreateUserRequest) => {
+    setCreateSaving(true);
     try {
       await register(values);
       message.success("用户创建成功");
@@ -69,6 +78,8 @@ export default function Users() {
       fetchUsers();
     } catch (err) {
       message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "创建失败");
+    } finally {
+      setCreateSaving(false);
     }
   };
 
@@ -86,6 +97,7 @@ export default function Users() {
 
   const handleEdit = async (values: UpdateUserRequest) => {
     if (!editing) return;
+    setEditSaving(true);
     try {
       await updateUser(editing.id, values);
       message.success("已更新");
@@ -94,6 +106,8 @@ export default function Users() {
       fetchUsers();
     } catch (err) {
       message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "更新失败");
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -107,18 +121,22 @@ export default function Users() {
 
   const handleResetPwd = async (values: { new_password: string }) => {
     if (!resetTarget) return;
+    setResetSaving(true);
     try {
       await resetPassword(resetTarget.id, { new_password: values.new_password });
       message.success("密码已重置");
       setResetPwdOpen(false);
     } catch (err) {
       message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "重置失败");
+    } finally {
+      setResetSaving(false);
     }
   };
 
   // ── 启用/禁用 ──────────────────────────────────────────────
 
   const toggleStatus = async (id: string, current: string) => {
+    setTogglingId(id);
     const newStatus = current === "active" ? "disabled" : "active";
     try {
       await updateUserStatus(id, newStatus);
@@ -126,18 +144,23 @@ export default function Users() {
       fetchUsers();
     } catch (err) {
       message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败");
+    } finally {
+      setTogglingId(null);
     }
   };
 
   // ── 删除 ────────────────────────────────────────────────────
 
   const handleDelete = async (id: string) => {
+    setDeletingId(id);
     try {
       await deleteUserApi(id);
       message.success("已删除");
       fetchUsers();
     } catch (err) {
       message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -165,11 +188,11 @@ export default function Users() {
         <Space>
           <Button size="small" onClick={() => handleOpenEdit(record)}>编辑</Button>
           <Button size="small" onClick={() => handleOpenResetPwd(record)}>重置密码</Button>
-          <Button size="small" onClick={() => toggleStatus(record.id, record.status)}>
+          <Button size="small" loading={togglingId === record.id} onClick={() => toggleStatus(record.id, record.status)}>
             {record.status === "active" ? "禁用" : "启用"}
           </Button>
-          <Popconfirm title="确认删除该用户？" description="删除后不可恢复。" onConfirm={() => handleDelete(record.id)}>
-            <Button size="small" danger>删除</Button>
+          <Popconfirm title="确认删除该用户？" description="删除后不可恢复。" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
+            <Button size="small" danger loading={deletingId === record.id}>删除</Button>
           </Popconfirm>
         </Space>
       ),
@@ -199,7 +222,7 @@ export default function Users() {
       />
 
       {/* 创建用户 */}
-      <Modal title="创建用户" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => createForm.submit()} destroyOnClose>
+      <Modal title="创建用户" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => createForm.submit()} confirmLoading={createSaving} okText="创建" cancelText="取消" destroyOnClose>
         <Form form={createForm} layout="vertical" onFinish={handleCreate}>
           <Form.Item name="username" label="用户名" rules={[{ required: true, message: "请输入用户名" }]}>
             <Input />
@@ -225,6 +248,9 @@ export default function Users() {
         open={editOpen}
         onCancel={() => setEditOpen(false)}
         onOk={() => editForm.submit()}
+        confirmLoading={editSaving}
+        okText="保存"
+        cancelText="取消"
         destroyOnClose
       >
         <Form form={editForm} layout="vertical" onFinish={handleEdit}>
@@ -248,6 +274,9 @@ export default function Users() {
         open={resetPwdOpen}
         onCancel={() => setResetPwdOpen(false)}
         onOk={() => resetForm.submit()}
+        confirmLoading={resetSaving}
+        okText="确认"
+        cancelText="取消"
         destroyOnClose
       >
         <Form form={resetForm} layout="vertical" onFinish={handleResetPwd}>

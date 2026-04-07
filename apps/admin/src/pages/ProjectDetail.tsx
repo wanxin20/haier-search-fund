@@ -92,7 +92,7 @@ function toTreeData(
       // 删除按钮
       if (options?.onDelete) {
         actions.push(
-          <Popconfirm key="delete" title="确认删除此文件？" onConfirm={() => options.onDelete!(n.id)}>
+          <Popconfirm key="delete" title="确认删除此文件？" okText="确认" cancelText="取消" onConfirm={() => options.onDelete!(n.id)}>
             <Button type="link" size="small" danger icon={<DeleteOutlined />} />
           </Popconfirm>
         );

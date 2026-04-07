@@ -44,6 +44,9 @@ export default function McpServices() {
   const [discoveringId, setDiscoveringId] = useState<string | null>(null);
   const [form] = Form.useForm();
   const [serviceType, setServiceType] = useState<string>("sse");
+  const [submitSaving, setSubmitSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // ── 数据加载 ────────────────────────────────────────────────
 
@@ -88,6 +91,7 @@ export default function McpServices() {
   };
 
   const handleSubmit = async () => {
+    setSubmitSaving(true);
     try {
       const values = await form.validateFields();
 
@@ -144,26 +148,34 @@ export default function McpServices() {
       if (error.response?.data?.detail) {
         message.error(error.response.data.detail);
       }
+    } finally {
+      setSubmitSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
+    setDeletingId(id);
     try {
       await deleteMcpService(id);
       message.success("删除成功");
       fetchData();
     } catch {
       message.error("删除失败");
+    } finally {
+      setDeletingId(null);
     }
   };
 
   const handleToggleEnabled = async (id: string, enabled: boolean) => {
+    setTogglingId(id);
     try {
       await updateMcpService(id, { is_enabled: enabled });
       message.success(enabled ? "已启用" : "已禁用");
       fetchData();
     } catch {
       message.error("操作失败");
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -245,7 +257,7 @@ export default function McpServices() {
       dataIndex: "is_enabled",
       width: 80,
       render: (enabled: boolean, record: McpServiceRecord) => (
-        <Switch checked={enabled} size="small" onChange={(checked) => handleToggleEnabled(record.id, checked)} />
+        <Switch checked={enabled} size="small" loading={togglingId === record.id} onChange={(checked) => handleToggleEnabled(record.id, checked)} />
       ),
     },
     {
@@ -275,8 +287,8 @@ export default function McpServices() {
           <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
             编辑
           </Button>
-          <Popconfirm title="确认删除此 MCP 服务？" onConfirm={() => handleDelete(record.id)}>
-            <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+          <Popconfirm title="确认删除此 MCP 服务？" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
+            <Button type="link" size="small" danger icon={<DeleteOutlined />} loading={deletingId === record.id}>
               删除
             </Button>
           </Popconfirm>
@@ -314,6 +326,9 @@ export default function McpServices() {
         open={modalOpen}
         onOk={handleSubmit}
         onCancel={() => setModalOpen(false)}
+        confirmLoading={submitSaving}
+        okText="保存"
+        cancelText="取消"
         width={640}
       >
         <Form form={form} layout="vertical">

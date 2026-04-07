@@ -66,7 +66,7 @@ export default function SkillCreate() {
 
   /** 加载分类列表 */
   useEffect(() => {
-    getCategories().then((res) => setCategories(res.data.categories));
+    getCategories().then((res) => setCategories(res.data.categories)).catch(() => message.error("加载分类列表失败"));
   }, []);
 
   /** 编辑模式：加载已有技能数据 + 附件列表 */
@@ -88,7 +88,7 @@ export default function SkillCreate() {
       });
       setFiles(s.files || []);
       setTimelineSteps(withKeys(s.workflow_timeline || []));
-    });
+    }).catch(() => message.error("加载技能数据失败"));
   };
   useEffect(loadSkill, [id, form]);
 
@@ -571,6 +571,8 @@ export default function SkillCreate() {
                       {isEdit && (
                         <Popconfirm
                           title="确认删除此附件？"
+                          okText="确认"
+                          cancelText="取消"
                           onConfirm={(e) => {
                             e?.stopPropagation();
                             handleDeleteFile(f.id);

@@ -14,17 +14,22 @@ export default function Announcements() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetch = () => {
     setLoading(true);
     listAnnouncements({ active_only: false })
       .then((res) => setData(res.data))
+      .catch(() => message.error("加载公告列表失败"))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => { fetch(); }, []);
 
   const handleSave = async (values: AnnouncementRequest) => {
+    setSaving(true);
     try {
       if (editId) {
         await updateAnnouncement(editId, values);
@@ -38,18 +43,34 @@ export default function Announcements() {
       fetch();
     } catch (err) {
       message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败");
+    } finally {
+      setSaving(false);
     }
   };
 
   const toggle = async (id: string) => {
-    await toggleAnnouncement(id);
-    fetch();
+    setTogglingId(id);
+    try {
+      await toggleAnnouncement(id);
+      fetch();
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败");
+    } finally {
+      setTogglingId(null);
+    }
   };
 
   const remove = async (id: string) => {
-    await deleteAnnouncement(id);
-    message.success("已删除");
-    fetch();
+    setDeletingId(id);
+    try {
+      await deleteAnnouncement(id);
+      message.success("已删除");
+      fetch();
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败");
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const openEdit = (record: AnnRecord) => {
@@ -77,9 +98,9 @@ export default function Announcements() {
       render: (_, record) => (
         <Space>
           <Button size="small" onClick={() => openEdit(record)}>编辑</Button>
-          <Button size="small" onClick={() => toggle(record.id)}>{record.is_active ? "关闭" : "激活"}</Button>
-          <Popconfirm title="确认删除？" onConfirm={() => remove(record.id)}>
-            <Button size="small" danger>删除</Button>
+          <Button size="small" loading={togglingId === record.id} onClick={() => toggle(record.id)}>{record.is_active ? "关闭" : "激活"}</Button>
+          <Popconfirm title="确认删除？" okText="确认" cancelText="取消" onConfirm={() => remove(record.id)}>
+            <Button size="small" danger loading={deletingId === record.id}>删除</Button>
           </Popconfirm>
         </Space>
       ),
@@ -95,7 +116,7 @@ export default function Announcements() {
         </Button>
       </div>
       <Table columns={columns} dataSource={data} rowKey="id" loading={loading} />
-      <Modal title={editId ? "编辑公告" : "发布公告"} open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} destroyOnClose>
+      <Modal title={editId ? "编辑公告" : "发布公告"} open={modalOpen} onCancel={() => setModalOpen(false)} onOk={() => form.submit()} confirmLoading={saving} okText="保存" cancelText="取消" destroyOnClose>
         <Form form={form} layout="vertical" onFinish={handleSave}>
           <Form.Item name="title" label="标题" rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="content" label="内容" rules={[{ required: true }]}><Input.TextArea rows={4} /></Form.Item>

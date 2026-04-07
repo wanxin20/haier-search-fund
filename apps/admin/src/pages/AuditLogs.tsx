@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Table, Select, Space, Modal, Button } from "antd";
+import { Table, Select, Space, Modal, Button, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { AuditRecord } from "../types";
 import { listAuditLogs } from "../services/admin";
@@ -18,6 +18,7 @@ export default function AuditLogs() {
     setLoading(true);
     listAuditLogs({ offset: (p - 1) * size, limit: size, action, resource_type: resourceType })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
+      .catch(() => message.error("加载审计日志失败"))
       .finally(() => setLoading(false));
   };
 

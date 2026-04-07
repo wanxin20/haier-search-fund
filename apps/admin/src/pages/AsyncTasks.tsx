@@ -56,6 +56,7 @@ export default function AsyncTasks() {
         setData(res.data.items);
         setTotal(res.data.total);
       })
+      .catch(() => message.error("加载任务列表失败"))
       .finally(() => setLoading(false));
   };
 
