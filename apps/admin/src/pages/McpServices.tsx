@@ -14,19 +14,9 @@ import {
   Typography,
   Popconfirm,
 } from "antd";
-import {
-  PlusOutlined,
-  SearchOutlined,
-  DeleteOutlined,
-  EditOutlined,
-  MinusCircleOutlined,
-} from "@ant-design/icons";
+import { PlusOutlined, SearchOutlined, DeleteOutlined, EditOutlined, MinusCircleOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
-import type {
-  McpServiceRecord,
-  McpServiceCreateRequest,
-  McpServiceToolItem,
-} from "../types/mcpService";
+import type { McpServiceRecord, McpServiceCreateRequest, McpServiceToolItem } from "../types/mcpService";
 import {
   listMcpServices,
   createMcpService,
@@ -54,6 +44,8 @@ export default function McpServices() {
   const [discoveringId, setDiscoveringId] = useState<string | null>(null);
   const [form] = Form.useForm();
   const [serviceType, setServiceType] = useState<string>("sse");
+  // 暂存编辑时的表单初始值，等 Modal 渲染后再设值
+  const [pendingFormValues, setPendingFormValues] = useState<Record<string, unknown> | null>(null);
 
   // ── 数据加载 ────────────────────────────────────────────────
 
@@ -78,8 +70,7 @@ export default function McpServices() {
 
   const handleCreate = () => {
     setEditingId(null);
-    form.resetFields();
-    form.setFieldsValue({ type: "sse", is_enabled: true, sort_order: 0 });
+    setPendingFormValues({ type: "sse", is_enabled: true, sort_order: 0 });
     setServiceType("sse");
     setModalOpen(true);
   };
@@ -87,17 +78,21 @@ export default function McpServices() {
   const handleEdit = (record: McpServiceRecord) => {
     setEditingId(record.id);
     setServiceType(record.type);
-    form.setFieldsValue({
+    setPendingFormValues({
       ...record,
-      headers: record.headers
-        ? Object.entries(record.headers).map(([key, value]) => ({ key, value }))
-        : [],
-      env: record.env
-        ? Object.entries(record.env).map(([key, value]) => ({ key, value }))
-        : [],
+      headers: record.headers ? Object.entries(record.headers).map(([key, value]) => ({ key, value })) : [],
+      env: record.env ? Object.entries(record.env).map(([key, value]) => ({ key, value })) : [],
       args: record.args?.map((v) => ({ value: v })) || [],
     });
     setModalOpen(true);
+  };
+
+  /** Modal 动画完成后再设表单值，确保 destroyOnClose 后表单字段已挂载 */
+  const handleModalAfterOpen = (open: boolean) => {
+    if (open && pendingFormValues) {
+      form.setFieldsValue(pendingFormValues);
+      setPendingFormValues(null);
+    }
   };
 
   const handleSubmit = async () => {
@@ -215,13 +210,8 @@ export default function McpServices() {
         width: 300,
         render: (schema: Record<string, unknown> | null) =>
           schema ? (
-            <Paragraph
-              ellipsis={{ rows: 2, expandable: true }}
-              style={{ marginBottom: 0, fontSize: 12 }}
-            >
-              <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                {JSON.stringify(schema, null, 2)}
-              </pre>
+            <Paragraph ellipsis={{ rows: 2, expandable: true }} style={{ marginBottom: 0, fontSize: 12 }}>
+              <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>{JSON.stringify(schema, null, 2)}</pre>
             </Paragraph>
           ) : (
             <Text type="secondary">-</Text>
@@ -229,13 +219,7 @@ export default function McpServices() {
       },
     ];
 
-    return (
-      <ExpandedTools
-        serviceId={record.id}
-        toolCount={record.tool_count}
-        columns={toolColumns}
-      />
-    );
+    return <ExpandedTools serviceId={record.id} toolCount={record.tool_count} columns={toolColumns} />;
   };
 
   // ── 表格列定义 ─────────────────────────────────────────────
@@ -256,28 +240,20 @@ export default function McpServices() {
       title: "类型",
       dataIndex: "type",
       width: 80,
-      render: (type: string) => (
-        <Tag color={TYPE_COLORS[type] || "default"}>{type.toUpperCase()}</Tag>
-      ),
+      render: (type: string) => <Tag color={TYPE_COLORS[type] || "default"}>{type.toUpperCase()}</Tag>,
     },
     {
       title: "工具数",
       dataIndex: "tool_count",
       width: 80,
-      render: (count: number) => (
-        <Tag color={count > 0 ? "blue" : "default"}>{count}</Tag>
-      ),
+      render: (count: number) => <Tag color={count > 0 ? "blue" : "default"}>{count}</Tag>,
     },
     {
       title: "状态",
       dataIndex: "is_enabled",
       width: 80,
       render: (enabled: boolean, record: McpServiceRecord) => (
-        <Switch
-          checked={enabled}
-          size="small"
-          onChange={(checked) => handleToggleEnabled(record.id, checked)}
-        />
+        <Switch checked={enabled} size="small" onChange={(checked) => handleToggleEnabled(record.id, checked)} />
       ),
     },
     {
@@ -288,12 +264,11 @@ export default function McpServices() {
     {
       title: "更新时间",
       dataIndex: "updated_at",
-      width: 170,
       render: (t: string | null) => (t ? new Date(t).toLocaleString("zh-CN") : "-"),
     },
     {
       title: "操作",
-      width: 220,
+      width: 280,
       render: (_: unknown, record: McpServiceRecord) => (
         <Space size="small">
           <Button
@@ -305,18 +280,10 @@ export default function McpServices() {
           >
             发现工具
           </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => handleEdit(record)}
-          >
+          <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
             编辑
           </Button>
-          <Popconfirm
-            title="确认删除此 MCP 服务？"
-            onConfirm={() => handleDelete(record.id)}
-          >
+          <Popconfirm title="确认删除此 MCP 服务？" onConfirm={() => handleDelete(record.id)}>
             <Button type="link" size="small" danger icon={<DeleteOutlined />}>
               删除
             </Button>
@@ -355,6 +322,7 @@ export default function McpServices() {
         open={modalOpen}
         onOk={handleSubmit}
         onCancel={() => setModalOpen(false)}
+        afterOpenChange={handleModalAfterOpen}
         width={640}
         destroyOnClose
       >
@@ -389,11 +357,7 @@ export default function McpServices() {
           {/* ── SSE 字段 ──────────────────────────────────────── */}
           {serviceType === "sse" && (
             <>
-              <Form.Item
-                name="url"
-                label="端点 URL"
-                rules={[{ required: true, message: "请输入 SSE 端点 URL" }]}
-              >
+              <Form.Item name="url" label="端点 URL" rules={[{ required: true, message: "请输入 SSE 端点 URL" }]}>
                 <Input placeholder="https://mcp.example.com/sse" />
               </Form.Item>
 
@@ -425,11 +389,7 @@ export default function McpServices() {
           {/* ── STDIO 字段 ────────────────────────────────────── */}
           {serviceType === "stdio" && (
             <>
-              <Form.Item
-                name="command"
-                label="启动命令"
-                rules={[{ required: true, message: "请输入启动命令" }]}
-              >
+              <Form.Item name="command" label="启动命令" rules={[{ required: true, message: "请输入启动命令" }]}>
                 <Input placeholder="如：npx" />
               </Form.Item>
 
@@ -515,14 +475,5 @@ function ExpandedTools({
       .finally(() => setLoading(false));
   }, [serviceId, toolCount]);
 
-  return (
-    <Table
-      rowKey="id"
-      columns={columns}
-      dataSource={tools}
-      loading={loading}
-      pagination={false}
-      size="small"
-    />
-  );
+  return <Table rowKey="id" columns={columns} dataSource={tools} loading={loading} pagination={false} size="small" />;
 }
