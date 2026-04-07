@@ -28,7 +28,7 @@ export default function Login() {
   };
 
   return (
-    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh", background: "#f0f2f5" }}>
+    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh", background: "linear-gradient(135deg, #e8edf8 0%, #f0f2f5 50%, #dce3f4 100%)" }}>
       <Card style={{ width: 400 }}>
         <Title level={3} style={{ textAlign: "center", marginBottom: 32 }}>
           海尔搜索基金 · 管理后台

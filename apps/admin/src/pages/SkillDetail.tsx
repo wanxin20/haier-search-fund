@@ -579,7 +579,7 @@ export default function SkillDetail() {
               <Card>
                 <pre
                   style={{
-                    background: "#f0f5ff",
+                    background: "#eaf0fb",
                     padding: 16,
                     borderRadius: 4,
                     maxHeight: 600,
