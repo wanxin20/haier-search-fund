@@ -138,8 +138,17 @@ export default function McpServices() {
         await updateMcpService(editingId, values);
         message.success("更新成功");
       } else {
-        await createMcpService(values as McpServiceCreateRequest);
+        const res = await createMcpService(values as McpServiceCreateRequest);
         message.success("创建成功");
+        // SSE 类型创建后自动触发工具发现
+        if (values.type === "sse") {
+          try {
+            const disc = await discoverMcpTools(res.data.id);
+            message.success(`自动发现 ${disc.data.discovered} 个工具`);
+          } catch {
+            // 工具发现失败不影响创建结果
+          }
+        }
       }
       setModalOpen(false);
       fetchData();

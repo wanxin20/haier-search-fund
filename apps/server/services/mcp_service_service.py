@@ -1,8 +1,10 @@
 """MCP 服务管理 — CRUD + 工具发现。"""
 from __future__ import annotations
 
+import json
 import logging
 import re
+import urllib.parse
 from typing import Any
 from uuid import UUID
 
@@ -11,6 +13,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import BusinessError, ConflictError, NotFoundError
+from apps.server.models.enums import McpServiceType
 from apps.server.models.mcp_service import McpService, McpServiceTool
 
 logger = logging.getLogger(__name__)
@@ -88,10 +91,10 @@ class McpServiceService:
         if exists.scalar_one_or_none() is not None:
             raise ConflictError(f"slug「{slug}」已被使用")
 
-        svc_type = kwargs.get("type", "sse")
-        if svc_type == "sse" and not kwargs.get("url"):
+        svc_type = kwargs.get("type", McpServiceType.SSE)
+        if svc_type == McpServiceType.SSE and not kwargs.get("url"):
             raise BusinessError(code="MISSING_URL", message="SSE 类型必须提供端点 URL")
-        if svc_type == "stdio" and not kwargs.get("command"):
+        if svc_type == McpServiceType.STDIO and not kwargs.get("command"):
             raise BusinessError(code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令")
 
         svc = McpService(**kwargs)
@@ -105,12 +108,11 @@ class McpServiceService:
         svc = await McpServiceService.get_service(db, service_id)
 
         for field, value in kwargs.items():
-            if value is not None:
-                setattr(svc, field, value)
+            setattr(svc, field, value)
 
-        if svc.type == "sse" and not svc.url:
+        if svc.type == McpServiceType.SSE and not svc.url:
             raise BusinessError(code="MISSING_URL", message="SSE 类型必须提供端点 URL")
-        if svc.type == "stdio" and not svc.command:
+        if svc.type == McpServiceType.STDIO and not svc.command:
             raise BusinessError(code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令")
 
         await db.flush()
@@ -133,13 +135,26 @@ class McpServiceService:
         """
         svc = await McpServiceService.get_service(db, service_id)
 
-        if svc.type != "sse":
+        if svc.type != McpServiceType.SSE:
             raise BusinessError(
                 code="UNSUPPORTED_DISCOVER",
                 message="当前仅支持 SSE 类型 MCP 服务的工具发现",
             )
 
-        tools_data = await _discover_sse_tools(svc)
+        try:
+            tools_data = await _discover_sse_tools(svc)
+        except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.ConnectError) as exc:
+            logger.warning("MCP 工具发现失败 [%s]: %s", svc.slug, exc)
+            raise BusinessError(
+                code="DISCOVER_FAILED",
+                message=f"连接 MCP 服务失败: {exc}",
+            ) from exc
+        except (json.JSONDecodeError, KeyError, ValueError) as exc:
+            logger.warning("MCP 工具发现响应解析失败 [%s]: %s", svc.slug, exc)
+            raise BusinessError(
+                code="DISCOVER_PARSE_ERROR",
+                message=f"MCP 服务响应格式异常: {exc}",
+            ) from exc
 
         # 全量替换
         await db.execute(
@@ -175,11 +190,11 @@ class McpServiceService:
         mcp_servers: dict[str, Any] = {}
         for svc in services:
             config: dict[str, Any] = {"type": svc.type}
-            if svc.type == "sse":
+            if svc.type == McpServiceType.SSE:
                 config["url"] = svc.url
                 if svc.headers:
                     config["headers"] = svc.headers
-            elif svc.type == "stdio":
+            elif svc.type == McpServiceType.STDIO:
                 config["command"] = svc.command
                 if svc.args:
                     config["args"] = svc.args
@@ -203,9 +218,6 @@ async def _discover_sse_tools(svc: McpService) -> list[dict[str, Any]]:
     4. POST 到 session URL → 发送 tools/list 请求
     5. 解析响应中的 tools 数组
     """
-    import json
-    import urllib.parse
-
     base_url = svc.url
     if not base_url:
         raise BusinessError(code="MISSING_URL", message="SSE 端点 URL 为空")
@@ -258,17 +270,18 @@ async def _get_sse_message_url(
     client: httpx.AsyncClient, sse_url: str, headers: dict[str, str]
 ) -> str:
     """连接 SSE 端点，解析 endpoint 事件获取 message URL。"""
-    import urllib.parse
-
     async with client.stream("GET", sse_url, headers=headers) as resp:
         resp.raise_for_status()
+        current_event: str = ""
         async for line in resp.aiter_lines():
-            if line.startswith("data:"):
+            if line.startswith("event:"):
+                current_event = line[len("event:"):].strip()
+            elif line.startswith("data:") and current_event == "endpoint":
                 data = line[len("data:"):].strip()
-                if data.startswith("/") or data.startswith("http"):
-                    if data.startswith("/"):
-                        parsed = urllib.parse.urlparse(sse_url)
-                        return f"{parsed.scheme}://{parsed.netloc}{data}"
+                if data.startswith("/"):
+                    parsed = urllib.parse.urlparse(sse_url)
+                    return f"{parsed.scheme}://{parsed.netloc}{data}"
+                if data.startswith("http"):
                     return data
 
     raise BusinessError(code="SSE_CONNECT_FAILED", message="无法从 SSE 端点获取 session URL")
@@ -281,8 +294,6 @@ async def _post_json_rpc(
     headers: dict[str, str],
 ) -> dict[str, Any] | None:
     """发送 JSON-RPC 请求，返回解析后的响应。通知类请求（无 id）返回 None。"""
-    import json
-
     send_headers = {**headers, "Content-Type": "application/json"}
     resp = await client.post(url, json=payload, headers=send_headers)
     resp.raise_for_status()

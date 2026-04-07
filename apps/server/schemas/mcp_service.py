@@ -1,6 +1,8 @@
 """MCP 服务管理 Schema — 请求/响应数据结构。"""
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -42,7 +44,7 @@ class McpServiceToolItem(BaseModel):
     id: str
     tool_name: str
     description: str | None = None
-    input_schema: dict | None = None
+    input_schema: dict[str, Any] | None = None
 
 
 class McpServiceResponse(BaseModel):
@@ -83,4 +85,4 @@ class McpServiceDiscoverResponse(BaseModel):
 
 class McpServiceEnabledResponse(BaseModel):
     """已启用 MCP 服务配置（Claude Code settings.json 格式）"""
-    mcpServers: dict
+    mcpServers: dict[str, Any]
