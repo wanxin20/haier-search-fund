@@ -44,8 +44,6 @@ export default function McpServices() {
   const [discoveringId, setDiscoveringId] = useState<string | null>(null);
   const [form] = Form.useForm();
   const [serviceType, setServiceType] = useState<string>("sse");
-  // 暂存编辑时的表单初始值，等 Modal 渲染后再设值
-  const [pendingFormValues, setPendingFormValues] = useState<Record<string, unknown> | null>(null);
 
   // ── 数据加载 ────────────────────────────────────────────────
 
@@ -70,29 +68,23 @@ export default function McpServices() {
 
   const handleCreate = () => {
     setEditingId(null);
-    setPendingFormValues({ type: "sse", is_enabled: true, sort_order: 0 });
     setServiceType("sse");
+    form.resetFields();
+    form.setFieldsValue({ type: "sse", is_enabled: true, sort_order: 0, headers: [], env: [], args: [] });
     setModalOpen(true);
   };
 
   const handleEdit = (record: McpServiceRecord) => {
     setEditingId(record.id);
     setServiceType(record.type);
-    setPendingFormValues({
+    form.resetFields();
+    form.setFieldsValue({
       ...record,
       headers: record.headers ? Object.entries(record.headers).map(([key, value]) => ({ key, value })) : [],
       env: record.env ? Object.entries(record.env).map(([key, value]) => ({ key, value })) : [],
       args: record.args?.map((v) => ({ value: v })) || [],
     });
     setModalOpen(true);
-  };
-
-  /** Modal 动画完成后再设表单值，确保 destroyOnClose 后表单字段已挂载 */
-  const handleModalAfterOpen = (open: boolean) => {
-    if (open && pendingFormValues) {
-      form.setFieldsValue(pendingFormValues);
-      setPendingFormValues(null);
-    }
   };
 
   const handleSubmit = async () => {
@@ -322,11 +314,9 @@ export default function McpServices() {
         open={modalOpen}
         onOk={handleSubmit}
         onCancel={() => setModalOpen(false)}
-        afterOpenChange={handleModalAfterOpen}
         width={640}
-        destroyOnClose
       >
-        <Form form={form} layout="vertical" preserve={false}>
+        <Form form={form} layout="vertical">
           <Form.Item name="name" label="服务名称" rules={[{ required: true, message: "请输入服务名称" }]}>
             <Input placeholder="如：鲸准数据" maxLength={128} />
           </Form.Item>
