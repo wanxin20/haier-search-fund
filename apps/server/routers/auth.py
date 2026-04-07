@@ -1,31 +1,47 @@
 """Authentication routes: login, register (admin only), refresh, logout, me, change-password."""
 
+from __future__ import annotations
+
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-
-logger = logging.getLogger(__name__)
 
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.errors import ForbiddenError
 from apps.server.middleware.rbac import require_role
-from apps.server.models.user import User
 from apps.server.models.enums import UserRole
-from apps.server.services.auth_service import AuthService
+from apps.server.models.user import User
 from apps.server.schemas.auth import (
-    LoginRequest, RegisterRequest, RefreshRequest, ChangePasswordRequest,
-    UserResponse, TokenResponse,
+    ChangePasswordRequest,
+    LoginRequest,
+    LogoutRequest,
+    RefreshRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
 )
 from apps.server.schemas.common import MessageResponse
+from apps.server.services.auth_service import AuthService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 @router.post("/login")
-async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
-    result = await AuthService.login(db, body.username, body.password)
+async def login(
+    body: LoginRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
+    ip_address = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    result = await AuthService.login(
+        db, body.username, body.password,
+        ip_address=ip_address, user_agent=user_agent,
+    )
     logger.info("用户登录成功: username=%s", body.username)
     return result
 
@@ -41,9 +57,12 @@ async def register(
     if body.role == UserRole.SUPER_ADMIN and _admin.role != UserRole.SUPER_ADMIN:
         raise ForbiddenError(code="ROLE_ESCALATION", message="仅超级管理员可创建超级管理员账户")
     user = await AuthService.register(
-        db, body.username, body.email, body.password, body.display_name, body.role
+        db, body.username, body.email, body.password, body.display_name, body.role,
     )
-    logger.info("创建用户: username=%s, role=%s, by admin=%s", body.username, body.role, _admin.username)
+    logger.info(
+        "创建用户: username=%s, role=%s, by admin=%s",
+        body.username, body.role, _admin.username,
+    )
     return UserResponse(
         id=str(user.id),
         username=user.username,
@@ -55,13 +74,20 @@ async def register(
 
 
 @router.post("/refresh")
-async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)) -> TokenResponse:
+async def refresh(
+    body: RefreshRequest,
+    db: AsyncSession = Depends(get_db),
+) -> TokenResponse:
     return await AuthService.refresh(db, body.refresh_token)
 
 
 @router.post("/logout")
-async def logout() -> MessageResponse:
-    """Client-side token deletion; server is stateless."""
+async def logout(
+    body: LogoutRequest,
+    db: AsyncSession = Depends(get_db),
+) -> MessageResponse:
+    """服务端登出：将 Token 加入黑名单使其立即失效。"""
+    await AuthService.logout(db, body.access_token, body.refresh_token)
     return MessageResponse(detail="Logged out")
 
 
@@ -84,7 +110,7 @@ async def change_password(
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
     await AuthService.change_password(
-        db, current_user, body.old_password, body.new_password
+        db, current_user, body.old_password, body.new_password,
     )
     logger.info("用户修改密码: user=%s", current_user.username)
     return MessageResponse(detail="Password changed")

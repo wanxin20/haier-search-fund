@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Card, Col, Row, Statistic, Table, Spin } from "antd";
+import { Card, Col, Row, Statistic, Table, Spin, message } from "antd";
 import { UserOutlined, ProjectOutlined, ThunderboltOutlined, FileOutlined } from "@ant-design/icons";
 import type { DashboardData } from "../types";
 import { getDashboard } from "../services/admin";
@@ -14,7 +14,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getDashboard().then((res) => setData(res.data)).finally(() => setLoading(false));
+    getDashboard().then((res) => setData(res.data)).catch(() => message.error("加载仪表盘失败")).finally(() => setLoading(false));
   }, []);
 
   if (loading || !data) return <Spin size="large" style={{ display: "block", margin: "100px auto" }} />;

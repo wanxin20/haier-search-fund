@@ -13,6 +13,7 @@ import {
   NotificationOutlined,
   LogoutOutlined,
   ScheduleOutlined,
+  ApiOutlined,
 } from "@ant-design/icons";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import AuthGuard from "./components/AuthGuard";
@@ -30,6 +31,7 @@ import Announcements from "./pages/Announcements";
 import AsyncTasks from "./pages/AsyncTasks";
 import SystemConfig from "./pages/SystemConfig";
 import AuditLogs from "./pages/AuditLogs";
+import McpServices from "./pages/McpServices";
 
 const { Sider, Content, Header } = Layout;
 
@@ -45,6 +47,7 @@ const allMenuItems: MenuItem[] = [
   { key: "/users", icon: <UserOutlined />, label: "用户管理", permission: "user:manage" },
   { key: "/projects", icon: <ProjectOutlined />, label: "项目管理", permission: "project:read" },
   { key: "/skills", icon: <ThunderboltOutlined />, label: "技能管理", permission: "skill:read" },
+  { key: "/mcp-services", icon: <ApiOutlined />, label: "MCP 服务管理", permission: "admin:config" },
   { key: "/workflows", icon: <BranchesOutlined />, label: "工作流", permission: "workflow:read" },
   { key: "/announcements", icon: <NotificationOutlined />, label: "公告管理", permission: "admin:dashboard" },
   { key: "/async-tasks", icon: <ScheduleOutlined />, label: "异步任务", permission: "admin:dashboard" },
@@ -102,7 +105,10 @@ function AdminLayout() {
         <Content style={{ margin: 24 }}>
           <Routes>
             <Route element={<AuthGuard />}>
-              <Route path="" element={hasPermission("admin:dashboard") ? <Dashboard /> : <Navigate to={defaultPath} replace />} />
+              <Route
+                path=""
+                element={hasPermission("admin:dashboard") ? <Dashboard /> : <Navigate to={defaultPath} replace />}
+              />
               <Route path="/users" element={<Users />} />
               <Route path="/projects" element={<Projects />} />
               <Route path="/projects/:id" element={<ProjectDetail />} />
@@ -113,6 +119,7 @@ function AdminLayout() {
               <Route path="/skills/:id/edit" element={<SkillCreate />} />
               <Route path="/workflows" element={<Workflows />} />
               <Route path="/async-tasks" element={<AsyncTasks />} />
+              <Route path="/mcp-services" element={<McpServices />} />
               <Route path="/announcements" element={<Announcements />} />
               <Route path="/system-config" element={<SystemConfig />} />
               <Route path="/audit-logs" element={<AuditLogs />} />

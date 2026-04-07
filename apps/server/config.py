@@ -7,7 +7,7 @@ class ServerSettings(BaseSettings):
     database_url: str = (
         "postgresql+asyncpg://haier_user:sARMq8Y2H8NAzxPk@139.217.226.70:5432/haier_db"
     )
-    jwt_secret: str = "change-me-in-production"
+    jwt_secret: str = "h6geuQSvy8dFW98Arzy1PqYcEWmVTVG2"
     jwt_algorithm: str = "HS256"
     jwt_access_expire_minutes: int = 30
     jwt_refresh_expire_days: int = 7

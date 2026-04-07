@@ -58,11 +58,15 @@ export default function Projects() {
   const [addMemberModalOpen, setAddMemberModalOpen] = useState(false);
   const [allUsers, setAllUsers] = useState<UserRecord[]>([]);
   const [selectedUserId, setSelectedUserId] = useState<string | undefined>();
+  const [submitSaving, setSubmitSaving] = useState(false);
+  const [addMemberSaving, setAddMemberSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchProjects = (p = page, size = pageSize) => {
     setLoading(true);
     listProjects({ offset: (p - 1) * size, limit: size })
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
+      .catch(() => message.error("加载项目列表失败"))
       .finally(() => setLoading(false));
   };
 
@@ -99,6 +103,7 @@ export default function Projects() {
   };
 
   const handleSubmit = async (values: CreateProjectRequest & UpdateProjectRequest) => {
+    setSubmitSaving(true);
     try {
       if (editing) {
         await updateProject(editing.id, {
@@ -120,12 +125,15 @@ export default function Projects() {
     } catch (err) {
       const msg = (err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败";
       message.error(msg);
+    } finally {
+      setSubmitSaving(false);
     }
   };
 
   // ── 删除 ────────────────────────────────────────────────────
 
   const handleDelete = async (id: string) => {
+    setDeletingId(id);
     try {
       await deleteProject(id);
       message.success("已删除");
@@ -133,6 +141,8 @@ export default function Projects() {
     } catch (err) {
       const msg = (err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败";
       message.error(msg);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -158,12 +168,14 @@ export default function Projects() {
       .then((res) => {
         const existingIds = new Set(members.map((m) => m.user_id));
         setAllUsers(res.data.items.filter((u: UserRecord) => !existingIds.has(u.id)));
-      });
+      })
+      .catch(() => message.error("加载用户列表失败"));
     setAddMemberModalOpen(true);
   };
 
   const handleAddMember = async () => {
     if (!selectedUserId) return;
+    setAddMemberSaving(true);
     try {
       await addProjectMember(memberProjectId, selectedUserId);
       message.success("已添加成员");
@@ -171,6 +183,8 @@ export default function Projects() {
       fetchMembers(memberProjectId);
     } catch (err) {
       message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "添加失败");
+    } finally {
+      setAddMemberSaving(false);
     }
   };
 
@@ -237,9 +251,11 @@ export default function Projects() {
             <Popconfirm
               title="确认删除该项目？"
               description="删除后不可恢复。"
+              okText="确认"
+              cancelText="取消"
               onConfirm={() => handleDelete(record.id)}
             >
-              <Button size="small" danger>删除</Button>
+              <Button size="small" danger loading={deletingId === record.id}>删除</Button>
             </Popconfirm>
           )}
         </Space>
@@ -279,6 +295,9 @@ export default function Projects() {
         open={modalOpen}
         onCancel={() => setModalOpen(false)}
         onOk={() => form.submit()}
+        confirmLoading={submitSaving}
+        okText="确定"
+        cancelText="取消"
         destroyOnClose
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
@@ -321,6 +340,8 @@ export default function Projects() {
                       <Popconfirm
                         key="remove"
                         title="确认移除该成员？"
+                        okText="确认"
+                        cancelText="取消"
                         onConfirm={() => handleRemoveMember(item.user_id)}
                       >
                         <Button size="small" danger>移除</Button>
@@ -352,6 +373,9 @@ export default function Projects() {
         open={addMemberModalOpen}
         onCancel={() => setAddMemberModalOpen(false)}
         onOk={handleAddMember}
+        confirmLoading={addMemberSaving}
+        okText="确定"
+        cancelText="取消"
         okButtonProps={{ disabled: !selectedUserId }}
       >
         <Select

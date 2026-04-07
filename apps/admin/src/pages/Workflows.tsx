@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Table, Tag } from "antd";
+import { Table, Tag, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type { WfRecord } from "../types";
 import { listWorkflows } from "../services/workflows";
@@ -15,7 +15,7 @@ export default function Workflows() {
     // admin 不传 project_id 时后端返回全部工作流
     listWorkflows({ limit: 100 })
       .then((res) => setData(res.data.items || []))
-      .catch(() => setData([]))
+      .catch(() => { message.error("加载工作流列表失败"); setData([]); })
       .finally(() => setLoading(false));
   }, []);
 

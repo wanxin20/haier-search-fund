@@ -89,6 +89,12 @@ export default function SkillDetail() {
   const [versionDetailOpen, setVersionDetailOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [reviewComment, setReviewComment] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [republishing, setRepublishing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
 
   /** 加载技能详情 */
   const fetchSkill = () => {
@@ -96,13 +102,14 @@ export default function SkillDetail() {
     setLoading(true);
     getSkill(id)
       .then((res) => setSkill(res.data))
+      .catch(() => message.error("加载技能详情失败"))
       .finally(() => setLoading(false));
   };
   useEffect(fetchSkill, [id]);
 
   /** 加载分类列表 */
   useEffect(() => {
-    getCategories().then((res) => setCategories(res.data.categories));
+    getCategories().then((res) => setCategories(res.data.categories)).catch(() => message.error("加载分类列表失败"));
   }, []);
 
   /** 处理 URL 参数：?tab=versions&versionId=xxx → 自动打开版本详情弹窗 */
@@ -120,9 +127,9 @@ export default function SkillDetail() {
           getSkillVersion(id, urlVersionId).then((vRes) => {
             setVersionDetail(vRes.data);
             setVersionDetailOpen(true);
-          });
+          }).catch(() => message.error("加载版本详情失败"));
         }
-      });
+      }).catch(() => message.error("加载版本列表失败"));
       // 清除 URL 参数，避免刷新重复触发
       setSearchParams({}, { replace: true });
     }
@@ -131,6 +138,7 @@ export default function SkillDetail() {
   /** 审核操作 */
   const handleReview = async (approved: boolean) => {
     if (!id) return;
+    setReviewing(true);
     try {
       await reviewSkill(id, { approved, comment });
       message.success(approved ? "审核通过，已发布" : "已拒绝，退回草稿");
@@ -140,12 +148,15 @@ export default function SkillDetail() {
       message.error(
         (err as AxiosError<ApiErrorResponse>).response?.data?.message || "操作失败",
       );
+    } finally {
+      setReviewing(false);
     }
   };
 
   /** 提交审核 */
   const handleSubmit = async () => {
     if (!id) return;
+    setSubmitting(true);
     try {
       await submitSkill(id);
       message.success("已提交审核");
@@ -154,24 +165,34 @@ export default function SkillDetail() {
       message.error(
         (err as AxiosError<ApiErrorResponse>).response?.data?.message || "提交失败",
       );
+    } finally {
+      setSubmitting(false);
     }
   };
 
   /** 下载 zip */
   const handleDownload = async () => {
     if (!id || !skill) return;
-    const res = await downloadSkill(id);
-    const url: string = URL.createObjectURL(res.data);
-    const a: HTMLAnchorElement = document.createElement("a");
-    a.href = url;
-    a.download = `${skill.slug}.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setDownloading(true);
+    try {
+      const res = await downloadSkill(id);
+      const url: string = URL.createObjectURL(res.data);
+      const a: HTMLAnchorElement = document.createElement("a");
+      a.href = url;
+      a.download = `${skill.slug}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "下载失败");
+    } finally {
+      setDownloading(false);
+    }
   };
 
   /** 删除技能 */
   const handleDelete = async () => {
     if (!id) return;
+    setDeleting(true);
     try {
       await deleteSkill(id);
       message.success("已删除");
@@ -180,6 +201,8 @@ export default function SkillDetail() {
       message.error(
         (err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败",
       );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -203,8 +226,12 @@ export default function SkillDetail() {
   /** 加载 SKILL.md 预览 */
   const handleLoadPreview = async () => {
     if (!id) return;
-    const res = await previewSkillMd(id);
-    setPreviewMd(res.data.markdown);
+    try {
+      const res = await previewSkillMd(id);
+      setPreviewMd(res.data.markdown);
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "加载预览失败");
+    }
   };
 
   /** 加载版本历史（强制刷新） */
@@ -317,9 +344,13 @@ export default function SkillDetail() {
   /** 删除附件 */
   const handleDeleteFile = async (fileId: string) => {
     if (!id) return;
-    await deleteSkillFile(id, fileId);
-    message.success("附件已删除");
-    fetchSkill();
+    try {
+      await deleteSkillFile(id, fileId);
+      message.success("附件已删除");
+      fetchSkill();
+    } catch (err) {
+      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败");
+    }
   };
 
   /** 打开编辑弹窗 */
@@ -395,11 +426,11 @@ export default function SkillDetail() {
             </Button>
           )}
           {skill.status === "draft" && hasPermission("skill:submit") && (
-            <Popconfirm title="确认提交审核？" onConfirm={handleSubmit}>
-              <Button type="primary">提交审核</Button>
+            <Popconfirm title="确认提交审核？" okText="确认" cancelText="取消" onConfirm={handleSubmit}>
+              <Button type="primary" loading={submitting}>提交审核</Button>
             </Popconfirm>
           )}
-          <Button icon={<DownloadOutlined />} onClick={handleDownload}>
+          <Button icon={<DownloadOutlined />} loading={downloading} onClick={handleDownload}>
             下载 .zip
           </Button>
           {canEdit && skill.status === "published" && (
@@ -421,16 +452,16 @@ export default function SkillDetail() {
             </Upload>
           )}
           {skill.status === "published" && hasPermission("skill:archive") && (
-            <Popconfirm title="确认下架？" onConfirm={() => archiveSkill(id!).then(fetchSkill)}>
-              <Button danger>下架</Button>
+            <Popconfirm title="确认下架？" okText="确认" cancelText="取消" onConfirm={async () => { setArchiving(true); try { await archiveSkill(id!); fetchSkill(); } catch (err) { message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "下架失败"); } finally { setArchiving(false); } }}>
+              <Button danger loading={archiving}>下架</Button>
             </Popconfirm>
           )}
           {skill.status === "archived" && hasPermission("skill:publish") && (
-            <Button onClick={() => publishSkill(id!).then(fetchSkill)}>重新上架</Button>
+            <Button loading={republishing} onClick={async () => { setRepublishing(true); try { await publishSkill(id!); fetchSkill(); } catch (err) { message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "上架失败"); } finally { setRepublishing(false); } }}>重新上架</Button>
           )}
           {canDelete && (
-            <Popconfirm title="确认删除？不可恢复" onConfirm={handleDelete}>
-              <Button danger icon={<DeleteOutlined />}>
+            <Popconfirm title="确认删除？不可恢复" okText="确认" cancelText="取消" onConfirm={handleDelete}>
+              <Button danger loading={deleting} icon={<DeleteOutlined />}>
                 删除
               </Button>
             </Popconfirm>
@@ -629,6 +660,8 @@ export default function SkillDetail() {
                             {canEdit && skill.status === "draft" && (
                               <Popconfirm
                                 title="确认删除此附件？"
+                                okText="确认"
+                                cancelText="取消"
                                 onConfirm={(e) => {
                                   e?.stopPropagation();
                                   handleDeleteFile(f.id);
@@ -692,10 +725,10 @@ export default function SkillDetail() {
                       style={{ marginBottom: 12 }}
                     />
                     <Space>
-                      <Button danger onClick={() => handleReview(false)}>
+                      <Button danger loading={reviewing} onClick={() => handleReview(false)}>
                         拒绝（退回草稿）
                       </Button>
-                      <Button type="primary" onClick={() => handleReview(true)}>
+                      <Button type="primary" loading={reviewing} onClick={() => handleReview(true)}>
                         通过并发布
                       </Button>
                     </Space>
@@ -780,7 +813,7 @@ export default function SkillDetail() {
                             查看
                           </Button>
                           {record.status === "pending" && canEdit && (
-                            <Popconfirm title="确认撤回？" onConfirm={() => handleWithdrawVersion(record.id)}>
+                            <Popconfirm title="确认撤回？" okText="确认" cancelText="取消" onConfirm={() => handleWithdrawVersion(record.id)}>
                               <Button type="link" size="small" danger>
                                 撤回
                               </Button>
@@ -804,6 +837,8 @@ export default function SkillDetail() {
         onCancel={() => setEditModalOpen(false)}
         onOk={handleSaveEdit}
         confirmLoading={editSaving}
+        okText="保存"
+        cancelText="取消"
         width={640}
       >
         <Form form={editForm} layout="vertical">

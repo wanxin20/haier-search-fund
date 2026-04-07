@@ -29,6 +29,7 @@ export default function SkillCategories() {
     setLoading(true);
     getCategories(true)
       .then((res) => setData(res.data.categories))
+      .catch(() => message.error("加载分类列表失败"))
       .finally(() => setLoading(false));
   };
 
@@ -131,7 +132,7 @@ export default function SkillCategories() {
           <Button size="small" onClick={() => handleEdit(record)}>
             编辑
           </Button>
-          <Popconfirm title="确认删除此分类？" onConfirm={() => handleDelete(record.id!)}>
+          <Popconfirm title="确认删除此分类？" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id!)}>
             <Button size="small" danger>
               删除
             </Button>
@@ -169,6 +170,8 @@ export default function SkillCategories() {
         onCancel={() => setModalOpen(false)}
         onOk={handleSave}
         confirmLoading={saving}
+        okText="保存"
+        cancelText="取消"
       >
         <Form form={form} layout="vertical">
           <Form.Item

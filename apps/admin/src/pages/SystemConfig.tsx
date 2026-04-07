@@ -10,16 +10,18 @@ export default function SystemConfig() {
   const [loading, setLoading] = useState(false);
   const [editModal, setEditModal] = useState<{ open: boolean; record: ConfigRecord | null }>({ open: false, record: null });
   const [editValue, setEditValue] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const fetch = () => {
     setLoading(true);
-    listConfig().then((res) => setData(res.data)).finally(() => setLoading(false));
+    listConfig().then((res) => setData(res.data)).catch(() => message.error("加载系统配置失败")).finally(() => setLoading(false));
   };
 
   useEffect(() => { fetch(); }, []);
 
   const handleSave = async () => {
     if (!editModal.record) return;
+    setSaving(true);
     try {
       const parsed = JSON.parse(editValue);
       await updateConfig(editModal.record.id, { value: parsed });
@@ -33,6 +35,8 @@ export default function SystemConfig() {
         const msg = (err as AxiosError<ApiErrorResponse>).response?.data?.message || "更新失败";
         message.error(msg);
       }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -68,7 +72,7 @@ export default function SystemConfig() {
     <div>
       <h2 style={{ marginBottom: 16 }}>系统配置</h2>
       <Table columns={columns} dataSource={data} rowKey="id" loading={loading} pagination={false} />
-      <Modal title={`编辑配置: ${editModal.record?.key}`} open={editModal.open} onCancel={() => setEditModal({ open: false, record: null })} onOk={handleSave}>
+      <Modal title={`编辑配置: ${editModal.record?.key}`} open={editModal.open} onCancel={() => setEditModal({ open: false, record: null })} onOk={handleSave} confirmLoading={saving} okText="确定" cancelText="取消">
         <Input.TextArea rows={8} value={editValue} onChange={(e) => setEditValue(e.target.value)} style={{ fontFamily: "monospace" }} />
       </Modal>
     </div>

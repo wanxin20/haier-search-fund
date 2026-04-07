@@ -47,6 +47,10 @@ export default function Skills() {
   const [pendingVersions, setPendingVersions] = useState<PendingVersionSkillRecord[]>([]);
   const [pendingLoading, setPendingLoading] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
+  const [publishingId, setPublishingId] = useState<string | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
 
   /** 加载技能列表 */
   const fetchSkills = (status?: string, cat?: string, p = page, size = pageSize) => {
@@ -56,12 +60,13 @@ export default function Skills() {
         setData(res.data.items);
         setTotal(res.data.total);
       })
+      .catch(() => message.error("加载技能列表失败"))
       .finally(() => setLoading(false));
   };
 
   /** 加载分类列表 */
   useEffect(() => {
-    getCategories().then((res) => setCategories(res.data.categories));
+    getCategories().then((res) => setCategories(res.data.categories)).catch(() => message.error("加载分类列表失败"));
   }, []);
 
   /** 加载待审核版本列表 */
@@ -90,6 +95,7 @@ export default function Skills() {
 
   /** 提交审核 */
   const handleSubmit = async (id: string) => {
+    setSubmittingId(id);
     try {
       await submitSkill(id);
       message.success("已提交审核");
@@ -98,21 +104,41 @@ export default function Skills() {
       message.error(
         (err as AxiosError<ApiErrorResponse>).response?.data?.message || "提交失败",
       );
+    } finally {
+      setSubmittingId(null);
     }
   };
 
   /** 发布/重新上架 */
   const handlePublish = async (id: string) => {
-    await publishSkill(id);
-    message.success("已发布");
-    fetchSkills(tab, category);
+    setPublishingId(id);
+    try {
+      await publishSkill(id);
+      message.success("已发布");
+      fetchSkills(tab, category);
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "发布失败",
+      );
+    } finally {
+      setPublishingId(null);
+    }
   };
 
   /** 下架 */
   const handleArchive = async (id: string) => {
-    await archiveSkill(id);
-    message.success("已下架");
-    fetchSkills(tab, category);
+    setArchivingId(id);
+    try {
+      await archiveSkill(id);
+      message.success("已下架");
+      fetchSkills(tab, category);
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "下架失败",
+      );
+    } finally {
+      setArchivingId(null);
+    }
   };
 
   /** 上传压缩包导入技能 */
@@ -130,6 +156,7 @@ export default function Skills() {
 
   /** 删除 */
   const handleDelete = async (id: string) => {
+    setDeletingId(id);
     try {
       await deleteSkill(id);
       message.success("已删除");
@@ -138,6 +165,8 @@ export default function Skills() {
       message.error(
         (err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败",
       );
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -186,8 +215,8 @@ export default function Skills() {
           </Button>
           {/* 草稿 → 提交审核（需要 skill:submit 权限） */}
           {record.status === "draft" && hasPermission("skill:submit") && (
-            <Popconfirm title="确认提交审核？" onConfirm={() => handleSubmit(record.id)}>
-              <Button size="small" type="primary">
+            <Popconfirm title="确认提交审核？" okText="确认" cancelText="取消" onConfirm={() => handleSubmit(record.id)}>
+              <Button size="small" type="primary" loading={submittingId === record.id}>
                 提交审核
               </Button>
             </Popconfirm>
@@ -204,21 +233,21 @@ export default function Skills() {
           )}
           {/* 已下架 → 重新上架 */}
           {record.status === "archived" && hasPermission("skill:publish") && (
-            <Button size="small" onClick={() => handlePublish(record.id)}>
+            <Button size="small" loading={publishingId === record.id} onClick={() => handlePublish(record.id)}>
               重新上架
             </Button>
           )}
           {/* 已发布 → 下架 */}
           {record.status === "published" && hasPermission("skill:archive") && (
-            <Button size="small" danger onClick={() => handleArchive(record.id)}>
+            <Button size="small" danger loading={archivingId === record.id} onClick={() => handleArchive(record.id)}>
               下架
             </Button>
           )}
           {/* 草稿/已下架 → 删除 */}
           {(record.status === "draft" || record.status === "archived") &&
             hasPermission("skill:write") && (
-              <Popconfirm title="确认删除？不可恢复" onConfirm={() => handleDelete(record.id)}>
-                <Button size="small" danger>
+              <Popconfirm title="确认删除？不可恢复" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
+                <Button size="small" danger loading={deletingId === record.id}>
                   删除
                 </Button>
               </Popconfirm>

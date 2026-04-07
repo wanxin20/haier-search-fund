@@ -1,6 +1,10 @@
 """User ORM model."""
 
-from sqlalchemy import String, Text
+from __future__ import annotations
+
+from datetime import datetime
+
+from sqlalchemy import DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base, UUIDMixin, TimestampMixin
@@ -17,6 +21,14 @@ class User(UUIDMixin, TimestampMixin, Base):
     role: Mapped[str] = mapped_column(String(32), nullable=False, default=UserRole.USER)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default=UserStatus.ACTIVE
+    )
+
+    # ── 账户锁定 ─────────────────────────────────────────────
+    failed_login_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    locked_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     # Relationships

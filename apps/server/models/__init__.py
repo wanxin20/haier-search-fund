@@ -4,7 +4,7 @@ from .enums import (
     WorkflowStatus, TriggerType, MemoryCategory, AnnouncementCategory,
     ConfigCategory, ContentType, IndexStatus, SkillFileType,
     ProjectMemberRole, FileVisibility, AsyncTaskStatus, AsyncTaskType,
-    SkillVersionStatus,
+    SkillVersionStatus, McpServiceType,
 )
 from .user import User
 from .project import ProjectMember, Project, Conversation
@@ -15,6 +15,8 @@ from .workflow import Workflow
 from .config import SystemConfig
 from .audit import AuditLog, Announcement
 from .async_task import AsyncTask
+from .mcp_service import McpService, McpServiceTool
+from .token_blacklist import TokenBlacklist
 
 __all__ = [
     "Base",
@@ -58,4 +60,8 @@ __all__ = [
     "AsyncTask",
     "AsyncTaskStatus",
     "AsyncTaskType",
+    "McpServiceType",
+    "McpService",
+    "McpServiceTool",
+    "TokenBlacklist",
 ]

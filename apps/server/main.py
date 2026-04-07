@@ -1,5 +1,6 @@
 """Haier Search Fund -- FastAPI application entry point."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -21,6 +22,7 @@ from apps.server.routers import (
     config_api,
     files,
     knowledge,
+    mcp_services,
     memory,
     projects,
     roles,
@@ -29,6 +31,7 @@ from apps.server.routers import (
     users,
     workflows,
 )
+
 
 def _setup_logging() -> None:
     """配置日志：控制台 + 文件（app.log + error.log），按大小轮转。"""
@@ -95,7 +98,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     start_worker()
     logger.info("TaskQueue Worker started.")
 
+    # 启动 Token 黑名单定时清理任务（每小时清理一次过期记录）
+    from apps.server.services.token_cleanup import (
+        start_token_cleanup,
+        stop_token_cleanup,
+    )
+
+    cleanup_task = start_token_cleanup(interval_seconds=3600)
+    logger.info("Token blacklist cleanup task started.")
+
     yield
+
+    # 优雅关闭清理任务
+    await stop_token_cleanup(cleanup_task)
+    logger.info("Token blacklist cleanup task stopped.")
 
     # 优雅关闭 Worker
     await stop_worker()
@@ -143,6 +159,7 @@ app.include_router(workflows.router)
 app.include_router(sync.router)
 app.include_router(admin.router)
 app.include_router(config_api.router)
+app.include_router(mcp_services.router)
 
 
 @app.get("/")
