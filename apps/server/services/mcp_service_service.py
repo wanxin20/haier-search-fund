@@ -214,13 +214,15 @@ class McpServiceService:
 async def _discover_sse_tools(svc: McpService) -> list[dict[str, Any]]:
     """连接 SSE 类型的 MCP 服务，完成握手并获取工具列表。
 
-    MCP 协议流程：
-    1. GET /sse → 接收 endpoint 事件（包含 session message URL）
-    2. POST 到 session URL → 发送 initialize 请求
-    3. POST 到 session URL → 发送 notifications/initialized
-    4. POST 到 session URL → 发送 tools/list 请求
-    5. 解析响应中的 tools 数组
+    MCP SSE 传输协议：
+    - GET /sse 建立 SSE 长连接，接收 endpoint 事件（session URL）和 message 事件（响应）
+    - POST 到 session URL 发送 JSON-RPC 请求，POST 本身返回空响应（202）
+    - 实际的 JSON-RPC 响应通过 SSE 流的 message 事件回传
+
+    因此需要并发运行：SSE 流读取（接收响应）+ HTTP POST（发送请求）。
     """
+    import asyncio
+
     base_url = svc.url
     if not base_url:
         raise BusinessError(code="MISSING_URL", message="SSE 端点 URL 为空")
@@ -229,92 +231,97 @@ async def _discover_sse_tools(svc: McpService) -> list[dict[str, Any]]:
     if svc.headers:
         request_headers.update(svc.headers)
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        # Step 1: 连接 SSE 端点获取 session message URL
-        message_url = await _get_sse_message_url(client, base_url, request_headers)
+    # 用于跨协程通信的 Future
+    loop = asyncio.get_event_loop()
+    message_url_future: asyncio.Future[str] = loop.create_future()
+    # JSON-RPC 响应 Future，按请求 id 索引
+    pending_responses: dict[int, asyncio.Future[dict[str, Any]]] = {}
 
-        # Step 2: 发送 initialize 请求
-        init_payload = {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "haier-admin", "version": "1.0.0"},
-            },
-        }
-        await _post_json_rpc(client, message_url, init_payload, request_headers)
+    async def _sse_reader() -> None:
+        """持续读取 SSE 流，分发 endpoint 和 message 事件。"""
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as sse_client:
+            async with sse_client.stream("GET", base_url, headers=request_headers) as resp:
+                resp.raise_for_status()
+                current_event: str = ""
+                async for line in resp.aiter_lines():
+                    if line.startswith("event:"):
+                        current_event = line[len("event:"):].strip()
+                    elif line.startswith("data:"):
+                        data = line[len("data:"):].strip()
+                        if current_event == "endpoint" and not message_url_future.done():
+                            # 解析 session message URL
+                            if data.startswith("/"):
+                                parsed = urllib.parse.urlparse(base_url)
+                                url = f"{parsed.scheme}://{parsed.netloc}{data}"
+                            else:
+                                url = data
+                            message_url_future.set_result(url)
+                        elif current_event == "message" and data:
+                            # 解析 JSON-RPC 响应，分发给等待的 Future
+                            try:
+                                msg = json.loads(data)
+                                msg_id = msg.get("id")
+                                if msg_id is not None and msg_id in pending_responses:
+                                    if not pending_responses[msg_id].done():
+                                        pending_responses[msg_id].set_result(msg)
+                            except json.JSONDecodeError:
+                                pass
+                    elif line == "":
+                        # SSE 事件分隔符，重置 event 类型
+                        current_event = ""
 
-        # Step 3: 发送 initialized 通知
-        initialized_payload = {
-            "jsonrpc": "2.0",
-            "method": "notifications/initialized",
-        }
-        await _post_json_rpc(client, message_url, initialized_payload, request_headers)
+    async def _send_requests() -> dict[str, Any] | None:
+        """等待 session URL 就绪后，依次发送握手和 tools/list 请求。"""
+        # 等待 SSE 流返回 session URL
+        message_url = await asyncio.wait_for(message_url_future, timeout=15.0)
 
-        # Step 4: 发送 tools/list 请求
-        tools_payload = {
-            "jsonrpc": "2.0",
-            "id": 2,
-            "method": "tools/list",
-            "params": {},
-        }
-        tools_response = await _post_json_rpc(client, message_url, tools_payload, request_headers)
+        async with httpx.AsyncClient(timeout=30.0) as post_client:
+            send_headers = {**request_headers, "Content-Type": "application/json"}
 
-    # 解析工具列表
+            # 1. initialize 请求
+            pending_responses[1] = loop.create_future()
+            await post_client.post(message_url, json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {},
+                    "clientInfo": {"name": "haier-admin", "version": "1.0.0"},
+                },
+            }, headers=send_headers)
+            await asyncio.wait_for(pending_responses[1], timeout=15.0)
+
+            # 2. initialized 通知（无响应）
+            await post_client.post(message_url, json={
+                "jsonrpc": "2.0",
+                "method": "notifications/initialized",
+            }, headers=send_headers)
+
+            # 3. tools/list 请求
+            pending_responses[2] = loop.create_future()
+            await post_client.post(message_url, json={
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/list",
+                "params": {},
+            }, headers=send_headers)
+            tools_resp = await asyncio.wait_for(pending_responses[2], timeout=15.0)
+
+        return tools_resp
+
+    # 并发运行 SSE 读取器和请求发送器
+    sse_task = asyncio.create_task(_sse_reader())
+    try:
+        tools_response = await _send_requests()
+    finally:
+        sse_task.cancel()
+        try:
+            await sse_task
+        except asyncio.CancelledError:
+            pass
+
     if tools_response and "result" in tools_response:
         return tools_response["result"].get("tools", [])
 
     return []
-
-
-async def _get_sse_message_url(
-    client: httpx.AsyncClient, sse_url: str, headers: dict[str, str]
-) -> str:
-    """连接 SSE 端点，解析 endpoint 事件获取 message URL。"""
-    async with client.stream("GET", sse_url, headers=headers) as resp:
-        resp.raise_for_status()
-        current_event: str = ""
-        async for line in resp.aiter_lines():
-            if line.startswith("event:"):
-                current_event = line[len("event:"):].strip()
-            elif line.startswith("data:") and current_event == "endpoint":
-                data = line[len("data:"):].strip()
-                if data.startswith("/"):
-                    parsed = urllib.parse.urlparse(sse_url)
-                    return f"{parsed.scheme}://{parsed.netloc}{data}"
-                if data.startswith("http"):
-                    return data
-
-    raise BusinessError(code="SSE_CONNECT_FAILED", message="无法从 SSE 端点获取 session URL")
-
-
-async def _post_json_rpc(
-    client: httpx.AsyncClient,
-    url: str,
-    payload: dict[str, Any],
-    headers: dict[str, str],
-) -> dict[str, Any] | None:
-    """发送 JSON-RPC 请求，返回解析后的响应。通知类请求（无 id）返回 None。"""
-    send_headers = {**headers, "Content-Type": "application/json"}
-    resp = await client.post(url, json=payload, headers=send_headers)
-    resp.raise_for_status()
-
-    # 通知类请求无需响应
-    if "id" not in payload:
-        return None
-
-    content_type = resp.headers.get("content-type", "")
-
-    # 部分 MCP 服务以 SSE 返回响应
-    if "text/event-stream" in content_type:
-        for line in resp.text.splitlines():
-            if line.startswith("data:"):
-                data = line[len("data:"):].strip()
-                if data:
-                    return json.loads(data)
-        return None
-
-    # 标准 JSON 响应
-    return resp.json()
