@@ -100,8 +100,8 @@ class McpServiceService:
         svc = McpService(**kwargs)
         db.add(svc)
         await db.flush()
-        # 刷新关联，避免 async session 下访问 tools 触发同步 lazy load
-        await db.refresh(svc, ["tools"])
+        # 刷新所有属性（标量 + 关联），避免 async session 下访问过期属性触发同步 lazy load
+        await db.refresh(svc)
         return svc
 
     @staticmethod
@@ -118,7 +118,7 @@ class McpServiceService:
             raise BusinessError(code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令")
 
         await db.flush()
-        await db.refresh(svc, ["tools"])
+        await db.refresh(svc)
         return svc
 
     @staticmethod

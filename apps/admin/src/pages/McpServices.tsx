@@ -341,7 +341,7 @@ export default function McpServices() {
           </Form.Item>
 
           <Form.Item name="description" label="描述">
-            <TextArea rows={2} placeholder="服务功能描述" />
+            <TextArea rows={4} placeholder="服务功能描述" />
           </Form.Item>
 
           {/* ── SSE 字段 ──────────────────────────────────────── */}

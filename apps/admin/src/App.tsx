@@ -47,10 +47,10 @@ const allMenuItems: MenuItem[] = [
   { key: "/users", icon: <UserOutlined />, label: "用户管理", permission: "user:manage" },
   { key: "/projects", icon: <ProjectOutlined />, label: "项目管理", permission: "project:read" },
   { key: "/skills", icon: <ThunderboltOutlined />, label: "技能管理", permission: "skill:read" },
+  { key: "/mcp-services", icon: <ApiOutlined />, label: "MCP 服务管理", permission: "admin:config" },
   { key: "/workflows", icon: <BranchesOutlined />, label: "工作流", permission: "workflow:read" },
   { key: "/announcements", icon: <NotificationOutlined />, label: "公告管理", permission: "admin:dashboard" },
   { key: "/async-tasks", icon: <ScheduleOutlined />, label: "异步任务", permission: "admin:dashboard" },
-  { key: "/mcp-services", icon: <ApiOutlined />, label: "MCP 服务管理", permission: "admin:config" },
   { key: "/system-config", icon: <SettingOutlined />, label: "系统配置", permission: "admin:config" },
   { key: "/audit-logs", icon: <AuditOutlined />, label: "审计日志", permission: "admin:audit" },
 ];
@@ -105,7 +105,10 @@ function AdminLayout() {
         <Content style={{ margin: 24 }}>
           <Routes>
             <Route element={<AuthGuard />}>
-              <Route path="" element={hasPermission("admin:dashboard") ? <Dashboard /> : <Navigate to={defaultPath} replace />} />
+              <Route
+                path=""
+                element={hasPermission("admin:dashboard") ? <Dashboard /> : <Navigate to={defaultPath} replace />}
+              />
               <Route path="/users" element={<Users />} />
               <Route path="/projects" element={<Projects />} />
               <Route path="/projects/:id" element={<ProjectDetail />} />
