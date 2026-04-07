@@ -157,3 +157,11 @@ class SkillFileType(StrEnum):
     SCRIPT = "script"         # 可执行脚本（scripts/ 目录）
     REFERENCE = "reference"   # 参考文档（references/ 目录）
     ASSET = "asset"           # 模板/配置资源（assets/ 目录）
+
+
+# ── MCP 服务相关 ──────────────────────────────────────────────
+
+class McpServiceType(StrEnum):
+    """MCP 服务连接类型"""
+    SSE = "sse"      # HTTP Server-Sent Events
+    STDIO = "stdio"  # 子进程标准输入输出
