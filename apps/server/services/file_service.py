@@ -134,8 +134,23 @@ class FileService:
             )
         files_result = await db.execute(file_q.order_by(File.path))
 
+        dirs = dirs_result.scalars().all()
+        files = files_result.scalars().all()
+
+        # 批量查询文件所有者用户名，避免循环内查询
+        owner_ids = {f.owner_id for f in files if f.owner_id}
+        owner_name_map: dict[UUID, str] = {}
+        if owner_ids:
+            from apps.server.models.user import User
+            users_result = await db.execute(
+                select(User.id, User.display_name, User.username)
+                .where(User.id.in_(owner_ids))
+            )
+            for uid, display_name, username in users_result.all():
+                owner_name_map[uid] = username
+
         tree: list[FileTreeNode] = []
-        for d in dirs_result.scalars().all():
+        for d in dirs:
             tree.append(
                 FileTreeNode(
                     type="directory",
@@ -145,7 +160,7 @@ class FileService:
                     parent_id=str(d.parent_id) if d.parent_id else None,
                 )
             )
-        for f in files_result.scalars().all():
+        for f in files:
             tree.append(
                 FileTreeNode(
                     type="file",
@@ -157,6 +172,7 @@ class FileService:
                     mime_type=f.mime_type,
                     visibility=f.visibility,
                     owner_id=str(f.owner_id) if f.owner_id else None,
+                    owner_name=owner_name_map.get(f.owner_id) if f.owner_id else None,
                     shared_file_id=str(f.shared_file_id) if f.shared_file_id else None,
                     shared_from_id=str(f.shared_from_id) if f.shared_from_id else None,
                 )

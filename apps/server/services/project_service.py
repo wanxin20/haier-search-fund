@@ -5,6 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -161,14 +162,21 @@ class ProjectService:
         name: str,
         description: str | None = None,
     ) -> Project:
-        """创建项目，同时将创建者加入 project_members（role=owner）。"""
+        """创建项目，同时将创建者加入 project_members（role=owner）。
+
+        项目名称唯一性由数据库 UNIQUE 约束保证，并发安全。
+        """
         project = Project(
             owner_id=owner_id,
             name=name,
             description=description,
         )
         db.add(project)
-        await db.flush()  # 获取 project.id
+        try:
+            await db.flush()  # 获取 project.id，同时触发唯一约束校验
+        except IntegrityError:
+            await db.rollback()
+            raise ConflictError("项目名称已存在")
 
         # 将创建者自动加入成员表，role=owner
         member = ProjectMember(
@@ -225,7 +233,11 @@ class ProjectService:
             project.settings = settings.model_dump()
         if priority is not None:
             project.priority = priority
-        await db.flush()
+        try:
+            await db.flush()
+        except IntegrityError:
+            await db.rollback()
+            raise ConflictError("项目名称已存在")
         await db.refresh(project)
         return project
 

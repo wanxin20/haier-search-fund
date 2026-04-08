@@ -35,6 +35,7 @@ class FileTreeNode(BaseModel):
     mime_type: str | None = None
     visibility: str | None = None
     owner_id: str | None = None
+    owner_name: str | None = None       # 文件所有者用户名
     shared_file_id: str | None = None   # 个人文件已共享标记
     shared_from_id: str | None = None   # 项目文件共享来源
 
