@@ -1,13 +1,14 @@
 import { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
 import {
   BarChart3, FolderOpen, ChevronLeft, ChevronRight, ChevronDown,
-  Folder, FileText, Loader2, Search,
+  Folder, FileText, Loader2, Search, Eye, Code,
 } from 'lucide-react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Badge } from '../../components/ui/badge';
 import { type ChatMessage, type ArtifactEvent, ARTIFACT_LABELS } from '../../hooks/useAgent';
 import { ArtifactRenderer } from '../../components/artifact/ArtifactRenderer';
+import { EchartsView } from '../../components/artifact/EchartsView';
 import { FileView } from '../../components/artifact/FileView';
 import { DocxPreview } from '../../components/artifact/DocxPreview';
 import { PdfPreview } from '../../components/artifact/PdfPreview';
@@ -95,6 +96,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
   const [preview, setPreview] = useState<FilePreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewMode, setPreviewMode] = useState<'rendered' | 'source'>('rendered');
 
   useEffect(() => {
     if (activeTab !== 'workspace') {
@@ -229,6 +231,33 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
     </div>
   );
 
+  // ── 从文本预览中提取可渲染的 echarts option ──
+
+  const echartsOption = useMemo<Record<string, unknown> | null>(() => {
+    if (!preview || preview.kind !== 'text') return null;
+    if (!/\.json$/i.test(preview.name)) return null;
+    try {
+      const parsed = JSON.parse(preview.content);
+      if (parsed && typeof parsed === 'object' && parsed._artifact === 'echarts' && parsed.option) {
+        return parsed.option as Record<string, unknown>;
+      }
+    } catch { /* not valid JSON */ }
+    return null;
+  }, [preview]);
+
+  const echartsHeight = useMemo<number>(() => {
+    if (!preview || preview.kind !== 'text') return 500;
+    try {
+      const parsed = JSON.parse(preview.content);
+      return typeof parsed?.height === 'number' ? parsed.height : 500;
+    } catch { return 500; }
+  }, [preview]);
+
+  // 切换文件时重置为渲染模式
+  useEffect(() => {
+    setPreviewMode('rendered');
+  }, [preview?.path]);
+
   // ── 共享的预览区 JSX ──
 
   const previewContent = (
@@ -245,14 +274,47 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
       )}
       {preview && !previewLoading && (
         <div className="flex-1 flex flex-col overflow-hidden min-h-0">
+          {/* 可渲染文件的切换按钮 */}
+          {echartsOption && (
+            <div
+              className="shrink-0 flex items-center gap-1 px-3 py-1.5"
+              style={{ borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.06))' }}
+            >
+              <button
+                onClick={() => setPreviewMode('rendered')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                  previewMode === 'rendered'
+                    ? 'bg-indigo-500/15 text-indigo-500'
+                    : 'text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Eye className="w-3 h-3" /> 图表
+              </button>
+              <button
+                onClick={() => setPreviewMode('source')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                  previewMode === 'source'
+                    ? 'bg-indigo-500/15 text-indigo-500'
+                    : 'text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Code className="w-3 h-3" /> JSON
+              </button>
+            </div>
+          )}
+
           {preview.kind === 'binary' && /\.pdf$/i.test(preview.name) ? (
             <PdfPreview data={preview.data} fileName={preview.name} />
           ) : preview.kind === 'binary' ? (
             <DocxPreview data={preview.data} fileName={preview.name} />
+          ) : echartsOption && previewMode === 'rendered' ? (
+            <div className="flex-1 min-h-0">
+              <EchartsView option={echartsOption} fill />
+            </div>
           ) : (
             <ScrollArea className="flex-1">
               <div className="p-3">
-                <FileView fileName={preview.name} content={preview.content} />
+                <FileView fileName={preview.name} content={preview.kind === 'text' ? preview.content : ''} />
               </div>
             </ScrollArea>
           )}
@@ -319,7 +381,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
       >
         {(['results', 'workspace'] as const).map((tab) => {
           const isActive = activeTab === tab;
-          const label = tab === 'results' ? '结果' : '项目空间';
+          const label = tab === 'results' ? '结果' : '本地项目文件';
           const count = tab === 'results' ? artifacts.length : 0;
           return (
             <button

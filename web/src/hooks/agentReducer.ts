@@ -89,10 +89,10 @@ export function reducer(state: AgentState, action: Action): AgentState {
     }
 
     case 'DONE':
-      return { ...state, isRunning: false, connectionStatus: 'idle' };
+      return { ...state, isRunning: false, connectionStatus: 'idle', statusText: '' };
 
     case 'ERROR':
-      return { ...state, isRunning: false, error: action.message, connectionStatus: 'error' };
+      return { ...state, isRunning: false, error: action.message, connectionStatus: 'error', statusText: '' };
 
     case 'SET_SESSION':
       return { ...state, sessionId: action.id };
@@ -125,16 +125,19 @@ export function reducer(state: AgentState, action: Action): AgentState {
     }
 
     case 'CLEAR':
-      return { messages: [], isRunning: false, error: null, sessionId: null, usage: null, connectionStatus: 'idle' };
+      return { messages: [], isRunning: false, error: null, sessionId: null, usage: null, connectionStatus: 'idle', statusText: '' };
 
     case 'LOAD_SESSION':
-      return { messages: action.messages ?? [], isRunning: false, error: null, sessionId: action.sessionId, usage: action.usage ?? null, connectionStatus: 'idle' };
+      return { messages: action.messages ?? [], isRunning: false, error: null, sessionId: action.sessionId, usage: action.usage ?? null, connectionStatus: 'idle', statusText: '' };
 
     case 'RECONNECTING':
       return { ...state, connectionStatus: 'reconnecting' };
 
     case 'CONNECTED':
       return { ...state, connectionStatus: 'connected' };
+
+    case 'STATUS':
+      return { ...state, statusText: action.message };
 
     default:
       return state;

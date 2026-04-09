@@ -12,9 +12,15 @@ PIDS_FILE="$ROOT/.dev-pids"
 
 # 自动检测 Python（优先 conda/系统 Python，跳过 MSYS2 自带的）
 detect_python() {
-  # 优先：conda Python（Windows 上常见路径）
+  # 优先：conda Python（Windows 绝对路径，兼容所有终端）
   if [ -x "/e/conda/python" ]; then
     echo "/e/conda/python"
+    return
+  elif [ -f "E:/conda/python.exe" ]; then
+    echo "E:/conda/python.exe"
+    return
+  elif [ -f "E:\\conda\\python.exe" ]; then
+    echo "E:\\conda\\python.exe"
     return
   fi
   # 其次：检查 python3/python 是否有 uvicorn（排除 MSYS2 裸 Python）

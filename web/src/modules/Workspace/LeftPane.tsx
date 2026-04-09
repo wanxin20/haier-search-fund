@@ -10,6 +10,7 @@ import type { InjectedFile } from './Workspace';
 import { FilesTab } from './FilesTab';
 import { ContextTab } from './ContextTab';
 import { getProjectMembers, addProjectMember, removeProjectMember, type ProjectMember, searchUsers, type CloudUser } from '../../lib/cloud-api';
+import { useProjectContext } from '../../contexts/ProjectContext';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../components/ConfirmDialog';
 
@@ -20,17 +21,19 @@ interface LeftPaneProps {
   projectId: string;
   userId: string;
   currentSessionId: string | null;
+  isRunning: boolean;
   onSwitchSession: (sessionId: string, usage?: SessionUsage | null) => Promise<void>;
   onNewSession: () => void;
 }
 
-export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, usage, projectId, userId, currentSessionId, onSwitchSession, onNewSession }: LeftPaneProps) {
+export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, usage, projectId, userId, currentSessionId, isRunning, onSwitchSession, onNewSession }: LeftPaneProps) {
+  const { activeProject } = useProjectContext();
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       <div className="p-4 border-b border-zinc-800 shrink-0">
-        <h2 className="text-lg font-semibold text-zinc-100 flex items-center gap-2">
-          <Database className="w-5 h-5 text-indigo-400" />
-          上下文与数据
+        <h2 className="text-lg font-semibold text-zinc-100 flex items-center gap-2 truncate">
+          <Database className="w-5 h-5 text-indigo-400 shrink-0" />
+          {activeProject?.name ?? '项目'}
         </h2>
       </div>
 
@@ -43,7 +46,7 @@ export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, us
           </TabsList>
         </div>
 
-        <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 px-2 py-3">
+        <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 px-4 py-3">
           <FilesTab onInjectFile={onInjectFile} />
         </TabsContent>
 
@@ -58,6 +61,7 @@ export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, us
             projectId={projectId}
             userId={userId}
             currentSessionId={currentSessionId}
+            isRunning={isRunning}
             onSwitchSession={onSwitchSession}
             onNewSession={onNewSession}
           />

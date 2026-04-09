@@ -53,7 +53,7 @@ export function FileTreeNode({
       <div
         className={`group flex items-center gap-0.5 py-1 rounded-md ${
           dirDragOver ? 'bg-indigo-500/20 ring-1 ring-indigo-500/50' : 'hover:bg-zinc-800/50'
-        }`}
+        } ${!isDir ? 'cursor-grab active:cursor-grabbing' : ''}`}
         style={{ paddingLeft: `${depth * 12 + 8}px`, paddingRight: '4px' }}
         draggable={!isDir}
         onDragStart={!isDir ? (e: React.DragEvent) => {
@@ -80,7 +80,7 @@ export function FileTreeNode({
 
         <button
           onClick={() => isDir ? onToggle(node.id) : onInject(node)}
-          className="flex items-center gap-1.5 flex-1 min-w-0 text-left"
+          className={`flex items-center gap-1.5 flex-1 min-w-0 text-left ${!isDir ? 'cursor-grab active:cursor-grabbing' : ''}`}
         >
           {isDir ? (
             isExpanded ? <FolderOpen className="w-4 h-4 text-amber-400 shrink-0" /> : <Folder className="w-4 h-4 text-amber-400 shrink-0" />

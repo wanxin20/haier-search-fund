@@ -1,14 +1,20 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Search, Plus } from 'lucide-react';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { getCloudCategories, type CloudSkillCategory } from '../../lib/cloud-api';
 import { DiscoverView } from './DiscoverView';
 import { BuilderView } from './BuilderView';
 
 export function SkillsHub() {
   const [view, setView] = useState<'discover' | 'builder'>('discover');
   const [skillSearch, setSkillSearch] = useState('');
+  const [categories, setCategories] = useState<CloudSkillCategory[]>([]);
+
+  useEffect(() => {
+    getCloudCategories().then(setCategories).catch(() => {});
+  }, []);
 
   return (
     <div className="flex-1 flex flex-col h-full bg-white overflow-hidden">
@@ -47,9 +53,9 @@ export function SkillsHub() {
       {/* Content */}
       <div className="flex-1 overflow-hidden relative">
         {view === 'discover' ? (
-          <DiscoverView searchQuery={skillSearch} />
+          <DiscoverView searchQuery={skillSearch} categories={categories} />
         ) : (
-          <BuilderView />
+          <BuilderView categories={categories} />
         )}
       </div>
     </div>

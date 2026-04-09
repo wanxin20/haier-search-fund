@@ -156,3 +156,4 @@ export * from './services/cloud-users';
 export * from './services/cloud-skills';
 export * from './services/cloud-vfs';
 export * from './services/cloud-memory';
+export * from './services/cloud-mcp';

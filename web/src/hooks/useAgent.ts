@@ -40,6 +40,22 @@ function mapHistory(raw: SessionMessage[]): ChatMessage[] {
   }));
 }
 
+// ── 会话 ID 持久化（刷新页面保持当前会话）──
+
+const SESSION_KEY_PREFIX = 'activeSessionId:';
+
+function getSavedSessionId(projectId: string): string | null {
+  try { return localStorage.getItem(SESSION_KEY_PREFIX + projectId); }
+  catch { return null; }
+}
+
+function saveSessionId(projectId: string, sessionId: string | null) {
+  try {
+    if (sessionId) localStorage.setItem(SESSION_KEY_PREFIX + projectId, sessionId);
+    else localStorage.removeItem(SESSION_KEY_PREFIX + projectId);
+  } catch { /* quota exceeded or private mode */ }
+}
+
 // ── Hook ──
 
 export function useAgent(projectId: string = 'default', userId: string = '') {
@@ -50,6 +66,7 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
     sessionId: null,
     usage: null,
     connectionStatus: 'idle' as const,
+    statusText: '',
   });
 
   const abortRef = useRef<AbortController>(undefined);
@@ -66,25 +83,48 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
     };
   }, []);
 
-  // 切换项目/用户时自动加载该项目的唯一会话 + 历史消息
+  // 切换项目/用户时自动加载会话：优先恢复 localStorage 记住的会话，回退到后端最新会话
   useEffect(() => {
     let cancelled = false;
     dispatch({ type: 'CLEAR' });
-    getProjectSession(projectId, userId).then(async (session) => {
-      if (cancelled || !session) return;
-      const restoredUsage = mapUsage(session.usage);
-      // 尝试从 SDK 存储恢复历史消息
+
+    (async () => {
+      // 先查后端获取最新会话（带 usage），再决定加载哪个
+      const session = await getProjectSession(projectId, userId).catch(() => null);
+      if (cancelled) return;
+
+      // 确定目标 session：优先 localStorage 记住的，回退到后端最新
+      const savedId = getSavedSessionId(projectId);
+      const targetId = savedId || session?.session_id;
+      if (!targetId) return;
+
+      // usage 优先从后端获取（当目标恰好是最新会话时可用）
+      const restoredUsage = targetId === session?.session_id ? mapUsage(session?.usage) : null;
+
       try {
-        const raw = await getSessionMessages(session.session_id, userId);
+        const raw = await getSessionMessages(targetId, userId);
         if (cancelled) return;
-        dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, messages: mapHistory(raw), usage: restoredUsage });
+        dispatch({ type: 'LOAD_SESSION', sessionId: targetId, messages: mapHistory(raw), usage: restoredUsage });
+        saveSessionId(projectId, targetId);
       } catch {
-        // 消息加载失败，至少恢复 sessionId + usage 以便后续发消息能 resume
-        if (!cancelled) dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, usage: restoredUsage });
+        if (cancelled) return;
+        // savedId 失效（会话已删除），回退到后端最新会话
+        if (savedId && session && savedId !== session.session_id) {
+          try {
+            const raw = await getSessionMessages(session.session_id, userId);
+            if (cancelled) return;
+            dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, messages: mapHistory(raw), usage: mapUsage(session.usage) });
+            saveSessionId(projectId, session.session_id);
+          } catch {
+            if (!cancelled) {
+              dispatch({ type: 'LOAD_SESSION', sessionId: session.session_id, usage: mapUsage(session.usage) });
+              saveSessionId(projectId, session.session_id);
+            }
+          }
+        }
       }
-    }).catch(() => {
-      // 获取失败时静默处理，用户发送消息时会创建新会话
-    });
+    })();
+
     return () => { cancelled = true; };
   }, [projectId, userId]);
 
@@ -176,6 +216,13 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
               break;
             case 'session':
               dispatch({ type: 'SET_SESSION', id: event.session_id });
+              saveSessionId(projectId, event.session_id);
+              if (event.resume_failed) {
+                dispatch({
+                  type: 'TEXT',
+                  content: '\n\n> ⚠️ 原会话记录已丢失，已自动创建新会话。\n\n',
+                });
+              }
               break;
             case 'usage':
               dispatch({
@@ -191,6 +238,9 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
               break;
             case 'done':
               dispatch({ type: 'DONE' });
+              break;
+            case 'status':
+              dispatch({ type: 'STATUS', message: event.message });
               break;
             case 'error':
               if (event.code === 'INTERRUPTED') {
@@ -237,6 +287,7 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
   const switchSession = useCallback(async (targetSessionId: string, sessionUsage?: SessionUsage | null) => {
     abortRef.current?.abort();
     dispatch({ type: 'CLEAR' });
+    saveSessionId(projectId, targetSessionId);
     const restoredUsage = mapUsage(sessionUsage);
     try {
       const raw = await getSessionMessages(targetSessionId, userId);
@@ -245,13 +296,14 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
       // 消息加载失败，至少恢复 sessionId + usage
       dispatch({ type: 'LOAD_SESSION', sessionId: targetSessionId, usage: restoredUsage });
     }
-  }, [userId]);
+  }, [projectId, userId]);
 
   /** 新建会话：清空状态，下次发消息时后端自动创建新 session */
   const newSession = useCallback(() => {
     abortRef.current?.abort();
+    saveSessionId(projectId, null);
     dispatch({ type: 'CLEAR' });
-  }, []);
+  }, [projectId]);
 
   return { ...state, send, stop, clear, setContext, loadSession, switchSession, newSession };
 }

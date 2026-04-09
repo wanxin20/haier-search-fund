@@ -1,7 +1,6 @@
 import React, { useState, useMemo, memo } from 'react';
 import { Bot, User, Brain, ChevronRight, ChevronDown, FileText, BarChart3, GitBranch, Table2, Loader2 } from 'lucide-react';
 import { type ChatMessage, type ArtifactEvent, ARTIFACT_LABELS } from '../../hooks/useAgent';
-import { ArtifactRenderer } from '../../components/artifact/ArtifactRenderer';
 import { MarkdownContent } from '../../components/MarkdownContent';
 import { ToolTrace } from '../../components/ToolTrace';
 
@@ -156,14 +155,13 @@ function ArtifactCard({ artifact }: { artifact: ArtifactEvent }) {
   const label = ARTIFACT_LABELS[artifact_type] ?? artifact_type;
 
   return (
-    <div className="space-y-2">
-      {icon && (
-        <div className="inline-flex items-center gap-1.5 text-[10px] text-zinc-500">
-          {icon} <span>{label}</span>
-          <span>→ 结果区查看大图</span>
-        </div>
-      )}
-      <ArtifactRenderer artifact={artifact} />
+    <div
+      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs"
+      style={{ background: 'rgba(77,108,248,0.06)', border: '1px solid rgba(77,108,248,0.15)' }}
+    >
+      {icon}
+      <span className="text-indigo-300">{label}</span>
+      <span className="text-[10px] text-zinc-500">→ 结果区查看</span>
     </div>
   );
 }

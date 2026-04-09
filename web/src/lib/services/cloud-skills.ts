@@ -10,15 +10,58 @@ export interface CloudSkill {
   version: string;
   author_id: string;
   status: string;
+  category: string | null;
   downloads: number;
   is_public: boolean;
 }
 
-export async function getCloudSkills(): Promise<CloudSkill[]> {
-  return jsonGetList('/api/skills?status=published');
+export interface SkillTimelineStep {
+  step: number;
+  title: string;
 }
 
-export async function getSkillDetail(id: string): Promise<CloudSkill> {
+export interface SkillFile {
+  id: string;
+  file_type: string;
+  file_path: string;
+  file_name: string;
+  content: string | null;
+  mime_type: string | null;
+  size: number;
+  created_at: string | null;
+}
+
+export interface SkillDetail extends CloudSkill {
+  content: string;
+  license: string | null;
+  compatibility: string | null;
+  allowed_tools: string | null;
+  tags: string[] | null;
+  created_at: string | null;
+  workflow_timeline: SkillTimelineStep[];
+  files: SkillFile[];
+}
+
+export interface CloudSkillCategory {
+  id: string;
+  code: string;
+  label: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export async function getCloudSkills(category?: string): Promise<CloudSkill[]> {
+  const params = new URLSearchParams({ status: 'published' });
+  if (category) params.set('category', category);
+  return jsonGetList(`/api/skills?${params.toString()}`);
+}
+
+export async function getCloudCategories(): Promise<CloudSkillCategory[]> {
+  const data = await jsonGet<{ categories: CloudSkillCategory[] }>('/api/skills/categories');
+  return data.categories;
+}
+
+export async function getSkillDetail(id: string): Promise<SkillDetail> {
   return jsonGet(`/api/skills/${id}`);
 }
 

@@ -161,6 +161,7 @@ class ExecuteRequest(BaseModel):
     workflow_id: str
     user_input: str
     project_id: str = "default"
+    user_id: str = ""
     model: str | None = None
 
 
@@ -190,7 +191,7 @@ def create_workflows_router() -> APIRouter:
         if not wf:
             return error_response(404, "RESOURCE_NOT_FOUND", "工作流不存在")
 
-        runner = WorkflowRunner(wf, project_id=body.project_id)
+        runner = WorkflowRunner(wf, project_id=body.project_id, user_id=body.user_id)
 
         async def event_stream():
             _SENTINEL = object()

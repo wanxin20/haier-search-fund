@@ -11,8 +11,10 @@ import { SkillsHub } from './modules/SkillsHub/SkillsHub';
 import { Workflow } from './modules/Workflow/Workflow';
 import { DataVFS } from './modules/DataVFS/DataVFS';
 import { Console } from './modules/Console/Console';
+import { McpServices } from './modules/McpServices/McpServices';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
+import { GlobalToastProvider } from './components/GlobalToast';
 import { AuthProvider, useAuthContext } from './contexts/AuthContext';
 import { ProjectProvider } from './contexts/ProjectContext';
 import { useClientConfig } from './hooks/useClientConfig';
@@ -21,13 +23,14 @@ import { useTheme } from './hooks/useTheme';
 import { initCloudUrl } from './lib/cloud-api';
 import { getHealth } from './lib/api';
 
-export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'console';
+export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'mcp' | 'console';
 
 const modules: [ModuleType, ComponentType][] = [
   ['workspace', Workspace],
   ['skills', SkillsHub],
   ['workflow', Workflow],
   ['data', DataVFS],
+  ['mcp', McpServices],
   ['console', Console],
 ];
 
@@ -77,6 +80,7 @@ export default function App() {
     <AuthProvider>
       <TooltipProvider>
         <ConfirmDialogProvider>
+          <GlobalToastProvider>
           <AuthGuard>
           <ProjectProvider>
             <div className="flex h-screen w-full bg-zinc-950 text-zinc-50 overflow-hidden font-sans">
@@ -94,6 +98,7 @@ export default function App() {
             </div>
           </ProjectProvider>
           </AuthGuard>
+          </GlobalToastProvider>
         </ConfirmDialogProvider>
       </TooltipProvider>
     </AuthProvider>

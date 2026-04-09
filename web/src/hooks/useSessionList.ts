@@ -17,11 +17,13 @@ import {
   type SessionUsage,
 } from '../lib/api';
 import { useConfirm } from '../components/ConfirmDialog';
+import { useGlobalToast } from '../components/GlobalToast';
 
 interface UseSessionListOptions {
   projectId: string;
   userId: string;
   currentSessionId: string | null;
+  isRunning: boolean;
   onSwitchSession: (id: string, usage?: SessionUsage | null) => void;
   onNewSession: () => void;
 }
@@ -30,6 +32,7 @@ export function useSessionList({
   projectId,
   userId,
   currentSessionId,
+  isRunning,
   onSwitchSession,
   onNewSession,
 }: UseSessionListOptions) {
@@ -38,6 +41,7 @@ export function useSessionList({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const confirm = useConfirm();
+  const toast = useGlobalToast();
 
   // ── 加载会话列表 ──
   const loadSessions = useCallback(async () => {
@@ -56,6 +60,13 @@ export function useSessionList({
   // 项目切换时重新加载
   useEffect(() => { loadSessions(); }, [loadSessions]);
 
+  // agent 结束回复后刷新列表，使活跃会话排到最前
+  const prevRunning = useRef(false);
+  useEffect(() => {
+    if (prevRunning.current && !isRunning) loadSessions();
+    prevRunning.current = isRunning;
+  }, [isRunning, loadSessions]);
+
   // 当 currentSessionId 变化且不在列表中时（新建会话后），刷新一次列表
   const refreshedForSession = useRef<string | null>(null);
   useEffect(() => {
@@ -69,17 +80,6 @@ export function useSessionList({
       loadSessions();
     }
   }, [currentSessionId, loadSessions]);
-
-  // ── 切换 ──
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLSelectElement>) => {
-    const value = e.target.value;
-    if (value === '__new__') {
-      onNewSession();
-    } else if (value) {
-      const target = sessions.find(s => s.session_id === value);
-      onSwitchSession(value, target?.usage);
-    }
-  }, [sessions, onSwitchSession, onNewSession]);
 
   // ── 删除 ──
   const handleDelete = useCallback(async () => {
@@ -101,10 +101,11 @@ export function useSessionList({
         onNewSession();
       }
       await loadSessions();
+      toast('会话已删除');
     } catch {
-      // 静默处理
+      toast('删除会话失败', 'error');
     }
-  }, [currentSessionId, sessions, confirm, onSwitchSession, onNewSession, loadSessions]);
+  }, [currentSessionId, sessions, confirm, onSwitchSession, onNewSession, loadSessions, toast]);
 
   // ── 重命名 ──
   const startRename = useCallback((session: SessionInfo) => {
@@ -118,10 +119,11 @@ export function useSessionList({
       await renameSession(renamingId, renameValue.trim(), userId);
       setRenamingId(null);
       await loadSessions();
+      toast('会话已重命名');
     } catch {
-      // 静默处理
+      toast('重命名失败', 'error');
     }
-  }, [renamingId, renameValue, loadSessions]);
+  }, [renamingId, renameValue, loadSessions, toast]);
 
   const cancelRename = useCallback(() => setRenamingId(null), []);
 
@@ -132,7 +134,6 @@ export function useSessionList({
     renameValue,
     setRenameValue,
     loadSessions,
-    handleChange,
     handleDelete,
     startRename,
     confirmRename,

@@ -10,7 +10,7 @@ from claude_agent_sdk.types import (
     ToolResultBlock,
 )
 
-from haier_agent.engine.events import message_to_sse_events, _try_extract_artifact
+from haier_agent.engine.events import SSEEventConverter, _try_extract_artifact
 
 
 # ── _try_extract_artifact ──
@@ -45,23 +45,28 @@ class TestTryExtractArtifact:
         assert _try_extract_artifact("{broken json") is None
 
 
-# ── message_to_sse_events ──
+# ── SSEEventConverter ──
 
 def _make_assistant(*blocks) -> AssistantMessage:
     """Helper to create an AssistantMessage with given content blocks."""
     return AssistantMessage(content=list(blocks), model="test")
 
 
-class TestMessageToSseEvents:
+def _convert(message) -> list[dict]:
+    """Helper: create a fresh converter and convert one message."""
+    return SSEEventConverter().convert(message)
+
+
+class TestSSEEventConverter:
     def test_text_block(self):
         msg = _make_assistant(TextBlock(text="hello"))
-        events = message_to_sse_events(msg)
+        events = _convert(msg)
         assert len(events) == 1
         assert events[0] == {"type": "text", "content": "hello"}
 
     def test_thinking_block(self):
         msg = _make_assistant(ThinkingBlock(thinking="let me think...", signature="sig"))
-        events = message_to_sse_events(msg)
+        events = _convert(msg)
         assert len(events) == 1
         assert events[0] == {"type": "thinking", "content": "let me think..."}
 
@@ -69,7 +74,7 @@ class TestMessageToSseEvents:
         msg = _make_assistant(
             ToolUseBlock(id="call_1", name="search_knowledge", input={"query": "test"})
         )
-        events = message_to_sse_events(msg)
+        events = _convert(msg)
         assert len(events) == 1
         assert events[0] == {
             "type": "tool_call",
@@ -79,63 +84,95 @@ class TestMessageToSseEvents:
         }
 
     def test_tool_result_with_artifact(self):
+        """tool_call 后跟 tool_result 包含 artifact：tool_result 应携带正确的 tool 名。"""
         artifact_json = json.dumps({"_artifact": "echarts", "option": {"title": {"text": "Chart"}}})
-        msg = _make_assistant(
-            ToolUseBlock(id="call_1", name="generate_chart", input={}),
-            ToolResultBlock(tool_use_id="call_1", content=artifact_json),
+        converter = SSEEventConverter()
+        # 先处理 AssistantMessage（注册 tool_call）
+        call_events = converter.convert(
+            _make_assistant(
+                ToolUseBlock(id="call_1", name="generate_chart", input={}),
+            )
         )
-        events = message_to_sse_events(msg)
-        assert len(events) == 3
-        assert events[0]["type"] == "tool_call"
-        assert events[1]["type"] == "artifact"
-        assert events[1]["artifact_type"] == "echarts"
-        assert events[2]["type"] == "tool_result"
-        assert events[2]["call_id"] == "call_1"
-        assert events[2]["tool"] == "generate_chart"
+        # 再处理 UserMessage（tool_result）
+        from claude_agent_sdk.types import UserMessage
+        result_events = converter.convert(
+            UserMessage(content=[ToolResultBlock(tool_use_id="call_1", content=artifact_json)])
+        )
+        assert call_events[0]["type"] == "tool_call"
+        assert any(e["type"] == "artifact" and e["artifact_type"] == "echarts" for e in result_events)
+        tool_result = [e for e in result_events if e["type"] == "tool_result"][0]
+        assert tool_result["call_id"] == "call_1"
+        assert tool_result["tool"] == "generate_chart"
 
     def test_tool_result_without_artifact(self):
-        msg = _make_assistant(
-            ToolUseBlock(id="call_1", name="search_knowledge", input={}),
-            ToolResultBlock(tool_use_id="call_1", content="some search results"),
+        converter = SSEEventConverter()
+        converter.convert(
+            _make_assistant(
+                ToolUseBlock(id="call_1", name="search_knowledge", input={}),
+            )
         )
-        events = message_to_sse_events(msg)
-        assert len(events) == 2
-        assert events[1]["type"] == "tool_result"
-        assert events[1]["output"] == "some search results"
+        from claude_agent_sdk.types import UserMessage
+        events = converter.convert(
+            UserMessage(content=[ToolResultBlock(tool_use_id="call_1", content="some search results")])
+        )
+        assert len(events) == 1
+        assert events[0]["type"] == "tool_result"
+        assert events[0]["output"] == "some search results"
+        assert events[0]["tool"] == "search_knowledge"
 
     def test_tool_result_output_truncated_to_500(self):
         long_output = "x" * 1000
-        msg = _make_assistant(
-            ToolResultBlock(tool_use_id="call_1", content=long_output),
+        from claude_agent_sdk.types import UserMessage
+        events = _convert(
+            UserMessage(content=[ToolResultBlock(tool_use_id="call_1", content=long_output)])
         )
-        events = message_to_sse_events(msg)
         assert len(events) == 1
         assert len(events[0]["output"]) == 500
 
     def test_tool_result_list_content(self):
-        msg = _make_assistant(
-            ToolResultBlock(tool_use_id="call_1", content=[{"type": "text", "text": "hi"}]),
+        from claude_agent_sdk.types import UserMessage
+        events = _convert(
+            UserMessage(content=[ToolResultBlock(tool_use_id="call_1", content=[{"type": "text", "text": "hi"}])])
         )
-        events = message_to_sse_events(msg)
         assert events[0]["type"] == "tool_result"
         assert '"text"' in events[0]["output"]
 
     def test_mixed_blocks(self):
+        """AssistantMessage 中混合多种 block 的顺序正确。"""
+        converter = SSEEventConverter()
         msg = _make_assistant(
             ThinkingBlock(thinking="hmm", signature="s"),
             TextBlock(text="Here is the answer"),
             ToolUseBlock(id="c1", name="tool_a", input={"x": 1}),
-            ToolResultBlock(tool_use_id="c1", content="done"),
         )
-        events = message_to_sse_events(msg)
+        events = converter.convert(msg)
         types = [e["type"] for e in events]
-        assert types == ["thinking", "text", "tool_call", "tool_result"]
+        assert types == ["thinking", "text", "tool_call"]
+
+        from claude_agent_sdk.types import UserMessage
+        result_events = converter.convert(
+            UserMessage(content=[ToolResultBlock(tool_use_id="c1", content="done")])
+        )
+        assert result_events[0]["type"] == "tool_result"
+        assert result_events[0]["tool"] == "tool_a"
 
     def test_unknown_message_type_returns_empty(self):
-        events = message_to_sse_events("not a real message")
+        events = _convert("not a real message")
         assert events == []
 
     def test_empty_assistant_message(self):
         msg = _make_assistant()
-        events = message_to_sse_events(msg)
+        events = _convert(msg)
         assert events == []
+
+    def test_tool_name_tracking_across_messages(self):
+        """工具名追踪：tool_call 在 AssistantMessage，tool_result 在 UserMessage。"""
+        converter = SSEEventConverter()
+        converter.convert(
+            _make_assistant(ToolUseBlock(id="c1", name="WebSearch", input={"query": "test"}))
+        )
+        from claude_agent_sdk.types import UserMessage
+        events = converter.convert(
+            UserMessage(content=[ToolResultBlock(tool_use_id="c1", content="results")])
+        )
+        assert events[0]["tool"] == "WebSearch"

@@ -31,7 +31,7 @@ _log = logging.getLogger("haier_agent.config")
 _base_dir_cache: Path | None = None
 
 
-def _get_base_dir() -> Path:
+def get_base_dir() -> Path:
     """获取数据根目录：~/.haier-agent（可通过 HAIER_DATA_DIR 覆盖）。运行期间不变，结果缓存。"""
     global _base_dir_cache
     if _base_dir_cache is None:
@@ -46,7 +46,7 @@ def get_engine_dir() -> Path:
     session 文件、skills 等全部在 .haier-agent 内部，
     用户磁盘上不会出现独立的 ~/.claude/ 目录。
     """
-    return _get_base_dir() / "engine"
+    return get_base_dir() / "engine"
 
 
 # ── 项目目录映射 ──────────────────────────────────────────────────
@@ -67,7 +67,7 @@ _index_cache: dict[str, str] | None = None
 
 
 def _index_path() -> Path:
-    return _get_base_dir() / "projects" / ".index.json"
+    return get_base_dir() / "projects" / ".index.json"
 
 
 def _load_index() -> dict[str, str]:
@@ -132,7 +132,7 @@ def register_project_name(project_id: str, name: str) -> None:
         return  # 名称未变，跳过磁盘 I/O
 
     # 如果旧目录存在且名称变了，尝试重命名
-    projects_root = _get_base_dir() / "projects"
+    projects_root = get_base_dir() / "projects"
     if old_dirname and old_dirname != final_dirname:
         old_path = projects_root / old_dirname
         new_path = projects_root / final_dirname
@@ -161,7 +161,7 @@ def get_project_data_dir(project_id: str, *, create: bool = False) -> Path:
     if not dirname:
         dirname = _safe_dirname(project_id)
 
-    d = _get_base_dir() / "projects" / dirname
+    d = get_base_dir() / "projects" / dirname
     if create and project_id not in _ensured_project_dirs:
         d.mkdir(parents=True, exist_ok=True)
         _ensured_project_dirs.add(project_id)
@@ -170,7 +170,7 @@ def get_project_data_dir(project_id: str, *, create: bool = False) -> Path:
 
 def _get_env_file() -> str:
     """获取用户级持久化配置文件路径：~/.haier-agent/.env。"""
-    return str(_get_base_dir() / ".env")
+    return str(get_base_dir() / ".env")
 
 
 # ── 首次启动时写入的默认配置模板 ─────────────────────────────────
@@ -196,6 +196,15 @@ HAIER_ANTHROPIC_API_KEY=
 
 # SDK 最大对话轮数（默认: 50）
 # HAIER_SDK_MAX_TURNS=50
+
+# SDK 主模型不可用时的降级模型（留空禁用，需与 API 端点兼容）
+# HAIER_SDK_FALLBACK_MODEL=
+
+# 单次会话成本上限（美元，0 = 不限制，默认: 5.0）
+# HAIER_SDK_MAX_BUDGET_USD=5.0
+
+# 扩展思维模式（adaptive/enabled/disabled，留空不传以兼容非 Claude API）
+# HAIER_SDK_THINKING=
 
 # 单文件大小上限 MB（默认: 100）
 # HAIER_MAX_FILE_SIZE_MB=100
@@ -223,6 +232,9 @@ class AppSettings(BaseSettings):
     sdk_max_turns: int = 50
     sdk_permission_mode: str = "bypassPermissions"
     sdk_cli_path: str = ""
+    sdk_fallback_model: str = ""  # 留空禁用；需与 API 兼容（如 DashScope 填 qwen 系列）
+    sdk_max_budget_usd: float = Field(default=5.0, ge=0)  # 0 = 不限制
+    sdk_thinking: str = ""  # adaptive / enabled / disabled / 留空不传（兼容非 Claude API）
 
     class Config:
         env_prefix = "HAIER_"
@@ -230,7 +242,7 @@ class AppSettings(BaseSettings):
         extra = "ignore"
 
     def model_post_init(self, __context):  # type: ignore[override]
-        base_dir = _get_base_dir()
+        base_dir = get_base_dir()
         base_dir.mkdir(parents=True, exist_ok=True)
 
         # 首次启动：生成默认配置文件

@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react';
-import { Send, Paperclip, Bot, Square, PanelLeftClose, PanelRightClose, WifiOff, FolderOpen, Zap, FileText, Search, Loader2 } from 'lucide-react';
+import { Send, Paperclip, Bot, Square, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, WifiOff, FolderOpen, Zap, FileText, Search, Loader2 } from 'lucide-react';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Button } from '../../components/ui/button';
@@ -22,14 +22,15 @@ interface MiddlePaneProps {
   injectedFiles: InjectedFile[];
   onInjectFile: (file: InjectedFile) => void;
   onRemoveFile: (id: string) => void;
+  onClearFiles: () => void;
   onToggleLeft?: () => void;
   onToggleRight?: () => void;
   leftOpen?: boolean;
   rightOpen?: boolean;
 }
 
-export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, onToggleLeft, onToggleRight, leftOpen, rightOpen }: MiddlePaneProps) {
-  const { messages, isRunning, error, send, stop } = agent;
+export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, onClearFiles, onToggleLeft, onToggleRight, leftOpen, rightOpen }: MiddlePaneProps) {
+  const { messages, isRunning, error, send, stop, statusText } = agent;
   const [input, setInput] = useState('');
   const online = useNetworkStatus();
   const { projects, activeProject, selectProject, addProject, removeProject, refresh: refreshProjects } = useProjectContext();
@@ -92,6 +93,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     }
 
     send(text, context);
+    if (injectedFiles.length > 0) onClearFiles();
     scrollToBottom();
   };
 
@@ -146,7 +148,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     ) : (
       <div className="max-w-3xl mx-auto mb-2 flex items-center gap-2 text-xs text-indigo-500">
         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-        <span>正在准备...</span>
+        <span>{statusText || '正在准备...'}</span>
       </div>
     )
   ) : null;
@@ -157,9 +159,9 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
       <div className="shrink-0 bg-zinc-900/80 backdrop-blur-sm relative z-20" style={{ boxShadow: '0 1px 3px rgba(77,108,248,0.06)' }}>
         <div className="h-14 flex items-center justify-between px-3">
           <div className="flex items-center gap-2">
-            {onToggleLeft && leftOpen && (
-              <button onClick={onToggleLeft} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title="收起左侧面板">
-                <PanelLeftClose className="w-4 h-4" />
+            {onToggleLeft && (
+              <button onClick={onToggleLeft} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title={leftOpen ? '收起左侧面板' : '展开左侧面板'}>
+                {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
               </button>
             )}
             <ProjectSelector
@@ -182,9 +184,9 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
             </span>
           )}
           {error && <span className="text-sm text-red-400">{error}</span>}
-          {onToggleRight && rightOpen && (
-            <button onClick={onToggleRight} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title="收起右侧面板">
-              <PanelRightClose className="w-4 h-4" />
+          {onToggleRight && (
+            <button onClick={onToggleRight} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title={rightOpen ? '收起右侧面板' : '展开右侧面板'}>
+              {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
             </button>
           )}
         </div>
@@ -265,15 +267,14 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                 </div>
               )}
             <div className="max-w-3xl mx-auto relative">
-              <div className="relative rounded-xl border bg-white focus-within:ring-1 focus-within:ring-indigo-500 transition-all" style={{ borderColor: 'rgba(77,108,248,0.12)', boxShadow: 'var(--glass-shadow, 0 8px 32px rgba(77,108,248,0.08))' }}>
+              <div className="relative rounded-2xl border bg-white shadow-[0_4px_16px_rgba(77,108,248,0.06)] focus-within:ring-1 focus-within:ring-indigo-500/40 focus-within:border-indigo-500/30 transition-all" style={{ borderColor: 'rgba(77,108,248,0.12)' }}>
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  disabled={isRunning}
-                  placeholder={isRunning ? '等待回复中...' : '发送消息给 Agent...'}
-                  className="w-full bg-transparent border-0 focus:ring-0 resize-none p-4 text-zinc-100 placeholder:text-zinc-400 min-h-[80px] max-h-[200px] text-sm"
-                  rows={2}
+                  placeholder={isRunning ? '可以继续输入下一个问题...' : '发送消息给 Agent...'}
+                  className="w-full bg-transparent border-0 focus:ring-0 focus:outline-none resize-none px-4 py-2.5 text-zinc-100 placeholder:text-zinc-400 min-h-[44px] max-h-[160px] text-sm leading-relaxed"
+                  rows={1}
                   aria-label="输入消息"
                 />
                 <div className="flex items-center justify-between p-2 border-t border-zinc-800/50">

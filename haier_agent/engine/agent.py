@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import sys
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any, AsyncIterator
 
@@ -17,6 +19,7 @@ from claude_agent_sdk import (
 from claude_agent_sdk.types import (
     AssistantMessage,
     ClaudeAgentOptions,
+    RateLimitEvent,
     ResultMessage,
     StreamEvent,
 )
@@ -24,23 +27,40 @@ from .client_pool import pool
 
 from ..config import AppSettings, get_settings, get_project_data_dir, register_project_name
 from ..engine.session import SessionMapper
-from ..engine.events import message_to_sse_events
+from ..engine.agent_defs import build_agents
+from ..engine.events import SSEEventConverter
+from ..engine.hooks import build_hooks
+from ..engine.prompt_loader import load_main_prompt
+from ..engine.tools import build_mcp_servers
 from ..errors import AgentError
 from ..skills.loader import scan_claude_skills_dir
 from ..utils.logger import get_logger
 
 logger = get_logger(__name__)
 
+# 记忆提取使用的轻量模型
+_MEMORY_EXTRACTION_MODEL = "claude-haiku-4-5-20251001"
 
-# Project stages from shared/schemas/project_stages.json — hardcoded for portability
-_PROJECT_STAGES: dict[str, dict[str, str]] = {
-    "research": {"label": "立项调研", "desc": "项目初始阶段，收集行业信息、识别潜在标的"},
-    "screening": {"label": "初筛通过", "desc": "通过初步筛选标准，进入候选池"},
-    "due_diligence": {"label": "深度尽调", "desc": "深入调研目标公司，包括财务、法律、业务尽调"},
-    "investment_review": {"label": "投决会审", "desc": "提交投资决策委员会审议"},
-    "signing": {"label": "签约交割", "desc": "签订投资协议、完成资金交割"},
-    "post_investment": {"label": "投后管理", "desc": "投资完成后的持续管理、增值服务与退出规划"},
-}
+# 会话级已注入文件跟踪：session_id → set[file_id]
+# 同一会话中重复引用的文件只注入一次完整内容，后续返回 "already_read" 提示
+_session_injected_files: dict[str, set[str]] = {}
+_MAX_TRACKED_SESSIONS = 200  # 防止无限增长
+
+
+def _track_injected_file(session_id: str, file_id: str) -> None:
+    """记录某 session 已注入的 file_id。"""
+    if len(_session_injected_files) > _MAX_TRACKED_SESSIONS:
+        # 简单驱逐：删最早的一半
+        keys = list(_session_injected_files.keys())
+        for k in keys[:len(keys) // 2]:
+            del _session_injected_files[k]
+    _session_injected_files.setdefault(session_id, set()).add(file_id)
+
+
+def _is_file_already_injected(session_id: str, file_id: str) -> bool:
+    """检查文件是否已在此 session 中注入过。"""
+    return file_id in _session_injected_files.get(session_id, set())
+
 
 class AgentEngine:
     """Orchestrates a single reasoning turn via ClaudeSDKClient streaming."""
@@ -61,20 +81,29 @@ class AgentEngine:
         self._project_cwd: str = ""
         self.session_mapper = SessionMapper(self.settings.db_path)
         self._session_title = ""
+        self._event_converter = SSEEventConverter()
 
     def _resolve_cli_path(self) -> str | None:
-        """查找 Claude Code CLI 路径。优先级：配置 > 内嵌 > exe 同目录 > 系统 PATH。"""
+        """查找 Claude Code CLI 路径。优先级：配置 > 内嵌(haier-engine) > exe 同目录 > 系统 PATH。
+
+        打包后查找 haier-engine.exe（重命名后的 CLI）；
+        开发环境回退到原始 claude.exe，确保开发/生产都能正常运行。
+        """
         if self.settings.sdk_cli_path:
             return self.settings.sdk_cli_path
         if getattr(sys, 'frozen', False):
-            cli_name = "claude.exe" if sys.platform == "win32" else "claude"
+            # 打包环境：优先找重命名后的 haier-engine，回退到 claude
+            ext = ".exe" if sys.platform == "win32" else ""
+            candidates = [f"haier-engine{ext}", f"claude{ext}"]
             meipass = Path(getattr(sys, '_MEIPASS', ''))
-            bundled = meipass / cli_name
-            if bundled.exists():
-                return str(bundled)
-            beside = Path(sys.executable).parent / cli_name
-            if beside.exists():
-                return str(beside)
+            for name in candidates:
+                bundled = meipass / name
+                if bundled.exists():
+                    return str(bundled)
+            for name in candidates:
+                beside = Path(sys.executable).parent / name
+                if beside.exists():
+                    return str(beside)
         return None
 
     @staticmethod
@@ -121,16 +150,42 @@ class AgentEngine:
         if project_name and self.project_id != "default":
             register_project_name(self.project_id, project_name)
 
+        # 预下载用户引用的附件，将解析后的文本注入 context
+        attached = ctx.get("attached_files")
+        if attached:
+            logger.info("prefetch_check",
+                         attached_count=len(attached) if isinstance(attached, list) else 0)
+        if isinstance(attached, list) and attached:
+            file_names = ", ".join(f.get("name", "") for f in attached)
+            yield {"type": "status", "message": f"正在读取文件: {file_names}"}
+            await self._prefetch_attached_files(ctx)
+            # 统计结果
+            success_count = sum(1 for f in attached if f.get("_parsed_ok"))
+            total = len(attached)
+            if success_count == total:
+                yield {"type": "status", "message": f"已读取 {success_count} 个文件"}
+            elif success_count > 0:
+                yield {"type": "status", "message": f"已读取 {success_count}/{total} 个文件，部分读取失败"}
+            else:
+                yield {"type": "status", "message": "文件读取失败，跳过文件内容"}
+            # 清除 status（模型即将开始输出）
+            yield {"type": "status", "message": ""}
+
         # 确定项目工作目录并创建（此时 .index.json 已有映射，目录以项目名命名）
         self._project_cwd = str(get_project_data_dir(self.project_id, create=True))
+        # 确保项目记忆文件存在（空文件不影响 system prompt，首次提取时追加内容）
+        (Path(self._project_cwd) / "MEMORY.md").touch(exist_ok=True)
         self.session_mapper.sdk_cwd = self._project_cwd
         correlation_id = self.session_id
         is_continuation = bool(self._original_session_id)
         if not is_continuation:
             self._session_title = user_message[:50]
 
+        agents = build_agents()
+        mcp = build_mcp_servers()
         system_prompt = self._build_system_prompt(
-            user_message, context or {}, is_continuation=is_continuation,
+            user_message, ctx, agents=agents,
+            is_continuation=is_continuation, model=model,
         )
         cli_path = self._resolve_cli_path()
 
@@ -154,8 +209,22 @@ class AgentEngine:
             cli_path=cli_path,
             setting_sources=["user"],
             env=sdk_env,
+            # --resume 和 --continue 互斥：CLI 优先处理 --continue（加载最近会话），
+            # 会忽略 --resume 指定的 session_id，导致路由到错误的会话。
+            # 续聊时只用 --resume，不传 --continue。
             resume=self.session_id if is_continuation else None,
-            continue_conversation=is_continuation,
+            continue_conversation=False,
+            # ── 推理增强（留空的参数不传，兼容非 Claude API）──
+            **({"thinking": {"type": self.settings.sdk_thinking}}
+               if self.settings.sdk_thinking else {}),
+            fallback_model=self.settings.sdk_fallback_model or None,
+            max_budget_usd=self.settings.sdk_max_budget_usd or None,
+            include_partial_messages=True,
+            stderr=lambda line: logger.debug("sdk_stderr", line=line.rstrip()),
+            # ── 工具拦截 + 子 Agent + MCP 工具 ──
+            hooks=build_hooks(),
+            agents=agents,
+            **({"mcp_servers": mcp} if mcp else {}),
         )
 
         logger.info(
@@ -170,7 +239,11 @@ class AgentEngine:
         try:
             client = await pool.acquire(correlation_id, options)
             try:
-                await client.query(user_message, session_id=self.session_id)
+                # 有附件时按文件类型和模型选择注入策略，无附件时用纯字符串
+                prompt = self._build_query_prompt(
+                    user_message, ctx, self.session_id, model=model,
+                )
+                await client.query(prompt, session_id=self.session_id)
 
                 response_parts: list[str] = []
                 # 跟踪是否已通过 StreamEvent 流式输出了文本，
@@ -180,19 +253,37 @@ class AgentEngine:
                 actual_model: str | None = None
 
                 async for message in client.receive_response():
+                    # ── 限流事件：纯日志，不 yield（CLI 自行重试）──
+                    if isinstance(message, RateLimitEvent):
+                        info = message.rate_limit_info
+                        if info.status == "allowed_warning":
+                            logger.info("rate_limit_warning",
+                                        utilization=info.utilization)
+                        elif info.status == "rejected":
+                            logger.warning("rate_limited",
+                                           resets_at=info.resets_at,
+                                           rate_type=info.rate_limit_type)
+                        continue
+
                     msg_type_name = type(message).__name__
-                    logger.debug(
-                        "sdk_message",
-                        msg_type=msg_type_name,
-                        preview=str(message)[:300],
-                    )
+                    # StreamEvent 的逐 token delta 日志量极大，只记录非 delta 事件
+                    if logger.isEnabledFor(logging.DEBUG):
+                        if isinstance(message, StreamEvent):
+                            evt_type = message.event.get("type", "")
+                            if evt_type != "content_block_delta":
+                                logger.debug("sdk_message", msg_type=msg_type_name,
+                                             event_type=evt_type, preview=str(message)[:300])
+                        else:
+                            logger.debug("sdk_message", msg_type=msg_type_name,
+                                         preview=str(message)[:300])
                     if isinstance(message, StreamEvent):
                         streamed_text = True
                     if isinstance(message, AssistantMessage):
                         actual_model = getattr(message, "model", None) or actual_model
 
-                    sse_events = message_to_sse_events(message)
-                    if sse_events:
+                    sse_events = self._event_converter.convert(message)
+                    # StreamEvent 的逐 token SSE 事件（thinking/text delta）量极大，不记日志
+                    if sse_events and logger.isEnabledFor(logging.DEBUG) and not isinstance(message, StreamEvent):
                         logger.debug(
                             "sse_events_produced",
                             msg_type=msg_type_name,
@@ -215,6 +306,20 @@ class AgentEngine:
                     if isinstance(message, ResultMessage):
                         actual_session_id = message.session_id
                         self.session_id = actual_session_id
+
+                        # 检测 resume 失败：请求的是续聊，但 SDK 返回了不同的 session_id，
+                        # 说明 CLI 找不到老会话的 JSONL，静默创建了新会话。
+                        resume_failed = (
+                            is_continuation
+                            and actual_session_id != correlation_id
+                        )
+                        if resume_failed:
+                            logger.warning(
+                                "resume_failed_new_session",
+                                requested=correlation_id,
+                                actual=actual_session_id,
+                            )
+
                         self.session_mapper.register(
                             actual_session_id, self.project_id,
                             title=self._session_title,
@@ -227,16 +332,23 @@ class AgentEngine:
                         yield {
                             "type": "session",
                             "session_id": actual_session_id,
+                            "resume_failed": resume_failed,
                         }
                         usage = getattr(message, "usage", None)
                         if usage:
                             _get = usage.get if isinstance(usage, dict) else lambda k, d=0: getattr(usage, k, d)
                             _in_tok = _get("input_tokens", 0)
+                            _cache_create = _get("cache_creation_input_tokens", 0)
+                            _cache_read = _get("cache_read_input_tokens", 0)
                             _out_tok = _get("output_tokens", 0)
+                            # 上下文占用 = input + cache_creation + cache_read
+                            _context_tok = _in_tok + _cache_create + _cache_read
                             usage_event: dict[str, Any] = {
                                 "type": "usage",
-                                "input_tokens": _in_tok,
+                                "input_tokens": _context_tok,
                                 "output_tokens": _out_tok,
+                                "cache_read_input_tokens": _cache_read,
+                                "cache_creation_input_tokens": _cache_create,
                                 "final": True,
                             }
                             cost = getattr(message, "total_cost_usd", None)
@@ -249,11 +361,24 @@ class AgentEngine:
                             _sid, _cost, _model = actual_session_id, cost or 0, actual_model or ""
                             asyncio.get_running_loop().run_in_executor(
                                 None,
-                                lambda sid=_sid, it=_in_tok, ot=_out_tok, c=_cost, m=_model:
+                                lambda sid=_sid, it=_context_tok, ot=_out_tok, c=_cost, m=_model:
                                     self.session_mapper.update_usage(
                                         sid, input_tokens=it, output_tokens=ot,
                                         cost_usd=c, model=m,
                                     ),
+                            )
+                        # 异步提取项目记忆（线程池，不阻塞 SSE 流）
+                        response_len = sum(len(p) for p in response_parts)
+                        if self._project_cwd and self._should_extract_memory(
+                            user_message, response_len,
+                        ):
+                            full_response = "".join(response_parts)
+                            _cwd = self._project_cwd
+                            _umsg, _resp = user_message, full_response
+                            asyncio.get_running_loop().run_in_executor(
+                                None,
+                                lambda cwd=_cwd, u=_umsg, r=_resp:
+                                    self._extract_and_append_memory(cwd, u, r),
                             )
 
             finally:
@@ -294,73 +419,316 @@ class AgentEngine:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    # 附件预下载总超时（秒），超时后跳过未完成的文件，不阻塞模型启动
+    _PREFETCH_TIMEOUT = 15
+
+    async def _prefetch_attached_files(self, context: dict[str, Any]) -> None:
+        """预下载用户引用的附件，将解析结果写入各条目。
+
+        整体超时 _PREFETCH_TIMEOUT 秒，超时后未完成的文件标记为失败。
+        使用共享 httpx.AsyncClient 复用连接池 + 全局 LRU 缓存。
+        """
+        attached = context.get("attached_files")
+        if not attached or not isinstance(attached, list):
+            return
+
+        import httpx
+        from .file_fetcher import fetch_and_parse
+
+        server_url = self.settings.server_url
+        tasks = []
+        valid_indices: list[int] = []
+
+        async with httpx.AsyncClient(timeout=None) as client:
+            for i, f in enumerate(attached):
+                file_id = f.get("file_id", "")
+                name = f.get("name", "")
+                if file_id and name:
+                    tasks.append(fetch_and_parse(client, server_url, file_id, name))
+                    valid_indices.append(i)
+
+            if not tasks:
+                return
+
+            try:
+                results = await asyncio.wait_for(
+                    asyncio.gather(*tasks, return_exceptions=True),
+                    timeout=self._PREFETCH_TIMEOUT,
+                )
+            except asyncio.TimeoutError:
+                logger.warning("附件预下载整体超时 (%ds)", self._PREFETCH_TIMEOUT)
+                for idx in valid_indices:
+                    if "_parsed_content" not in attached[idx]:
+                        attached[idx]["_parsed_content"] = "文件读取超时"
+                        attached[idx]["_parsed_ok"] = False
+                return
+
+            for idx, result in zip(valid_indices, results):
+                if isinstance(result, Exception):
+                    logger.warning("附件预下载异常: %s", result)
+                    attached[idx]["_parsed_content"] = f"文件获取失败: {result}"
+                    attached[idx]["_parsed_ok"] = False
+                else:
+                    attached[idx]["_parsed_content"] = result.content
+                    attached[idx]["_parsed_ok"] = result.ok
+                    attached[idx]["_content_type"] = result.content_type
+                    attached[idx]["_media_type"] = result.media_type
+                    attached[idx]["_truncated"] = result.truncated
+
+    @staticmethod
+    def _build_query_prompt(
+        user_message: str, context: dict[str, Any], session_id: str,
+        *, model: str = "",
+    ) -> str | AsyncIterator[dict[str, Any]]:
+        """构建发给 SDK 的 prompt。
+
+        无附件 → 返回纯字符串。
+        有附件 → 按文件类型和模型选择最优注入策略：
+          - 文本文件：XML 标签包裹，返回纯字符串（全模型兼容）
+          - 图片 + Claude：image content block，返回 AsyncIterable（原生视觉）
+          - 图片 + 非 Claude：文本提示，返回纯字符串（安全降级）
+        同一 session 中重复引用的文件只注入简短提示，不重复发送完整内容。
+        """
+        attached = context.get("attached_files")
+        if not attached or not isinstance(attached, list):
+            return user_message
+
+        # 收集成功解析的文件，区分首次注入和重复引用
+        file_entries: list[dict[str, Any]] = []
+        for f in attached:
+            if not f.get("_parsed_ok"):
+                continue
+            file_id = f.get("file_id", "")
+            already = _is_file_already_injected(session_id, file_id) if file_id else False
+            file_entries.append({
+                "file_id": file_id,
+                "name": f.get("name", ""),
+                "content": f.get("_parsed_content", ""),
+                "content_type": f.get("_content_type", "text"),
+                "media_type": f.get("_media_type", ""),
+                "truncated": f.get("_truncated", False),
+                "already_injected": already,
+            })
+
+        if not file_entries:
+            return user_message
+
+        is_claude = "claude" in model.lower()
+        has_images = any(
+            fe["content_type"] == "image" and not fe["already_injected"]
+            for fe in file_entries
+        )
+
+        def _text_block(fe: dict[str, Any]) -> str:
+            """构建单个文件的纯文本表示，同时标记已注入状态。"""
+            name = fe["name"]
+            if fe["already_injected"]:
+                return f"[文件 {name} 的完整内容已在本次对话的上文中提供，请直接引用。]"
+            if fe["content_type"] == "image":
+                _track_injected_file(session_id, fe["file_id"])
+                return f"[图片文件: {name}（当前模型不支持直接查看图片）]"
+            _track_injected_file(session_id, fe["file_id"])
+            content = fe["content"]
+            if fe["truncated"]:
+                content += (
+                    f"\n\n[文件已截断，仅显示前 {len(fe['content'])} 字符。"
+                    "如需查看更多内容，请使用 Read 工具指定 offset 和 limit 读取后续部分。]"
+                )
+            return f'<attached_file name="{name}">\n{content}\n</attached_file>'
+
+        # ── 路径 A：有图片且使用 Claude → AsyncIterator + image block ──
+        if has_images and is_claude:
+            async def _message_stream() -> AsyncIterator[dict[str, Any]]:
+                content_blocks: list[dict[str, Any]] = []
+                for fe in file_entries:
+                    if fe["content_type"] == "image" and not fe["already_injected"]:
+                        content_blocks.append({
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": fe["media_type"],
+                                "data": fe["content"],
+                            },
+                        })
+                        content_blocks.append({
+                            "type": "text",
+                            "text": f"[图片文件: {fe['name']}]",
+                        })
+                        _track_injected_file(session_id, fe["file_id"])
+                    else:
+                        content_blocks.append({
+                            "type": "text",
+                            "text": _text_block(fe),
+                        })
+
+                content_blocks.append({"type": "text", "text": user_message})
+
+                yield {
+                    "type": "user",
+                    "message": {"role": "user", "content": content_blocks},
+                    "parent_tool_use_id": None,
+                    "session_id": session_id,
+                }
+
+            return _message_stream()
+
+        # ── 路径 B：纯文本 / 非 Claude → 拼接字符串 ──────────────
+        parts = [_text_block(fe) for fe in file_entries]
+        parts.append(user_message)
+        return "\n\n".join(parts)
+
     def _build_system_prompt(
         self, user_message: str, context: dict[str, Any],
-        *, is_continuation: bool = False,
+        *, agents: dict[str, Any] | None = None,
+        is_continuation: bool = False,
+        model: str | None = None,
     ) -> str:
-        """Build a system prompt with project context."""
+        """构建 system prompt — 静态层（prompt cache 友好）+ 动态层。"""
+
+        # ── 静态层：从配置文件加载（30s 缓存），跨请求文本一致，API 自动缓存前缀 ──
+        parts: list[str] = [load_main_prompt()]
+
+        # 子 Agent 列表动态生成，避免手动维护重复描述
+        if agents:
+            parts.extend([
+                "",
+                "## 专业分工",
+                "",
+                "复杂任务可调度专业子 Agent：",
+                *(f"- {name}: {defn.description}" for name, defn in agents.items()),
+                "",
+                "使用 Agent 工具调度，提供完整任务描述（包含数据来源和输出要求）。",
+                "简单问题直接回答，不要过度委托。",
+            ])
+
+        # 技能列表（30s 缓存，变化频率低，视为准静态）
         skill_lines = [
             f"- /{m['name']}: {m.get('description', '')}"
             for m in scan_claude_skills_dir()
         ]
-        skills_section = (
-            "\n--- 可用技能（必须通过 Skill 工具调用）---\n"
-            "重要：调用技能时，必须使用 Skill 工具，参数 skill 填技能名称（不带 /）。\n"
-            "示例：Skill(skill=\"docx\", args=\"创建报告...\")。\n"
-            "绝对不要直接把技能名称当作工具名来调用。\n\n"
-            "当你调用 Skill 工具后，系统会返回该技能的完整操作手册。\n"
-            "你必须严格按照手册中的步骤和脚本来执行，不要自行编写替代方案。\n"
-            "技能手册中提到的脚本文件位于手册开头标注的 Base directory 下。\n\n"
-            + "\n".join(skill_lines)
-            + "\n--- 结束 ---\n"
-            if skill_lines else ""
-        )
+        if skill_lines:
+            parts.extend([
+                "",
+                "## 可用技能（必须通过 Skill 工具调用）",
+                "",
+                "重要：调用技能时，必须使用 Skill 工具，参数 skill 填技能名称（不带 /）。",
+                "示例：Skill(skill=\"docx\", args=\"创建报告...\")。",
+                "绝对不要直接把技能名称当作工具名来调用。",
+                "调用 Skill 工具后，系统会返回该技能的完整操作手册，严格按照手册执行。",
+                "技能手册中提到的脚本文件位于手册开头标注的 Base directory 下。",
+                "",
+                *skill_lines,
+            ])
 
-        parts: list[str] = [
-            "你是 Haier Search Fund 的 AI 研究助手。",
-            "你擅长帮助用户进行搜索基金研究、行业分析和尽职调查。",
-            "始终使用中文回复，除非用户要求使用其他语言。",
-            "",
-            "--- 工作目录 ---",
-            "你的当前工作目录是本项目的专属数据沙箱，按项目隔离。",
-            "使用 Write 工具生成的文件（报告、表格、分析文档等）会自动保存在此目录下，用户可在「项目空间」面板中查看。",
-            "请将产物文件直接写到当前目录或其子目录，不要使用绝对路径。",
-            "此目录不包含技能文件——请勿用 Glob/Bash 搜索技能，直接参考下方列表。",
-            "--- 结束 ---",
-        ]
-        if skills_section:
-            parts.append(skills_section)
+        # ── 动态层：每次请求可能不同 ────────────────────────────
 
-        # Project context
+        # 项目记忆（变化频率最低，靠近静态层有利于 prompt cache 前缀匹配）
+        memory_content = self._load_project_memory()
+        if memory_content:
+            parts.append(
+                "\n## 项目记忆\n\n"
+                "以下是该项目历次对话积累的关键发现和决策，供你参考：\n\n"
+                + memory_content
+            )
+
         project_name = context.get("project_name")
         project_stage = context.get("project_stage")
         project_industry = context.get("project_industry")
         if project_name or project_stage or project_industry:
-            parts.append("\n--- 当前项目 ---")
+            parts.append("\n## 当前项目")
             if project_name:
-                parts.append(f"项目名称: {project_name}")
+                parts.append(f"- 项目名称: {project_name}")
             if project_stage:
-                stage_info = _PROJECT_STAGES.get(project_stage)
-                if stage_info:
-                    parts.append(f"阶段: {stage_info['label']} — {stage_info['desc']}")
-                else:
-                    parts.append(f"阶段: {project_stage}")
+                parts.append(f"- 阶段: {project_stage}")
             if project_industry:
-                parts.append(f"行业: {project_industry}")
-            parts.append("--- 结束 ---\n")
-
-        # 用户引用的附件（文件名 + 下载地址），模型可通过 WebFetch 获取内容
-        attached = context.get("attached_files")
-        if attached and isinstance(attached, list):
-            parts.append("\n--- 用户引用的文件 ---")
-            for f in attached:
-                name = f.get("name", "")
-                url = f.get("download_url", "")
-                parts.append(f"- {name}  下载地址: {url}")
-            parts.append("如需查看文件内容，请使用 WebFetch 工具访问上述下载地址获取。")
-            parts.append("--- 结束 ---\n")
+                parts.append(f"- 行业: {project_industry}")
 
         if context.get("extra_instructions"):
-            parts.append(context["extra_instructions"])
+            parts.append(f"\n## 补充指令\n{context['extra_instructions']}")
+
+        # 环境信息放在动态层最末尾（日期每天变一次，避免破坏前面的 prompt cache 前缀）
+        parts.append(
+            f"\n## 环境信息\n"
+            f"- 当前日期: {datetime.now().strftime('%Y-%m-%d')}\n"
+            f"- 模型: {model}\n"
+            f"- 平台: {sys.platform}\n"
+            f"- 工作目录: {self._project_cwd}"
+        )
 
         return "\n".join(parts)
+
+    # ── 项目记忆 ─────────────────────────────────────────────────
+
+    _MAX_MEMORY_BYTES = 25_000  # MEMORY.md 注入上限（约 6K–12K token）
+
+    def _load_project_memory(self) -> str:
+        """读取项目级 MEMORY.md，只读取前 _MAX_MEMORY_BYTES 字节避免大文件全量读取。"""
+        if not self._project_cwd:
+            return ""
+        memory_path = Path(self._project_cwd) / "MEMORY.md"
+        try:
+            with open(memory_path, "r", encoding="utf-8") as f:
+                content = f.read(self._MAX_MEMORY_BYTES + 1)
+            if len(content) > self._MAX_MEMORY_BYTES:
+                content = content[:self._MAX_MEMORY_BYTES] + "\n\n[…记忆内容已截断]"
+            return content.strip()
+        except OSError:
+            return ""
+
+    @staticmethod
+    def _should_extract_memory(user_msg: str, response_len: int) -> bool:
+        """判断本轮对话是否值得提取记忆。只看内容长度，避免依赖跨请求状态。"""
+        return len(user_msg) + response_len > 500
+
+    def _extract_and_append_memory(
+        self, project_cwd: str, user_msg: str, response: str,
+    ) -> None:
+        """调用轻量模型提取值得记忆的要点，追加到 MEMORY.md。
+
+        在 run_in_executor 线程池中同步执行，不阻塞事件循环。
+        """
+        import anthropic  # lazy import，仅在提取时加载
+
+        memory_path = Path(project_cwd) / "MEMORY.md"
+        existing = ""
+        if memory_path.is_file():
+            try:
+                existing = memory_path.read_text(encoding="utf-8")
+            except OSError:
+                pass
+
+        prompt = (
+            "从以下对话中提取值得跨会话记忆的要点"
+            "（投资决策、关键发现、数据来源、风险判断）。\n"
+            "只输出要点，每条一行，用 - 开头。\n"
+            "如果没有值得记忆的内容，只输出「无」。\n\n"
+            f"已有记忆（避免重复）:\n{existing[-3000:]}\n\n"
+            f"用户: {user_msg[:2000]}\n\n"
+            f"助手: {response[:4000]}"
+        )
+
+        try:
+            client = anthropic.Anthropic(
+                api_key=self.settings.anthropic_api_key,
+                base_url=self.settings.anthropic_base_url or None,
+            )
+            result = client.messages.create(
+                model=_MEMORY_EXTRACTION_MODEL,
+                max_tokens=500,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            text = result.content[0].text.strip()
+            if not text or text == "无":
+                return
+            entry = (
+                f"\n---\n"
+                f"[{datetime.now().strftime('%Y-%m-%d %H:%M')} "
+                f"会话 {self.session_id[:8]}]\n"
+                f"{text}\n"
+            )
+            with open(memory_path, "a", encoding="utf-8") as f:
+                f.write(entry)
+            logger.info("memory_extracted", session_id=self.session_id[:8],
+                        chars=len(text))
+        except Exception as exc:
+            logger.warning("memory_extract_failed", error=str(exc))
