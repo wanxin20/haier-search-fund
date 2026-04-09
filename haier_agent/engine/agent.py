@@ -219,6 +219,7 @@ class AgentEngine:
                if self.settings.sdk_thinking else {}),
             fallback_model=self.settings.sdk_fallback_model or None,
             max_budget_usd=self.settings.sdk_max_budget_usd or None,
+            include_partial_messages=True,
             stderr=lambda line: logger.debug("sdk_stderr", line=line.rstrip()),
             # ── 工具拦截 + 子 Agent + MCP 工具 ──
             hooks=build_hooks(),
