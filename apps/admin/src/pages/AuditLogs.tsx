@@ -49,13 +49,48 @@ export default function AuditLogs() {
       <h2 style={{ marginBottom: 16 }}>审计日志</h2>
       <Space style={{ marginBottom: 16 }}>
         <Select
-          placeholder="操作类型" allowClear style={{ width: 120 }}
-          options={["POST", "PUT", "PATCH", "DELETE"].map((v) => ({ value: v, label: v }))}
+          placeholder="操作类型" allowClear style={{ width: 200 }}
+          options={[
+            { value: "POST", label: "POST" },
+            { value: "PUT", label: "PUT" },
+            { value: "PATCH", label: "PATCH" },
+            { value: "DELETE", label: "DELETE" },
+            { value: "LOGIN_SUCCESS", label: "登录成功" },
+            { value: "LOGIN_FAILED", label: "登录失败" },
+            { value: "SSO_LOGIN_SUCCESS", label: "SSO登录成功" },
+            { value: "SSO_LOGIN_FAILED", label: "SSO登录失败" },
+            { value: "SSO_PASSWORD_LOGIN_SUCCESS", label: "SSO密码登录成功" },
+            { value: "SSO_PASSWORD_LOGIN_FAILED", label: "SSO密码登录失败" },
+            { value: "CONFIG_UPDATE", label: "配置更新" },
+            { value: "KNOWLEDGE_INDEX_DELETE", label: "知识库索引删除" },
+            { value: "MCP_SERVICE_CREATE", label: "MCP服务创建" },
+            { value: "MCP_SERVICE_DELETE", label: "MCP服务删除" },
+            { value: "STAGE_CHANGE", label: "阶段变更" },
+            { value: "SKILL_REVIEW", label: "技能审核" },
+            { value: "SKILL_PUBLISH", label: "技能发布" },
+            { value: "SKILL_ARCHIVE", label: "技能下架" },
+            { value: "USER_UPDATE", label: "用户更新" },
+            { value: "USER_DELETE", label: "用户删除" },
+            { value: "USER_STATUS_CHANGE", label: "用户状态变更" },
+            { value: "USER_ROLE_CHANGE", label: "用户角色变更" },
+            { value: "USER_PASSWORD_RESET", label: "用户密码重置" },
+          ]}
           onChange={setAction}
         />
         <Select
           placeholder="资源类型" allowClear style={{ width: 140 }}
-          options={["auth", "users", "projects", "files", "skills", "memory", "workflows", "admin", "config"].map((v) => ({ value: v, label: v }))}
+          options={[
+            { value: "auth", label: "认证" },
+            { value: "users", label: "用户" },
+            { value: "projects", label: "项目" },
+            { value: "knowledge", label: "知识库" },
+            { value: "skills", label: "技能" },
+            { value: "mcp_services", label: "MCP服务" },
+            { value: "workflows", label: "工作流" },
+            { value: "admin", label: "管理" },
+            { value: "config", label: "配置" },
+            { value: "sso", label: "SSO" },
+          ]}
           onChange={setResourceType}
         />
       </Space>

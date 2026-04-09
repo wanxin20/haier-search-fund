@@ -6,6 +6,7 @@ interface AuthState {
   user: UserInfo | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
+  loginWithToken: (accessToken: string, refreshToken: string, userInfo: UserInfo) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (perm: string) => boolean;
 }
@@ -14,6 +15,7 @@ const AuthContext = createContext<AuthState>({
   user: null,
   loading: true,
   login: async () => {},
+  loginWithToken: async () => {},
   logout: async () => {},
   hasPermission: () => false,
 });
@@ -63,6 +65,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const loginWithToken = useCallback(async (accessToken: string, refreshToken: string, userInfo: UserInfo) => {
+    localStorage.setItem("access_token", accessToken);
+    localStorage.setItem("refresh_token", refreshToken);
+    const perms = await fetchPermissions();
+    setUser({ ...userInfo, permissions: perms });
+  }, []);
+
   const logout = useCallback(async () => {
     const accessToken = localStorage.getItem("access_token");
     const refreshToken = localStorage.getItem("refresh_token");
@@ -92,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, hasPermission }}>
+    <AuthContext.Provider value={{ user, loading, login, loginWithToken, logout, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );

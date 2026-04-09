@@ -7,7 +7,8 @@ interface AuthContextValue {
   authenticated: boolean;
   user: CloudUser | null;
   error: string | null;
-  login: (username: string, password: string) => Promise<boolean>;
+  ssoLogin: (username: string, password: string) => Promise<boolean>;
+  startSSORedirect: () => Promise<void>;
   logout: () => Promise<void>;
 }
 

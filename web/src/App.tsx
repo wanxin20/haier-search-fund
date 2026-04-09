@@ -32,7 +32,7 @@ const modules: [ModuleType, ComponentType][] = [
 ];
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { loading, authenticated, login, error } = useAuthContext();
+  const { loading, authenticated, ssoLogin, startSSORedirect, error } = useAuthContext();
 
   if (loading) {
     return (
@@ -43,7 +43,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   }
 
   if (!authenticated) {
-    return <Login onLogin={login} loading={loading} error={error} />;
+    return <Login onSSOLogin={ssoLogin} onSSORedirect={startSSORedirect} loading={loading} error={error} />;
   }
 
   return <>{children}</>;

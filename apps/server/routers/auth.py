@@ -71,6 +71,7 @@ async def register(
         display_name=user.display_name,
         role=user.role,
         status=user.status,
+        auth_source=user.auth_source,
     )
 
 
@@ -101,6 +102,7 @@ async def me(current_user: User = Depends(get_current_user)) -> UserResponse:
         display_name=current_user.display_name,
         role=current_user.role,
         status=current_user.status,
+        auth_source=current_user.auth_source,
     )
 
 

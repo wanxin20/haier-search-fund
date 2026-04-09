@@ -20,16 +20,15 @@ export interface CloudUser {
   status: string;
 }
 
-export async function cloudLogin(
-  username: string,
-  password: string,
-): Promise<{ ok: boolean; user?: CloudUser; error?: string }> {
+type LoginResult = { ok: boolean; user?: CloudUser; error?: string };
+
+async function doLogin(endpoint: string, credentials: Record<string, string>): Promise<LoginResult> {
   try {
     const data = await jsonPost<{
       access_token: string;
       refresh_token: string;
       user: CloudUser;
-    }>('/api/auth/login', { username, password });
+    }>(endpoint, credentials);
 
     if (data.access_token) {
       storeCloudCredentials(
@@ -45,6 +44,26 @@ export async function cloudLogin(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+export function cloudLogin(username: string, password: string): Promise<LoginResult> {
+  return doLogin('/api/auth/login', { username, password });
+}
+
+export function cloudSSOLogin(username: string, password: string): Promise<LoginResult> {
+  return doLogin('/api/sso/password-login', { username, password });
+}
+
+/** 获取 IAMA SSO 授权跳转 URL */
+export async function getSSOAuthorizeUrl(redirectUri: string): Promise<{ authorize_url: string; state: string }> {
+  return jsonGet<{ authorize_url: string; state: string }>(
+    `/api/sso/authorize?redirect_uri=${encodeURIComponent(redirectUri)}`,
+  );
+}
+
+/** 用 IAMA 授权码换取本地 JWT（跳转回调模式） */
+export async function cloudSSOCallbackLogin(code: string, state: string): Promise<LoginResult> {
+  return doLogin('/api/sso/callback', { code, state });
 }
 
 export async function cloudLogout(): Promise<void> {

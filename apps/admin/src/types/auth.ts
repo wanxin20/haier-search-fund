@@ -5,6 +5,7 @@ export interface UserInfo {
   display_name: string | null;
   role: string;
   status?: string;
+  auth_source?: string;
   permissions: string[];
 }
 

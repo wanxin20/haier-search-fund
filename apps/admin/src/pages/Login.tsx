@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Card, Form, Input, Button, Typography, message } from "antd";
-import { UserOutlined, LockOutlined } from "@ant-design/icons";
+import { Card, Form, Input, Button, Typography, Divider, message } from "antd";
+import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import type { AxiosError } from "axios";
 import type { ApiErrorResponse } from "../types";
 import { useAuth } from "../contexts/AuthContext";
+import { getSSOAuthorizeUrl } from "../services/sso";
 
 const { Title } = Typography;
 
@@ -12,6 +13,7 @@ export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [ssoLoading, setSsoLoading] = useState(false);
 
   const onFinish = async (values: { username: string; password: string }) => {
     setLoading(true);
@@ -24,6 +26,19 @@ export default function Login() {
       message.error(msg);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSSOLogin = async () => {
+    setSsoLoading(true);
+    try {
+      const callbackUrl = window.location.origin + "/admin/sso/callback";
+      const { data } = await getSSOAuthorizeUrl(callbackUrl);
+      sessionStorage.setItem("sso_state", data.state);
+      window.location.href = data.authorize_url;
+    } catch {
+      message.error("获取 SSO 登录地址失败，请重试");
+      setSsoLoading(false);
     }
   };
 
@@ -46,6 +61,16 @@ export default function Login() {
             </Button>
           </Form.Item>
         </Form>
+        <Divider plain>或</Divider>
+        <Button
+          block
+          size="large"
+          icon={<SafetyCertificateOutlined />}
+          loading={ssoLoading}
+          onClick={handleSSOLogin}
+        >
+          海尔统一身份认证登录
+        </Button>
       </Card>
     </div>
   );

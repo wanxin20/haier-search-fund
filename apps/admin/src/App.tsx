@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Routes, Route, Navigate, Link, useLocation } from "react-router-dom";
 import { ConfigProvider, Layout, Menu, theme, Button } from "antd";
+import zhCN from "antd/locale/zh_CN";
 import type { ItemType } from "antd/es/menu/interface";
 import {
   DashboardOutlined,
@@ -18,6 +19,7 @@ import {
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import AuthGuard from "./components/AuthGuard";
 import Login from "./pages/Login";
+import SSOCallback from "./pages/SSOCallback";
 import Dashboard from "./pages/Dashboard";
 import Users from "./pages/Users";
 import Projects from "./pages/Projects";
@@ -135,6 +137,7 @@ function AdminLayout() {
 export default function App() {
   return (
     <ConfigProvider
+      locale={zhCN}
       theme={{
         algorithm: theme.defaultAlgorithm,
         token: { colorPrimary: "#4569D4" },
@@ -149,6 +152,7 @@ export default function App() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/sso/callback" element={<SSOCallback />} />
           <Route path="/*" element={<AdminLayout />} />
         </Routes>
       </AuthProvider>

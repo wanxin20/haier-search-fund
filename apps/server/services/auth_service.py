@@ -16,7 +16,7 @@ from apps.server.middleware.auth import (
     verify_token,
 )
 from apps.server.middleware.errors import AppError, ConflictError
-from apps.server.models.enums import UserRole, UserStatus
+from apps.server.models.enums import AuthSource, UserRole, UserStatus
 from apps.server.models.token_blacklist import TokenBlacklist
 from apps.server.models.user import User
 from apps.server.schemas.auth import TokenResponse, UserResponse
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 _DUMMY_HASH = bcrypt.hashpw(b"dummy-timing-placeholder", bcrypt.gensalt()).decode()
 
 # ── 账户锁定配置 ─────────────────────────────────────────────
-_MAX_FAILED_ATTEMPTS = 10       # 最大连续失败次数
+_MAX_FAILED_ATTEMPTS = 10  # 最大连续失败次数
 _LOCKOUT_DURATION_MINUTES = 60  # 锁定时长（分钟）
 
 
@@ -92,20 +92,42 @@ class AuthService:
 
         if not user:
             await AuthService._fail_login(
-                db, username=username, reason="用户不存在",
-                code="LOGIN_FAILED", message="用户名或密码错误", status_code=401,
-                ip_address=ip_address, user_agent=user_agent,
+                db,
+                username=username,
+                reason="用户不存在",
+                code="LOGIN_FAILED",
+                message="用户名或密码错误",
+                status_code=401,
+                ip_address=ip_address,
+                user_agent=user_agent,
+            )
+
+        # SSO 用户禁止本地密码登录
+        if user.auth_source == AuthSource.IAMA and not user.password_hash:
+            await AuthService._fail_login(
+                db,
+                username=username,
+                user_id=user.id,
+                reason="SSO 用户尝试本地密码登录",
+                code="SSO_USER_LOCAL_LOGIN",
+                message="该账号已绑定海尔统一身份认证，请使用 SSO 登录",
+                status_code=403,
+                ip_address=ip_address,
+                user_agent=user_agent,
             )
 
         if user.locked_until and user.locked_until > now:
             remaining = max(1, int((user.locked_until - now).total_seconds() / 60))
             await AuthService._fail_login(
-                db, username=username, user_id=user.id,
+                db,
+                username=username,
+                user_id=user.id,
                 reason=f"账户已锁定，剩余 {remaining} 分钟",
                 code="ACCOUNT_LOCKED",
                 message=f"账户已锁定，请 {remaining} 分钟后重试",
                 status_code=403,
-                ip_address=ip_address, user_agent=user_agent,
+                ip_address=ip_address,
+                user_agent=user_agent,
             )
 
         if not password_valid:
@@ -114,21 +136,33 @@ class AuthService:
                 user.locked_until = now + timedelta(minutes=_LOCKOUT_DURATION_MINUTES)
                 logger.warning(
                     "账户锁定: username=%s, 连续失败 %d 次，锁定 %d 分钟",
-                    username, user.failed_login_attempts, _LOCKOUT_DURATION_MINUTES,
+                    username,
+                    user.failed_login_attempts,
+                    _LOCKOUT_DURATION_MINUTES,
                 )
             await AuthService._fail_login(
-                db, username=username, user_id=user.id,
+                db,
+                username=username,
+                user_id=user.id,
                 reason=f"密码错误（第 {user.failed_login_attempts} 次）",
-                code="LOGIN_FAILED", message="用户名或密码错误", status_code=401,
-                ip_address=ip_address, user_agent=user_agent,
+                code="LOGIN_FAILED",
+                message="用户名或密码错误",
+                status_code=401,
+                ip_address=ip_address,
+                user_agent=user_agent,
             )
 
         if user.status != UserStatus.ACTIVE:
             await AuthService._fail_login(
-                db, username=username, user_id=user.id,
+                db,
+                username=username,
+                user_id=user.id,
                 reason="账户已被禁用",
-                code="ACCOUNT_DISABLED", message="账户已被禁用", status_code=403,
-                ip_address=ip_address, user_agent=user_agent,
+                code="ACCOUNT_DISABLED",
+                message="账户已被禁用",
+                status_code=403,
+                ip_address=ip_address,
+                user_agent=user_agent,
             )
 
         # 登录成功，重置失败计数
@@ -140,8 +174,12 @@ class AuthService:
         refresh_token = create_refresh_token(str(user.id))
 
         AuthService._add_login_audit(
-            db, username=username, user_id=user.id, success=True,
-            ip_address=ip_address, user_agent=user_agent,
+            db,
+            username=username,
+            user_id=user.id,
+            success=True,
+            ip_address=ip_address,
+            user_agent=user_agent,
         )
 
         return TokenResponse(
@@ -155,6 +193,7 @@ class AuthService:
                 display_name=user.display_name,
                 role=user.role,
                 status=user.status,
+                auth_source=user.auth_source,
             ),
         )
 
@@ -162,19 +201,43 @@ class AuthService:
 
     @staticmethod
     async def refresh(db: AsyncSession, refresh_token: str) -> TokenResponse:
-        """刷新 Token，旧 refresh token 立即失效（一次性使用）。"""
+        """刷新 Token，旧 refresh token 立即失效（一次性使用）。
+
+        SSO 用户刷新时额外校验 IAMA token 是否仍有效。
+        """
         payload = await verify_token(refresh_token, expected_type="refresh", db=db)
         user_id = payload.sub
         result = await db.execute(select(User).where(User.id == UUID(user_id)))
         user = result.scalar_one_or_none()
         if not user or user.status != UserStatus.ACTIVE:
             raise AppError(
-                code="REFRESH_TOKEN_EXPIRED", message="刷新令牌已过期", status_code=401,
+                code="REFRESH_TOKEN_EXPIRED",
+                message="刷新令牌已过期",
+                status_code=401,
             )
+
+        # SSO 用户：刷新时校验 IAMA token 有效性
+        if user.auth_source == AuthSource.IAMA and user.iama_access_token:
+            from apps.server.services.iama_service import IAMAService
+
+            iama_valid = await IAMAService.check_token(user.iama_access_token)
+            if not iama_valid:
+                logger.warning(
+                    "SSO 用户 IAMA token 已失效，拒绝刷新: username=%s",
+                    user.username,
+                )
+                user.iama_access_token = None
+                raise AppError(
+                    code="IAMA_TOKEN_EXPIRED",
+                    message="海尔认证已过期，请重新通过 SSO 登录",
+                    status_code=401,
+                )
 
         if payload.jti:
             await AuthService._blacklist_token(
-                db, jti=payload.jti, token_type="refresh",
+                db,
+                jti=payload.jti,
+                token_type="refresh",
                 user_id=user.id,
                 expires_at=datetime.fromtimestamp(payload.exp, tz=timezone.utc),
             )
@@ -206,7 +269,9 @@ class AuthService:
                 payload = await verify_token(token, expected_type=token_type)
                 if payload.jti:
                     await AuthService._blacklist_token(
-                        db, jti=payload.jti, token_type=token_type,
+                        db,
+                        jti=payload.jti,
+                        token_type=token_type,
                         user_id=UUID(payload.sub) if payload.sub else None,
                         expires_at=datetime.fromtimestamp(payload.exp, tz=timezone.utc),
                     )
@@ -220,11 +285,16 @@ class AuthService:
 
     @staticmethod
     async def change_password(
-        db: AsyncSession, user: User, old_password: str, new_password: str,
+        db: AsyncSession,
+        user: User,
+        old_password: str,
+        new_password: str,
     ) -> None:
         if not AuthService.verify_password(old_password, user.password_hash):
             raise AppError(
-                code="INVALID_PARAMETER", message="原密码错误", status_code=400,
+                code="INVALID_PARAMETER",
+                message="原密码错误",
+                status_code=400,
             )
         user.password_hash = AuthService.hash_password(new_password)
         await db.flush()
@@ -251,8 +321,13 @@ class AuthService:
         """
         logger.warning("登录失败: username=%s, 原因=%s", username, reason)
         AuthService._add_login_audit(
-            db, username=username, user_id=user_id, success=False,
-            reason=reason, ip_address=ip_address, user_agent=user_agent,
+            db,
+            username=username,
+            user_id=user_id,
+            success=False,
+            reason=reason,
+            ip_address=ip_address,
+            user_agent=user_agent,
         )
         await db.commit()
         raise AppError(code=code, message=message, status_code=status_code)
@@ -266,7 +341,12 @@ class AuthService:
         user_id: UUID | None,
         expires_at: datetime,
     ) -> None:
-        """将指定 Token 的 jti 写入黑名单。"""
+        """将指定 Token 的 jti 写入黑名单，已存在则跳过。"""
+        existing = await db.execute(
+            select(TokenBlacklist.id).where(TokenBlacklist.jti == jti)
+        )
+        if existing.scalar_one_or_none() is not None:
+            return
         entry = TokenBlacklist(
             jti=jti,
             token_type=token_type,

@@ -9,6 +9,12 @@ from enum import StrEnum
 
 # ── 用户相关 ──────────────────────────────────────────────────
 
+class AuthSource(StrEnum):
+    """用户认证来源"""
+    LOCAL = "local"   # 本地注册的用户
+    IAMA = "iama"     # 海尔统一身份认证用户
+
+
 class UserRole(StrEnum):
     """用户角色，权限从高到低：super_admin > admin > group_leader > developer > user（与 conventions.json 一致）"""
     SUPER_ADMIN = "super_admin"      # 系统最高权限，可管理全局配置

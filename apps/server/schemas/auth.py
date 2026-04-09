@@ -34,6 +34,7 @@ class UserResponse(BaseModel):
     display_name: str | None
     role: str
     status: str
+    auth_source: str | None = None
 
 
 class TokenResponse(BaseModel):
@@ -46,6 +47,22 @@ class TokenResponse(BaseModel):
 class LogoutRequest(BaseModel):
     access_token: str
     refresh_token: str | None = None
+
+
+class SSOAuthorizeResponse(BaseModel):
+    authorize_url: str
+    state: str
+
+
+class SSOCallbackRequest(BaseModel):
+    code: str
+    state: str | None = None
+
+
+class SSOPasswordLoginRequest(BaseModel):
+    """桌面端模式 SSO 登录 — 用 IAMA 账号密码直接认证。"""
+    username: str
+    password: str
 
 
 class TokenPayload(BaseModel):

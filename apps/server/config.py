@@ -21,6 +21,16 @@ class ServerSettings(BaseSettings):
     minio_secure: bool = False
     cors_origins: list[str] = ["*"]
     debug: bool = False
+    # ── IAMA 统一身份认证配置 ─────────────────────────────────
+    iama_env: str = "prod"  # test / prod，切换环境自动选择对应域名
+    iama_test_login_host: str = "https://iam-test.haier.net"
+    iama_test_auth_host: str = "https://iam-test.haier.net/api"
+    iama_test_client_id: str = "bff061da31270ee2f81c4d237c1bf268"
+    iama_test_client_secret: str = "34aebccd28dde23d3f6f8fd288616f3e"
+    iama_prod_login_host: str = "https://iama.haier.net"
+    iama_prod_auth_host: str = "https://iama.haier.net/api"
+    iama_prod_client_id: str = "bff061da31270ee2f81c4d237c1bf268"
+    iama_prod_client_secret: str = "34aebccd28dde23d3f6f8fd288616f3e"
     # 日志配置
     log_dir: str = "logs"
     log_max_bytes: int = 50 * 1024 * 1024  # 50MB

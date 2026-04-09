@@ -1,33 +1,26 @@
-import { useState, useEffect } from 'react';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { cloudBaseUrl, CLOUD_URL_KEY } from '../../lib/cloud-api';
-import { Server } from 'lucide-react';
+import { useState } from "react";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
+import { ShieldCheck, ExternalLink } from "lucide-react";
 
 interface LoginProps {
-  onLogin: (username: string, password: string) => Promise<boolean>;
+  onSSOLogin: (username: string, password: string) => Promise<boolean>;
+  onSSORedirect: () => Promise<void>;
   loading: boolean;
   error: string | null;
 }
 
-export default function Login({ onLogin, loading, error }: LoginProps) {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [serverUrl, setServerUrl] = useState('');
-  const [showServer, setShowServer] = useState(false);
-
-  useEffect(() => {
-    setServerUrl(cloudBaseUrl());
-  }, []);
-
+export default function Login({ onSSOLogin, onSSORedirect, loading, error }: LoginProps) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username || !password) return;
-    // 登录前保存用户设置的服务器地址
-    if (serverUrl.trim()) {
-      localStorage.setItem(CLOUD_URL_KEY, serverUrl.trim().replace(/\/+$/, ''));
-    }
-    await onLogin(username, password);
+    await onSSOLogin(username, password);
+  };
+
+  const handleSSORedirect = async () => {
+    await onSSORedirect();
   };
 
   return (
@@ -35,19 +28,19 @@ export default function Login({ onLogin, loading, error }: LoginProps) {
       <div className="w-full max-w-sm space-y-6 rounded-lg border border-zinc-800 p-8 shadow-sm">
         <div className="text-center">
           <h1 className="text-2xl font-bold tracking-tight text-zinc-50">海尔·搜索基金</h1>
-          <p className="mt-2 text-sm text-zinc-400">登录以继续</p>
+          <p className="mt-2 text-sm text-zinc-400">海尔统一身份认证登录</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <label htmlFor="username" className="text-sm font-medium text-zinc-300">
-              用户名
+              工号
             </label>
             <Input
               id="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="请输入用户名"
+              placeholder="请输入海尔工号"
               autoComplete="username"
               disabled={loading}
             />
@@ -68,37 +61,33 @@ export default function Login({ onLogin, loading, error }: LoginProps) {
             />
           </div>
 
-          {error && (
-            <p className="text-sm text-red-400">{error}</p>
-          )}
+          {error && <p className="text-sm text-red-400">{error}</p>}
 
-          <Button type="submit" className="w-full" disabled={loading || !username || !password}>
-            {loading ? '登录中...' : '登录'}
+          <Button type="submit" className="w-full cursor-pointer" disabled={loading || !username || !password}>
+            <ShieldCheck className="w-4 h-4 mr-1.5" />
+            {loading ? "登录中..." : "登录"}
           </Button>
         </form>
 
-        {/* 服务器地址设置 */}
-        <div className="border-t border-zinc-800 pt-4">
-          <button
-            type="button"
-            onClick={() => setShowServer(!showServer)}
-            className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors w-full"
-          >
-            <Server className="w-3 h-3" />
-            <span>服务器: {serverUrl || '未设置'}</span>
-          </button>
-          {showServer && (
-            <div className="mt-2">
-              <Input
-                value={serverUrl}
-                onChange={(e) => setServerUrl(e.target.value)}
-                placeholder="https://api.example.com"
-                className="text-xs h-8"
-              />
-              <p className="text-[10px] text-zinc-600 mt-1">修改后点击登录生效</p>
-            </div>
-          )}
+        <div className="relative">
+          <div className="absolute inset-0 flex items-center">
+            <span className="w-full border-t border-zinc-800" />
+          </div>
+          <div className="relative flex justify-center text-xs">
+            <span className="bg-zinc-950 px-2 text-zinc-500">或</span>
+          </div>
         </div>
+
+        <Button
+          variant="outline"
+          className="w-full border-zinc-700 text-zinc-300 hover:text-zinc-100 cursor-pointer"
+          disabled={loading}
+          onClick={handleSSORedirect}
+        >
+          <ExternalLink className="w-4 h-4 mr-1.5" />
+          跳转海尔统一认证页面登录
+        </Button>
+
       </div>
     </div>
   );

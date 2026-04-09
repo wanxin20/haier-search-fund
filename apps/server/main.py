@@ -27,6 +27,7 @@ from apps.server.routers import (
     projects,
     roles,
     skills,
+    sso,
     sync,
     users,
     workflows,
@@ -104,10 +105,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         stop_token_cleanup,
     )
 
-    cleanup_task = start_token_cleanup(interval_seconds=3600)
+    cleanup_task = start_token_cleanup(interval_seconds=600)
     logger.info("Token blacklist cleanup task started.")
 
+    # 启动 IAMA token 定期校验任务（每小时校验一次）
+    from apps.server.services.iama_token_check import (
+        start_iama_token_check,
+        stop_iama_token_check,
+    )
+
+    iama_check_task = start_iama_token_check(interval_seconds=3600)
+    logger.info("IAMA token check task started.")
+
     yield
+
+    # 优雅关闭 IAMA token 校验任务
+    await stop_iama_token_check(iama_check_task)
+    logger.info("IAMA token check task stopped.")
 
     # 优雅关闭清理任务
     await stop_token_cleanup(cleanup_task)
@@ -160,6 +174,7 @@ app.include_router(sync.router)
 app.include_router(admin.router)
 app.include_router(config_api.router)
 app.include_router(mcp_services.router)
+app.include_router(sso.router)
 
 
 @app.get("/")
