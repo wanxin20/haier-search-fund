@@ -15,6 +15,33 @@ export interface CloudSkill {
   is_public: boolean;
 }
 
+export interface SkillTimelineStep {
+  step: number;
+  title: string;
+}
+
+export interface SkillFile {
+  id: string;
+  file_type: string;
+  file_path: string;
+  file_name: string;
+  content: string | null;
+  mime_type: string | null;
+  size: number;
+  created_at: string | null;
+}
+
+export interface SkillDetail extends CloudSkill {
+  content: string;
+  license: string | null;
+  compatibility: string | null;
+  allowed_tools: string | null;
+  tags: string[] | null;
+  created_at: string | null;
+  workflow_timeline: SkillTimelineStep[];
+  files: SkillFile[];
+}
+
 export interface CloudSkillCategory {
   id: string;
   code: string;
@@ -34,7 +61,7 @@ export async function getCloudCategories(): Promise<CloudSkillCategory[]> {
   return data.categories;
 }
 
-export async function getSkillDetail(id: string): Promise<CloudSkill> {
+export async function getSkillDetail(id: string): Promise<SkillDetail> {
   return jsonGet(`/api/skills/${id}`);
 }
 

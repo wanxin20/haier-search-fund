@@ -381,7 +381,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
       >
         {(['results', 'workspace'] as const).map((tab) => {
           const isActive = activeTab === tab;
-          const label = tab === 'results' ? '结果' : '项目空间';
+          const label = tab === 'results' ? '结果' : '本地项目文件';
           const count = tab === 'results' ? artifacts.length : 0;
           return (
             <button

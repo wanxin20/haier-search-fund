@@ -14,6 +14,7 @@ import { Console } from './modules/Console/Console';
 import { McpServices } from './modules/McpServices/McpServices';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
+import { GlobalToastProvider } from './components/GlobalToast';
 import { AuthProvider, useAuthContext } from './contexts/AuthContext';
 import { ProjectProvider } from './contexts/ProjectContext';
 import { useClientConfig } from './hooks/useClientConfig';
@@ -79,6 +80,7 @@ export default function App() {
     <AuthProvider>
       <TooltipProvider>
         <ConfirmDialogProvider>
+          <GlobalToastProvider>
           <AuthGuard>
           <ProjectProvider>
             <div className="flex h-screen w-full bg-zinc-950 text-zinc-50 overflow-hidden font-sans">
@@ -96,6 +98,7 @@ export default function App() {
             </div>
           </ProjectProvider>
           </AuthGuard>
+          </GlobalToastProvider>
         </ConfirmDialogProvider>
       </TooltipProvider>
     </AuthProvider>

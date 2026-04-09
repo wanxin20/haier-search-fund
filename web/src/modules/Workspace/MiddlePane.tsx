@@ -267,13 +267,13 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                 </div>
               )}
             <div className="max-w-3xl mx-auto relative">
-              <div className="relative rounded-2xl border bg-white focus-within:ring-1 focus-within:ring-indigo-500/40 focus-within:border-indigo-500/30 transition-all" style={{ borderColor: 'rgba(77,108,248,0.12)', boxShadow: 'var(--glass-shadow, 0 4px 16px rgba(77,108,248,0.06))' }}>
+              <div className="relative rounded-2xl border bg-white shadow-[0_4px_16px_rgba(77,108,248,0.06)] focus-within:ring-1 focus-within:ring-indigo-500/40 focus-within:border-indigo-500/30 transition-all" style={{ borderColor: 'rgba(77,108,248,0.12)' }}>
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={isRunning ? '可以继续输入下一个问题...' : '发送消息给 Agent...'}
-                  className="w-full bg-transparent border-0 focus:ring-0 resize-none px-4 py-2.5 text-zinc-100 placeholder:text-zinc-400 min-h-[44px] max-h-[160px] text-sm leading-relaxed"
+                  className="w-full bg-transparent border-0 focus:ring-0 focus:outline-none resize-none px-4 py-2.5 text-zinc-100 placeholder:text-zinc-400 min-h-[44px] max-h-[160px] text-sm leading-relaxed"
                   rows={1}
                   aria-label="输入消息"
                 />

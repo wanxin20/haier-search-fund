@@ -35,9 +35,11 @@ export default function ProjectSelector({
 
   const handleAdd = async () => {
     if (!newName.trim()) return;
-    await onAdd(newName.trim());
-    setNewName('');
-    setAdding(false);
+    try {
+      await onAdd(newName.trim());
+      setNewName('');
+      setAdding(false);
+    } catch { /* toast 由 useProjects 处理 */ }
   };
 
   const handleDelete = async (p: Project, e: React.MouseEvent) => {
@@ -48,7 +50,9 @@ export default function ProjectSelector({
       confirmLabel: '删除',
       variant: 'destructive',
     });
-    if (ok) await onDeleteProject(p.id);
+    if (ok) {
+      try { await onDeleteProject(p.id); } catch { /* toast 由 useProjects 处理 */ }
+    }
   };
 
   return (

@@ -66,6 +66,7 @@ class SessionMapper:
                 ("total_output_tokens", "INTEGER NOT NULL DEFAULT 0"),
                 ("total_cost_usd", "REAL NOT NULL DEFAULT 0"),
                 ("last_model", "TEXT NOT NULL DEFAULT ''"),
+                ("updated_at", "TIMESTAMP DEFAULT ''"),
             ]:
                 if col not in cols:
                     conn.execute(
@@ -79,7 +80,8 @@ class SessionMapper:
         with self._conn() as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO session_map "
-                "(sdk_session_id, project_id, user_id, title) VALUES (?, ?, ?, ?)",
+                "(sdk_session_id, project_id, user_id, title, updated_at) "
+                "VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
                 (sdk_session_id, project_id, user_id, title),
             )
 
@@ -101,7 +103,7 @@ class SessionMapper:
         当 user_id 为空时，返回所有会话（向下兼容）。
         """
         _cols = (
-            "sdk_session_id, project_id, user_id, title, created_at, "
+            "sdk_session_id, project_id, user_id, title, created_at, updated_at, "
             "last_input_tokens, total_output_tokens, total_cost_usd, last_model"
         )
         with self._conn() as conn:
@@ -109,13 +111,13 @@ class SessionMapper:
                 rows = conn.execute(
                     f"SELECT {_cols} FROM session_map "
                     "WHERE project_id = ? AND user_id IN (?, '') "
-                    "ORDER BY created_at DESC",
+                    "ORDER BY COALESCE(updated_at, created_at) DESC",
                     (project_id, user_id),
                 ).fetchall()
             else:
                 rows = conn.execute(
                     f"SELECT {_cols} FROM session_map "
-                    "WHERE project_id = ? ORDER BY created_at DESC",
+                    "WHERE project_id = ? ORDER BY COALESCE(updated_at, created_at) DESC",
                     (project_id,),
                 ).fetchall()
         return [dict(r) for r in rows]
@@ -139,7 +141,8 @@ class SessionMapper:
                 "last_input_tokens = ?, "
                 "total_output_tokens = total_output_tokens + ?, "
                 "total_cost_usd = total_cost_usd + ?, "
-                "last_model = CASE WHEN ? != '' THEN ? ELSE last_model END "
+                "last_model = CASE WHEN ? != '' THEN ? ELSE last_model END, "
+                "updated_at = CURRENT_TIMESTAMP "
                 "WHERE sdk_session_id = ?",
                 (input_tokens, output_tokens, cost_usd, model, model, sdk_session_id),
             )

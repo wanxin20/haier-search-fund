@@ -1,15 +1,16 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Loader2, CheckCircle2, AlertCircle, Terminal, Check,
+  FileText, Shield, Wrench, Tag, Clock, Download, ArrowLeft,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ScrollArea } from '../../components/ui/scroll-area';
-import {
-  Sheet, SheetContent, SheetHeader, SheetTitle,
-} from '../../components/ui/sheet';
 import { getCloudSkills, type CloudSkill, type CloudSkillCategory } from '../../lib/cloud-api';
+import { formatSize } from '../../lib/utils';
+import { getSkillDetail, type SkillDetail } from '../../lib/services/cloud-skills';
 import { getSkills, installSkillLocal } from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
+import { MarkdownContent } from '../../components/MarkdownContent';
 
 const NO_DESC = '暂无描述';
 
@@ -88,61 +89,65 @@ function SkillCard({
   );
 }
 
-/* ── 详情抽屉 ─────────────────────────────────────── */
+/* ── 全页详情视图 ─────────────────────────────────── */
 
-function DetailSheet({
-  skill, open, onOpenChange, installed, installing, onInstall,
+type DetailTab = 'overview' | 'content' | 'files';
+
+function SkillDetailView({
+  skill, onBack, installed, installing, onInstall,
 }: {
-  skill: CloudSkill | null;
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
+  skill: CloudSkill;
+  onBack: () => void;
   installed: boolean;
   installing: boolean;
   onInstall: () => void;
 }) {
-  if (!skill) return null;
+  const [detail, setDetail] = useState<SkillDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+
+  useEffect(() => {
+    let stale = false;
+    setDetailLoading(true);
+    getSkillDetail(skill.id)
+      .then(d => { if (!stale) setDetail(d); })
+      .catch(() => { if (!stale) setDetail(null); })
+      .finally(() => { if (!stale) setDetailLoading(false); });
+    return () => { stale = true; };
+  }, [skill.id]);
+
+  const tabs: { key: DetailTab; label: string; show: boolean }[] = [
+    { key: 'overview', label: '概览', show: true },
+    { key: 'content', label: '指令内容', show: !!detail?.content },
+    { key: 'files', label: `附件${detail?.files.length ? ` (${detail.files.length})` : ''}`, show: !!detail?.files.length },
+  ];
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="bg-white border-gray-200">
-        <SheetHeader className="pb-0">
-          <div className="flex items-center gap-4">
-            <SkillIcon name={skill.name} size={44} />
-            <div className="min-w-0">
-              <SheetTitle className="text-gray-900 text-lg">
-                {skill.name}
-              </SheetTitle>
-              <p className="text-xs text-gray-400 mt-1">
-                {skill.slug} &middot; v{skill.version}
-              </p>
-            </div>
+    <div className="h-full flex flex-col">
+      {/* 顶栏 */}
+      <div className="shrink-0 px-8 py-5 border-b border-gray-100">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={onBack}
+            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <SkillIcon name={skill.name} size={48} />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-semibold text-gray-900">{skill.name}</h1>
+            <p className="text-sm text-gray-400 mt-0.5">
+              {skill.slug} &middot; v{skill.version}
+              {detail?.license && <> &middot; {detail.license}</>}
+            </p>
           </div>
-        </SheetHeader>
-
-        <div className="px-4 mt-4 space-y-5">
-          <p className="text-sm text-gray-500 leading-relaxed">
-            {skill.description || NO_DESC}
-          </p>
-
-          <div className="grid grid-cols-3 gap-3">
-            {([
-              ['下载量', String(skill.downloads)],
-              ['分类', skill.category || '未分类'],
-              ['可见性', skill.is_public ? '公开' : '私有'],
-            ] as const).map(([label, val]) => (
-              <div key={label} className="p-3 rounded-lg bg-gray-50 border border-gray-100">
-                <div className="text-[11px] text-gray-400 mb-1">{label}</div>
-                <div className="text-sm font-semibold text-gray-800">{val}</div>
-              </div>
-            ))}
-          </div>
-
           {installed ? (
-            <div className="flex items-center gap-2 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-600">
+            <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-600 shrink-0">
               <CheckCircle2 className="w-4 h-4" /> 已安装
             </div>
           ) : (
             <Button
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white h-10"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white h-9 px-5 shrink-0"
               disabled={installing}
               onClick={onInstall}
             >
@@ -152,8 +157,161 @@ function DetailSheet({
             </Button>
           )}
         </div>
-      </SheetContent>
-    </Sheet>
+
+        {/* Tab 栏 */}
+        <div className="flex items-center gap-6 mt-4">
+          {tabs.filter(t => t.show).map(t => {
+            const active = activeTab === t.key;
+            return (
+              <button
+                key={t.key}
+                onClick={() => setActiveTab(t.key)}
+                className={`relative pb-2.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                  active ? 'text-gray-900' : 'text-gray-400 hover:text-gray-600'
+                }`}
+              >
+                {t.label}
+                {active && <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-500 rounded-full" />}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 内容区 */}
+      {detailLoading ? (
+        <div className="flex-1 flex items-center justify-center">
+          <Loader2 className="w-6 h-6 text-indigo-500 animate-spin" />
+        </div>
+      ) : (
+        <ScrollArea className="flex-1">
+          <div className="px-8 py-6 max-w-4xl">
+
+            {/* ── 概览 Tab ── */}
+            {activeTab === 'overview' && (
+              <div className="space-y-8">
+                {/* 描述 */}
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-700 mb-2">描述</h3>
+                  <p className="text-sm text-gray-500 leading-relaxed">
+                    {skill.description || NO_DESC}
+                  </p>
+                </div>
+
+                {/* 统计卡片 */}
+                <div className="grid grid-cols-4 gap-4">
+                  {([
+                    [Download, '下载量', String(skill.downloads)],
+                    [Tag, '分类', skill.category || '未分类'],
+                    [Shield, '可见性', skill.is_public ? '公开' : '私有'],
+                    [Clock, '版本', `v${skill.version}`],
+                  ] as const).map(([Icon, label, val]) => (
+                    <div key={label} className="p-4 rounded-xl bg-gray-50 border border-gray-100">
+                      <div className="text-xs text-gray-400 mb-1.5 flex items-center gap-1.5">
+                        <Icon className="w-3.5 h-3.5" />{label}
+                      </div>
+                      <div className="text-base font-semibold text-gray-800">{val}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* 详细属性 */}
+                {detail && (
+                  <div className="grid grid-cols-2 gap-x-12 gap-y-4">
+                    {detail.compatibility && (
+                      <div>
+                        <div className="text-xs text-gray-400 mb-1 flex items-center gap-1"><Wrench className="w-3 h-3" />兼容性</div>
+                        <div className="text-sm text-gray-700">{detail.compatibility}</div>
+                      </div>
+                    )}
+                    {detail.created_at && (
+                      <div>
+                        <div className="text-xs text-gray-400 mb-1 flex items-center gap-1"><Clock className="w-3 h-3" />创建时间</div>
+                        <div className="text-sm text-gray-700">{new Date(detail.created_at).toLocaleDateString('zh-CN')}</div>
+                      </div>
+                    )}
+                    {detail.allowed_tools && (
+                      <div className="col-span-2">
+                        <div className="text-xs text-gray-400 mb-1.5 flex items-center gap-1"><Wrench className="w-3 h-3" />预授权工具</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {detail.allowed_tools.split(',').map(t => (
+                            <span key={t.trim()} className="px-2 py-1 rounded-md bg-indigo-50 text-indigo-600 text-xs font-mono">
+                              {t.trim()}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {detail.tags && detail.tags.length > 0 && (
+                      <div className="col-span-2">
+                        <div className="text-xs text-gray-400 mb-1.5 flex items-center gap-1"><Tag className="w-3 h-3" />标签</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {detail.tags.map(t => (
+                            <span key={t} className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 text-xs">
+                              {t}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 工作流时间线 */}
+                {detail && detail.workflow_timeline.length > 0 && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-700 mb-4">工作流程</h3>
+                    <div className="space-y-0">
+                      {detail.workflow_timeline.map((s, i) => (
+                        <div key={s.step} className="flex items-start gap-3">
+                          <div className="flex flex-col items-center">
+                            <div className="w-7 h-7 rounded-full bg-indigo-50 border-2 border-indigo-200 flex items-center justify-center text-xs font-bold text-indigo-500 shrink-0">
+                              {s.step}
+                            </div>
+                            {i < detail.workflow_timeline.length - 1 && (
+                              <div className="w-px h-5 bg-gray-200" />
+                            )}
+                          </div>
+                          <span className="text-sm text-gray-700 pt-1">{s.title}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── 指令内容 Tab ── */}
+            {activeTab === 'content' && detail?.content && (
+              <div className="prose prose-sm prose-gray max-w-none">
+                <MarkdownContent content={detail.content} />
+              </div>
+            )}
+
+            {/* ── 附件 Tab ── */}
+            {activeTab === 'files' && detail && detail.files.length > 0 && (
+              <div className="space-y-3">
+                {detail.files.map(f => (
+                  <div key={f.id} className="flex items-center gap-3 p-4 rounded-xl bg-gray-50 border border-gray-100">
+                    <div className="w-10 h-10 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
+                      <FileText className="w-5 h-5 text-gray-400" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-gray-700 truncate">{f.file_name}</div>
+                      <div className="text-xs text-gray-400 mt-0.5">
+                        {f.file_type} &middot; {formatSize(f.size)}
+                        {f.file_path && <> &middot; {f.file_path}</>}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+          </div>
+        </ScrollArea>
+      )}
+    </div>
   );
 }
 
@@ -272,12 +430,23 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
     );
   }
 
+  /* ── 详情页覆盖列表 ── */
+  if (selectedSkill) {
+    return (
+      <SkillDetailView
+        skill={selectedSkill}
+        onBack={() => setSelectedSkill(null)}
+        installed={installedIds.has(selectedSkill.id)}
+        installing={installingId === selectedSkill.id}
+        onInstall={() => handleInstall(selectedSkill)}
+      />
+    );
+  }
+
   return (
-    <div className="h-full relative">
+    <div className="h-full">
       <ScrollArea className="h-full">
         <div className="px-8 py-5 space-y-5">
-
-          {/* ── 类别 tab 栏 ── */}
           <section>
             <div className="flex items-center gap-6 border-b border-gray-100 mb-4">
               {categoryPills.map(item => {
@@ -318,16 +487,6 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
           </section>
         </div>
       </ScrollArea>
-
-      {/* ── 详情抽屉 ── */}
-      <DetailSheet
-        skill={selectedSkill}
-        open={selectedSkill !== null}
-        onOpenChange={(v) => { if (!v) setSelectedSkill(null); }}
-        installed={selectedSkill ? installedIds.has(selectedSkill.id) : false}
-        installing={selectedSkill ? installingId === selectedSkill.id : false}
-        onInstall={() => selectedSkill && handleInstall(selectedSkill)}
-      />
     </div>
   );
 }

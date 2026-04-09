@@ -239,8 +239,10 @@ class AgentEngine:
         try:
             client = await pool.acquire(correlation_id, options)
             try:
-                # 有附件时用结构化消息（伪装 tool_result），无附件时用纯字符串
-                prompt = self._build_query_prompt(user_message, ctx, self.session_id)
+                # 有附件时按文件类型和模型选择注入策略，无附件时用纯字符串
+                prompt = self._build_query_prompt(
+                    user_message, ctx, self.session_id, model=model,
+                )
                 await client.query(prompt, session_id=self.session_id)
 
                 response_parts: list[str] = []
@@ -264,19 +266,24 @@ class AgentEngine:
                         continue
 
                     msg_type_name = type(message).__name__
+                    # StreamEvent 的逐 token delta 日志量极大，只记录非 delta 事件
                     if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug(
-                            "sdk_message",
-                            msg_type=msg_type_name,
-                            preview=str(message)[:300],
-                        )
+                        if isinstance(message, StreamEvent):
+                            evt_type = message.event.get("type", "")
+                            if evt_type != "content_block_delta":
+                                logger.debug("sdk_message", msg_type=msg_type_name,
+                                             event_type=evt_type, preview=str(message)[:300])
+                        else:
+                            logger.debug("sdk_message", msg_type=msg_type_name,
+                                         preview=str(message)[:300])
                     if isinstance(message, StreamEvent):
                         streamed_text = True
                     if isinstance(message, AssistantMessage):
                         actual_model = getattr(message, "model", None) or actual_model
 
                     sse_events = self._event_converter.convert(message)
-                    if sse_events and logger.isEnabledFor(logging.DEBUG):
+                    # StreamEvent 的逐 token SSE 事件（thinking/text delta）量极大，不记日志
+                    if sse_events and logger.isEnabledFor(logging.DEBUG) and not isinstance(message, StreamEvent):
                         logger.debug(
                             "sse_events_produced",
                             msg_type=msg_type_name,
@@ -471,11 +478,15 @@ class AgentEngine:
     @staticmethod
     def _build_query_prompt(
         user_message: str, context: dict[str, Any], session_id: str,
+        *, model: str = "",
     ) -> str | AsyncIterator[dict[str, Any]]:
         """构建发给 SDK 的 prompt。
 
         无附件 → 返回纯字符串。
-        有附件 → 返回 AsyncIterable，将文件内容伪装为 Read 工具的 tool_result。
+        有附件 → 按文件类型和模型选择最优注入策略：
+          - 文本文件：XML 标签包裹，返回纯字符串（全模型兼容）
+          - 图片 + Claude：image content block，返回 AsyncIterable（原生视觉）
+          - 图片 + 非 Claude：文本提示，返回纯字符串（安全降级）
         同一 session 中重复引用的文件只注入简短提示，不重复发送完整内容。
         """
         attached = context.get("attached_files")
@@ -502,70 +513,69 @@ class AgentEngine:
         if not file_entries:
             return user_message
 
-        # 有附件：构造结构化消息流
-        async def _message_stream() -> AsyncIterator[dict[str, Any]]:
-            content_blocks: list[dict[str, Any]] = []
+        is_claude = "claude" in model.lower()
+        has_images = any(
+            fe["content_type"] == "image" and not fe["already_injected"]
+            for fe in file_entries
+        )
 
-            for i, fe in enumerate(file_entries):
-                tool_id = f"prefetch_file_{i}"
-                name = fe["name"]
+        def _text_block(fe: dict[str, Any]) -> str:
+            """构建单个文件的纯文本表示，同时标记已注入状态。"""
+            name = fe["name"]
+            if fe["already_injected"]:
+                return f"[文件 {name} 的完整内容已在本次对话的上文中提供，请直接引用。]"
+            if fe["content_type"] == "image":
+                _track_injected_file(session_id, fe["file_id"])
+                return f"[图片文件: {name}（当前模型不支持直接查看图片）]"
+            _track_injected_file(session_id, fe["file_id"])
+            content = fe["content"]
+            if fe["truncated"]:
+                content += (
+                    f"\n\n[文件已截断，仅显示前 {len(fe['content'])} 字符。"
+                    "如需查看更多内容，请使用 Read 工具指定 offset 和 limit 读取后续部分。]"
+                )
+            return f'<attached_file name="{name}">\n{content}\n</attached_file>'
 
-                # 伪造 tool_use：模拟 Read 工具调用
-                content_blocks.append({
-                    "type": "tool_use",
-                    "id": tool_id,
-                    "name": "Read",
-                    "input": {"file_path": name},
-                })
-
-                if fe["already_injected"]:
-                    # 同会话重复引用：只发简短提示，省 token
-                    content_blocks.append({
-                        "type": "tool_result",
-                        "tool_use_id": tool_id,
-                        "content": f"[文件 {name} 的完整内容已在本次对话的上文中提供，内容不变，请直接引用。]",
-                    })
-                elif fe["content_type"] == "image":
-                    # 图片：tool_result 包含 image block
-                    content_blocks.append({
-                        "type": "tool_result",
-                        "tool_use_id": tool_id,
-                        "content": [
-                            {"type": "image", "source": {
+        # ── 路径 A：有图片且使用 Claude → AsyncIterator + image block ──
+        if has_images and is_claude:
+            async def _message_stream() -> AsyncIterator[dict[str, Any]]:
+                content_blocks: list[dict[str, Any]] = []
+                for fe in file_entries:
+                    if fe["content_type"] == "image" and not fe["already_injected"]:
+                        content_blocks.append({
+                            "type": "image",
+                            "source": {
                                 "type": "base64",
                                 "media_type": fe["media_type"],
                                 "data": fe["content"],
-                            }},
-                            {"type": "text", "text": f"[图片文件: {name}]"},
-                        ],
-                    })
-                    _track_injected_file(session_id, fe["file_id"])
-                else:
-                    # 文本：tool_result 为完整内容
-                    result_text = fe["content"]
-                    if fe["truncated"]:
-                        result_text += (
-                            f"\n\n[文件已截断，仅显示前 {len(fe['content'])} 字符。"
-                            "如需查看更多内容，请使用 Read 工具指定 offset 和 limit 读取后续部分。]"
-                        )
-                    content_blocks.append({
-                        "type": "tool_result",
-                        "tool_use_id": tool_id,
-                        "content": result_text,
-                    })
-                    _track_injected_file(session_id, fe["file_id"])
+                            },
+                        })
+                        content_blocks.append({
+                            "type": "text",
+                            "text": f"[图片文件: {fe['name']}]",
+                        })
+                        _track_injected_file(session_id, fe["file_id"])
+                    else:
+                        content_blocks.append({
+                            "type": "text",
+                            "text": _text_block(fe),
+                        })
 
-            # 最后追加用户的文本消息
-            content_blocks.append({"type": "text", "text": user_message})
+                content_blocks.append({"type": "text", "text": user_message})
 
-            yield {
-                "type": "user",
-                "message": {"role": "user", "content": content_blocks},
-                "parent_tool_use_id": None,
-                "session_id": session_id,
-            }
+                yield {
+                    "type": "user",
+                    "message": {"role": "user", "content": content_blocks},
+                    "parent_tool_use_id": None,
+                    "session_id": session_id,
+                }
 
-        return _message_stream()
+            return _message_stream()
+
+        # ── 路径 B：纯文本 / 非 Claude → 拼接字符串 ──────────────
+        parts = [_text_block(fe) for fe in file_entries]
+        parts.append(user_message)
+        return "\n\n".join(parts)
 
     def _build_system_prompt(
         self, user_message: str, context: dict[str, Any],

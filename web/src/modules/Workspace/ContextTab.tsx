@@ -9,6 +9,8 @@ import { formatSize } from '../../lib/utils';
 import type { SessionUsage } from '../../lib/api';
 import type { InjectedFile } from './Workspace';
 
+const TZ = 'Asia/Shanghai';
+
 function formatTokens(n: number): string {
   if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
   if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
@@ -36,11 +38,12 @@ interface ContextTabProps {
   projectId: string;
   userId: string;
   currentSessionId: string | null;
+  isRunning: boolean;
   onSwitchSession: (sessionId: string, usage?: SessionUsage | null) => Promise<void>;
   onNewSession: () => void;
 }
 
-export function ContextTab({ injectedFiles, usage, projectId, userId, currentSessionId, onSwitchSession, onNewSession }: ContextTabProps) {
+export function ContextTab({ injectedFiles, usage, projectId, userId, currentSessionId, isRunning, onSwitchSession, onNewSession }: ContextTabProps) {
   const {
     sessions, loading: sessionsLoading,
     renamingId, renameValue, setRenameValue,
@@ -48,7 +51,7 @@ export function ContextTab({ injectedFiles, usage, projectId, userId, currentSes
     startRename: handleStartRename,
     confirmRename: handleConfirmRename,
     cancelRename,
-  } = useSessionList({ projectId, userId, currentSessionId, onSwitchSession, onNewSession });
+  } = useSessionList({ projectId, userId, currentSessionId, isRunning, onSwitchSession, onNewSession });
 
   const MAX_CONTEXT = 200_000;
   const { contextTokens, contextPct } = useMemo(() => {
@@ -61,9 +64,9 @@ export function ContextTab({ injectedFiles, usage, projectId, userId, currentSes
     const d = new Date(dateStr);
     const now = new Date();
     const diff = now.getTime() - d.getTime();
-    if (diff < 86400000) return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-    if (diff < 604800000) return d.toLocaleDateString('zh-CN', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-    return d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+    if (diff < 86400000) return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+    if (diff < 604800000) return d.toLocaleDateString('zh-CN', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: TZ });
+    return d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: TZ });
   };
 
   return (
@@ -131,7 +134,9 @@ export function ContextTab({ injectedFiles, usage, projectId, userId, currentSes
                 )}
                 {sessions.map(s => {
                   const isActive = s.session_id === currentSessionId;
-                  const fullTitle = `${s.title || '未命名会话'} — ${formatSessionDate(s.created_at)}`;
+                  const displayTitle = s.title || '未命名会话';
+                  const timeStr = formatSessionDate(s.updated_at || s.created_at);
+                  const fullTitle = `${displayTitle} — ${timeStr}`;
                   return (
                     <div
                       key={s.session_id}
@@ -143,8 +148,8 @@ export function ContextTab({ injectedFiles, usage, projectId, userId, currentSes
                           : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 border-l-2 border-transparent'
                       }`}
                     >
-                      <span className="truncate flex-1 min-w-0">{s.title || '未命名会话'}</span>
-                      <span className="text-zinc-600 text-xs ml-2 shrink-0">{formatSessionDate(s.created_at)}</span>
+                      <span className="truncate flex-1 min-w-0">{displayTitle}</span>
+                      <span className="text-zinc-600 text-xs ml-2 shrink-0">{timeStr}</span>
                     </div>
                   );
                 })}
@@ -221,7 +226,6 @@ export function ContextTab({ injectedFiles, usage, projectId, userId, currentSes
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500">
                 <span>输入: {formatTokens(usage.inputTokens)}</span>
                 <span>输出: {formatTokens(usage.outputTokens)}</span>
-                {usage.costUsd > 0 && <span className="text-amber-400">${usage.costUsd.toFixed(4)}</span>}
               </div>
             )}
             <div className="flex items-center gap-2 text-xs">

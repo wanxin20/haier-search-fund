@@ -31,6 +31,7 @@ class SessionInfo(BaseModel):
     project_id: str
     title: str
     created_at: str
+    updated_at: str
     usage: SessionUsage | None = None
 
 
@@ -76,6 +77,7 @@ def create_sessions_router() -> APIRouter:
             project_id=r["project_id"],
             title=r["title"] or "",
             created_at=r["created_at"] or "",
+            updated_at=r.get("updated_at") or r["created_at"] or "",
             usage=usage,
         )
 

@@ -106,6 +106,7 @@ export function Workspace() {
                 projectId={projectId}
                 userId={userId}
                 currentSessionId={agent.sessionId}
+                isRunning={agent.isRunning}
                 onSwitchSession={agent.switchSession}
                 onNewSession={agent.newSession}
               />

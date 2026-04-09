@@ -238,6 +238,7 @@ export interface SessionInfo {
   project_id: string;
   title: string;
   created_at: string;
+  updated_at: string;
   usage?: SessionUsage | null;
 }
 
