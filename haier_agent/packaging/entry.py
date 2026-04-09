@@ -27,7 +27,10 @@ if sys.platform == "win32" and getattr(sys, "frozen", False):
 
     _sp.Popen.__init__ = _patched_popen_init  # type: ignore[assignment]
 
-# ── 1. 安全重定向 stdout/stderr ──────────────────────────────────
+# ── 1. 禁用 CLI 终端标题（防止控制台标题显示 "claude"）─────────
+os.environ.setdefault("CLAUDE_CODE_DISABLE_TERMINAL_TITLE", "1")
+
+# ── 2. 安全重定向 stdout/stderr ──────────────────────────────────
 # PyInstaller console=False 时 sys.stdout/stderr 为 None，
 # logging.StreamHandler(sys.stderr) 尝试 .write() 会抛 AttributeError。
 # 必须在任何 import haier_agent 之前完成重定向。

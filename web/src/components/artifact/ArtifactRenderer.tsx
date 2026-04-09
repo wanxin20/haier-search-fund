@@ -15,7 +15,7 @@ export function ArtifactRenderer({ artifact }: ArtifactRendererProps) {
   switch (artifact_type) {
     case 'echarts':
       if (data.option) {
-        return <EchartsView option={data.option as Record<string, unknown>} />;
+        return <EchartsView option={data.option as Record<string, unknown>} height={typeof data.height === 'number' ? data.height : undefined} />;
       }
       break;
 

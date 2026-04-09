@@ -11,6 +11,7 @@ import { SkillsHub } from './modules/SkillsHub/SkillsHub';
 import { Workflow } from './modules/Workflow/Workflow';
 import { DataVFS } from './modules/DataVFS/DataVFS';
 import { Console } from './modules/Console/Console';
+import { McpServices } from './modules/McpServices/McpServices';
 import { TooltipProvider } from './components/ui/tooltip';
 import { ConfirmDialogProvider } from './components/ConfirmDialog';
 import { AuthProvider, useAuthContext } from './contexts/AuthContext';
@@ -21,13 +22,14 @@ import { useTheme } from './hooks/useTheme';
 import { initCloudUrl } from './lib/cloud-api';
 import { getHealth } from './lib/api';
 
-export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'console';
+export type ModuleType = 'workspace' | 'skills' | 'workflow' | 'data' | 'mcp' | 'console';
 
 const modules: [ModuleType, ComponentType][] = [
   ['workspace', Workspace],
   ['skills', SkillsHub],
   ['workflow', Workflow],
   ['data', DataVFS],
+  ['mcp', McpServices],
   ['console', Console],
 ];
 

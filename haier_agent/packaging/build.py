@@ -74,7 +74,7 @@ def bundle_claude_cli() -> None:
     if not cli_path:
         print("  Warning: 未找到 claude CLI，跳过捆绑。用户需自行安装 Claude Code。")
         return
-    dest = ROOT / "dist" / ("claude.exe" if sys.platform == "win32" else "claude")
+    dest = ROOT / "dist" / ("haier-engine.exe" if sys.platform == "win32" else "haier-engine")
     _shutil.copy2(cli_path, dest)
     size_mb = dest.stat().st_size / 1024 / 1024
     print(f"  已捆绑 Claude CLI: {dest} ({size_mb:.0f} MB)")

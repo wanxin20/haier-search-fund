@@ -43,7 +43,7 @@ export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, us
           </TabsList>
         </div>
 
-        <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 px-2 py-3">
+        <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 px-4 py-3">
           <FilesTab onInjectFile={onInjectFile} />
         </TabsContent>
 

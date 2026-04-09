@@ -11,12 +11,11 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
-import mimetypes
 import os
 import tempfile
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 import httpx
@@ -32,8 +31,14 @@ _MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
 # 图片发给 API 的 base64 大小上限（5MB raw ≈ 3.75MB 留余量）
 _MAX_IMAGE_RAW_BYTES = 3_750_000
 
-# 支持的图片扩展名
-_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+# 支持的图片扩展名及 MIME 映射（不依赖系统 mimetypes，确保 .webp 等覆盖）
+_IMAGE_MIME: dict[str, str] = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
 
 
 # ── 解析结果 ──────────────────────────────────────────────────────
@@ -138,10 +143,10 @@ async def fetch_and_parse(
         return ParseResult(ok=False, content=f"文件下载失败: {exc}")
 
     # 根据类型分派：图片 or 文档
-    if ext in _IMAGE_EXTENSIONS:
-        result = _process_image(content_bytes, ext, filename)
+    if ext in _IMAGE_MIME:
+        result = _process_image(content_bytes, ext)
     else:
-        result = await _process_document(content_bytes, ext, filename)
+        result = await _process_document(content_bytes, ext)
 
     # 成功则存缓存
     if result.ok:
@@ -171,7 +176,7 @@ async def _download(client: httpx.AsyncClient, server_url: str, file_id: str) ->
 # ── 文档解析 ──────────────────────────────────────────────────────
 
 
-async def _process_document(data: bytes, ext: str, filename: str) -> ParseResult:
+async def _process_document(data: bytes, ext: str) -> ParseResult:
     """解析文档类文件为文本。"""
     try:
         text = await asyncio.get_running_loop().run_in_executor(
@@ -206,13 +211,14 @@ def _parse_via_tempfile(data: bytes, ext: str) -> str:
 # ── 图片处理 ──────────────────────────────────────────────────────
 
 
-def _process_image(data: bytes, ext: str, filename: str) -> ParseResult:
+def _process_image(data: bytes, ext: str) -> ParseResult:
     """将图片转为 base64，超大图缩放。"""
-    media_type = mimetypes.types_map.get(ext, "application/octet-stream")
+    media_type = _IMAGE_MIME.get(ext, "image/png")
 
     if len(data) > _MAX_IMAGE_RAW_BYTES:
         try:
             data = _resize_image(data, _MAX_IMAGE_RAW_BYTES)
+            media_type = "image/jpeg"  # _resize_image 统一输出 JPEG
         except Exception as exc:
             logger.warning("图片缩放失败: %s", exc)
             return ParseResult(ok=False, content=f"图片处理失败: {exc}")

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LayoutDashboard, Wrench, GitMerge, Database, Terminal, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LayoutDashboard, Wrench, GitMerge, Database, Plug, Terminal, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ModuleType } from '../App';
 import { Avatar, AvatarFallback } from './ui/avatar';
@@ -19,6 +19,7 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
     { id: 'skills', icon: Wrench, label: '技能中心' },
     { id: 'workflow', icon: GitMerge, label: '工作流' },
     { id: 'data', icon: Database, label: '数据与 VFS' },
+    { id: 'mcp', icon: Plug, label: 'MCP 服务' },
     { id: 'console', icon: Terminal, label: '系统控制台' },
   ];
 

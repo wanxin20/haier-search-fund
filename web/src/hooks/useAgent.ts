@@ -177,6 +177,12 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
               break;
             case 'session':
               dispatch({ type: 'SET_SESSION', id: event.session_id });
+              if (event.resume_failed) {
+                dispatch({
+                  type: 'TEXT',
+                  content: '\n\n> ⚠️ 原会话记录已丢失，已自动创建新会话。\n\n',
+                });
+              }
               break;
             case 'usage':
               dispatch({

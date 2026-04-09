@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any
 
 from claude_agent_sdk.types import (
@@ -63,23 +64,32 @@ def _make_file_artifact(file_path: str, content: str | None = None) -> dict[str,
     return {"type": "artifact", "artifact_type": "file", "data": data}
 
 
+_LINE_NUM_RE = re.compile(r"^\s*\d+[→|]\s?", re.MULTILINE)
+
+
 def _try_extract_artifact(text: str) -> dict[str, Any] | None:
     """Try to parse tool output as an artifact envelope.
 
     Artifacts are JSON objects with an ``_artifact`` key indicating the type
     (e.g. {"_artifact": "echarts", "option": {...}}).
+    Falls back to stripping Read-tool line number prefixes (``  1→``) before retry.
     """
-    try:
-        parsed = json.loads(text)
-        if isinstance(parsed, dict) and "_artifact" in parsed:
-            artifact_type = parsed.pop("_artifact")
-            return {
-                "type": "artifact",
-                "artifact_type": artifact_type,
-                "data": parsed,
-            }
-    except (json.JSONDecodeError, TypeError):
-        pass
+    for candidate in (text, None):
+        if candidate is None:
+            if '"_artifact"' not in text:
+                break
+            candidate = _LINE_NUM_RE.sub("", text)
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict) and "_artifact" in parsed:
+                artifact_type = parsed.pop("_artifact")
+                return {
+                    "type": "artifact",
+                    "artifact_type": artifact_type,
+                    "data": parsed,
+                }
+        except (json.JSONDecodeError, TypeError):
+            continue
     return None
 
 
@@ -164,13 +174,16 @@ class SSEEventConverter:
                         read_path = block.input.get("file_path", "")
                         if read_path:
                             self._pending_reads[block.id] = read_path
-                    # Write 工具 → 自动生成 file 类型产物
+                    # Write 工具 → 自动生成产物
                     elif block.name == "Write" and isinstance(block.input, dict):
                         file_path = block.input.get("file_path", "")
                         if file_path:
-                            events.append(_make_file_artifact(
-                                file_path, block.input.get("content", ""),
-                            ))
+                            content = block.input.get("content", "")
+                            if isinstance(content, str):
+                                artifact = _try_extract_artifact(content)
+                                if artifact:
+                                    events.append(artifact)
+                            events.append(_make_file_artifact(file_path, content))
                 elif isinstance(block, ThinkingBlock):
                     events.append({"type": "thinking", "content": block.thinking})
 

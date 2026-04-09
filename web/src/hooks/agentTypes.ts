@@ -53,6 +53,8 @@ export interface ErrorEvent {
 export interface SessionEvent {
   type: 'session';
   session_id: string;
+  /** 后端检测到 resume 失败（CLI 找不到老会话 JSONL），已自动创建新会话 */
+  resume_failed?: boolean;
 }
 
 export interface UsageEvent {

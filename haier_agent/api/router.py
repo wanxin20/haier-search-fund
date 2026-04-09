@@ -11,6 +11,7 @@ from .sessions import create_sessions_router
 from .parse import create_parse_router
 from .workflows import create_workflows_router
 from .settings import create_settings_router
+from .mcp import create_mcp_router
 from .auth import router as auth_router
 from ..server.ws import router as ws_router
 
@@ -27,4 +28,5 @@ def register_routes(app: FastAPI) -> None:
     app.include_router(create_parse_router(), prefix="/agent", tags=["files"])
     app.include_router(create_workflows_router(), prefix="/agent", tags=["workflows"])
     app.include_router(create_settings_router(), prefix="/agent", tags=["settings"])
+    app.include_router(create_mcp_router(), prefix="/agent", tags=["mcp"])
     app.include_router(ws_router, tags=["ws"])

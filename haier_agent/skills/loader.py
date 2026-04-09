@@ -2,57 +2,22 @@
 
 from __future__ import annotations
 
-import re
 import time
 from pathlib import Path
 from typing import Any
 
 from ..config import get_engine_dir
+from ..utils.frontmatter import parse_frontmatter
 from ..utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _CLAUDE_SKILLS_DIR = get_engine_dir() / "skills"
 
 # TTL cache for scan results
 _cache: list[dict[str, Any]] | None = None
 _cache_time: float = 0.0
 _CACHE_TTL = 30.0  # seconds
-
-
-def _strip_quotes(s: str) -> str:
-    """Remove surrounding quotes from a YAML value."""
-    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
-        return s[1:-1]
-    return s
-
-
-def _parse_frontmatter(raw: str) -> dict[str, str]:
-    """Extract YAML frontmatter from a SKILL.md header.
-
-    Uses simple key: value parsing to avoid a PyYAML dependency.
-    Handles quoted values and values containing colons.
-    """
-    m = _FRONTMATTER_RE.match(raw)
-    if not m:
-        return {}
-
-    fm: dict[str, str] = {}
-    for line in m.group(1).splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        # Only split on FIRST colon (handles values with colons like URLs)
-        colon = line.find(":")
-        if colon > 0:
-            key = line[:colon].strip()
-            val = _strip_quotes(line[colon + 1:].strip())
-            # Skip nested YAML (indented lines, mapping keys)
-            if key and not key.startswith("-"):
-                fm[key] = val
-
-    return fm
 
 
 def load_skill_md(skill_dir: Path) -> dict[str, Any] | None:
@@ -68,7 +33,7 @@ def load_skill_md(skill_dir: Path) -> dict[str, Any] | None:
         logger.warning("skill_md_read_error", path=str(skill_md_path), error=str(exc))
         return None
 
-    fm = _parse_frontmatter(header)
+    fm, _ = parse_frontmatter(header)
 
     name = fm.get("name", "")
     description = fm.get("description", "")

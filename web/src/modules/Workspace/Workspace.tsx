@@ -60,6 +60,13 @@ export function Workspace() {
     setInjectedFiles((prev) => prev.filter((f) => f.id !== id));
   }, []);
 
+  const handleClearFiles = useCallback(() => {
+    setInjectedFiles([]);
+  }, []);
+
+  const toggleLeft = useCallback(() => setLeftOpen(prev => !prev), []);
+  const toggleRight = useCallback(() => setRightOpen(prev => !prev), []);
+
   // 切换对话或切换项目时清空引用文件
   useEffect(() => {
     setInjectedFiles([]);
@@ -70,7 +77,7 @@ export function Workspace() {
       {/* Mobile top bar — visible only below lg breakpoint */}
       <div className="lg:hidden flex items-center gap-2 p-2 shrink-0" style={{ boxShadow: 'var(--th-divider-shadow)' }}>
         <button
-          onClick={() => setLeftOpen(!leftOpen)}
+          onClick={toggleLeft}
           className="p-2 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors"
           title="切换左侧面板"
         >
@@ -78,7 +85,7 @@ export function Workspace() {
         </button>
         <span className="text-xs text-zinc-500 flex-1 text-center">Haier Agent</span>
         <button
-          onClick={() => setRightOpen(!rightOpen)}
+          onClick={toggleRight}
           className="p-2 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors"
           title="切换右侧面板"
         >
@@ -111,8 +118,9 @@ export function Workspace() {
             injectedFiles={injectedFiles}
             onInjectFile={handleInjectFile}
             onRemoveFile={handleRemoveFile}
-            onToggleLeft={() => setLeftOpen(!leftOpen)}
-            onToggleRight={() => setRightOpen(!rightOpen)}
+            onClearFiles={handleClearFiles}
+            onToggleLeft={toggleLeft}
+            onToggleRight={toggleRight}
             leftOpen={leftOpen}
             rightOpen={rightOpen}
           />
@@ -159,8 +167,9 @@ export function Workspace() {
                 injectedFiles={injectedFiles}
                 onInjectFile={handleInjectFile}
                 onRemoveFile={handleRemoveFile}
-                onToggleLeft={() => setLeftOpen(!leftOpen)}
-                onToggleRight={() => setRightOpen(!rightOpen)}
+                onClearFiles={handleClearFiles}
+                onToggleLeft={toggleLeft}
+                onToggleRight={toggleRight}
                 leftOpen={leftOpen}
                 rightOpen={rightOpen}
               />
@@ -181,25 +190,6 @@ export function Workspace() {
           )}
         </Group>
 
-        {/* Collapse toggle buttons */}
-        {!leftOpen && (
-          <button
-            onClick={() => setLeftOpen(true)}
-            className="absolute left-[68px] top-3 z-20 p-1.5 rounded-md text-[var(--th-text-muted)] hover:text-[var(--th-text-primary)] hover:bg-[var(--th-bg-elevated)] transition-colors"
-            title="展开左侧面板"
-          >
-            <PanelLeftOpen className="w-4 h-4" />
-          </button>
-        )}
-        {!rightOpen && (
-          <button
-            onClick={() => setRightOpen(true)}
-            className="absolute right-2 top-3 z-20 p-1.5 rounded-md text-[var(--th-text-muted)] hover:text-[var(--th-text-primary)] hover:bg-[var(--th-bg-elevated)] transition-colors"
-            title="展开右侧面板"
-          >
-            <PanelRightOpen className="w-4 h-4" />
-          </button>
-        )}
       </div>
     </div>
   );

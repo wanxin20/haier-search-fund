@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Loader2, CheckCircle2, AlertCircle, Terminal,
-  ChevronDown, ChevronUp, Check,
+  Loader2, CheckCircle2, AlertCircle, Terminal, Check,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -170,7 +169,6 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
   const [error, setError] = useState<string | null>(null);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [installedIds, setInstalledIds] = useState<Set<string>>(new Set());
-  const [expanded, setExpanded] = useState(false);
 
   const toast = useToast();
 
@@ -220,22 +218,19 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
 
   const openDetail = (s: CloudSkill) => setSelectedSkill(s);
 
-  /* ── 过滤 & 分区（hooks 必须在所有 early return 之前）── */
-  const { installedSkills, filtered } = useMemo(() => {
+  /* ── 过滤（hooks 必须在所有 early return 之前）── */
+  const filtered = useMemo(() => {
     const q = searchQuery.toLowerCase();
-    const installed: CloudSkill[] = [];
     const all: CloudSkill[] = [];
     for (const s of cloudSkills) {
       const matchesQ = !q || s.name.toLowerCase().includes(q) ||
         s.slug.toLowerCase().includes(q) ||
         (s.description ?? '').toLowerCase().includes(q);
       if (!matchesQ) continue;
-      if (installedIds.has(s.id)) installed.push(s);
       if (!activeCategory || s.category === activeCategory) all.push(s);
     }
-    return { installedSkills: installed, filtered: all };
-  }, [cloudSkills, searchQuery, activeCategory, installedIds]);
-  const visibleInstalled = expanded ? installedSkills : installedSkills.slice(0, 8);
+    return all;
+  }, [cloudSkills, searchQuery, activeCategory]);
   const categoryPills = useMemo(
     () => [
       { code: null as string | null, label: '全部技能' },
@@ -281,45 +276,6 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
     <div className="h-full relative">
       <ScrollArea className="h-full">
         <div className="px-8 py-5 space-y-5">
-
-          {/* ── 已安装区域 ── */}
-          {installedSkills.length > 0 && (
-            <section>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-base font-semibold text-gray-800">已安装</h2>
-                  <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full font-medium">
-                    {installedSkills.length}
-                  </span>
-                </div>
-                {installedSkills.length > 8 && (
-                  <button
-                    onClick={() => setExpanded(v => !v)}
-                    className="text-xs text-gray-400 hover:text-gray-600 flex items-center gap-1 transition-colors"
-                  >
-                    {expanded ? '收起' : '显示更多'}
-                    {expanded
-                      ? <ChevronUp className="w-3 h-3" />
-                      : <ChevronDown className="w-3 h-3" />}
-                  </button>
-                )}
-              </div>
-              <div className={GRID}>
-                {visibleInstalled.map(s => (
-                  <SkillCard
-                    key={s.id}
-                    skill={s}
-                    installed
-                    onClick={() => openDetail(s)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {installedSkills.length > 0 && (
-            <div className="border-t border-gray-100" />
-          )}
 
           {/* ── 类别 tab 栏 ── */}
           <section>

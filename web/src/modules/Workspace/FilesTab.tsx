@@ -347,7 +347,7 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
         </div>
       )}
 
-      <ScrollArea className="flex-1 -mx-2 px-2">
+      <ScrollArea className="flex-1">
         {loading && <div className="text-sm text-zinc-500 py-4 text-center">加载中...</div>}
         {error && (
           <div className="flex items-center gap-2 text-sm text-red-400 py-4">
