@@ -184,18 +184,25 @@ export default function Users() {
     },
     {
       title: "操作", key: "actions",
-      render: (_, record) => (
-        <Space>
-          <Button size="small" onClick={() => handleOpenEdit(record)}>编辑</Button>
-          <Button size="small" onClick={() => handleOpenResetPwd(record)}>重置密码</Button>
-          <Button size="small" loading={togglingId === record.id} onClick={() => toggleStatus(record.id, record.status)}>
-            {record.status === "active" ? "禁用" : "启用"}
-          </Button>
-          <Popconfirm title="确认删除该用户？" description="删除后不可恢复。" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
-            <Button size="small" danger loading={deletingId === record.id}>删除</Button>
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_, record) => {
+        const isSuperAdmin = record.role === "super_admin";
+        return (
+          <Space>
+            <Button size="small" onClick={() => handleOpenEdit(record)}>编辑</Button>
+            <Button size="small" onClick={() => handleOpenResetPwd(record)}>重置密码</Button>
+            {!isSuperAdmin && (
+              <Button size="small" loading={togglingId === record.id} onClick={() => toggleStatus(record.id, record.status)}>
+                {record.status === "active" ? "禁用" : "启用"}
+              </Button>
+            )}
+            {!isSuperAdmin && (
+              <Popconfirm title="确认删除该用户？" description="删除后不可恢复。" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
+                <Button size="small" danger loading={deletingId === record.id}>删除</Button>
+              </Popconfirm>
+            )}
+          </Space>
+        );
+      },
     },
   ];
 

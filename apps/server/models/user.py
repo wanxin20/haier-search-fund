@@ -42,9 +42,9 @@ class User(UUIDMixin, TimestampMixin, Base):
     )
 
     # Relationships
-    projects = relationship("Project", back_populates="owner", lazy="selectin")
+    projects = relationship("Project", back_populates="owner", lazy="selectin", passive_deletes=True)
     # 作为成员参与的项目（通过 project_members 关联）
-    project_memberships = relationship("ProjectMember", back_populates="user", lazy="selectin")
+    project_memberships = relationship("ProjectMember", back_populates="user", lazy="selectin", cascade="all, delete-orphan", passive_deletes=True)
 
     def __repr__(self) -> str:
         return f"<User {self.username}>"
