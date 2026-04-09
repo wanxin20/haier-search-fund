@@ -34,6 +34,7 @@ sdist/
 var/
 wheels/
 *.whl
+.dev-pids*
 
 # ---- Testing ----
 .pytest_cache/
