@@ -1,4 +1,5 @@
 """MCP 服务管理 — CRUD + 工具发现。"""
+
 from __future__ import annotations
 
 import json
@@ -15,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.middleware.errors import BusinessError, ConflictError, NotFoundError
 from apps.server.models.enums import McpServiceType
 from apps.server.models.mcp_service import McpService, McpServiceTool
+from apps.server.schemas.mcp_service import McpServiceResponse
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +31,11 @@ class McpServiceService:
     @staticmethod
     async def list_services(
         db: AsyncSession, *, is_enabled: bool | None = None
-    ) -> tuple[list[dict[str, Any]], int]:
+    ) -> tuple[list[McpServiceResponse], int]:
         """列表查询，附带 tool_count。返回 (items, total)。"""
-        stmt = select(McpService).order_by(McpService.sort_order, McpService.created_at.desc())
+        stmt = select(McpService).order_by(
+            McpService.sort_order, McpService.created_at.desc()
+        )
         count_stmt = select(func.count(McpService.id))
 
         if is_enabled is not None:
@@ -44,25 +48,27 @@ class McpServiceService:
         count_result = await db.execute(count_stmt)
         total = count_result.scalar() or 0
 
-        items: list[dict[str, Any]] = []
+        items: list[McpServiceResponse] = []
         for svc in services:
-            items.append({
-                "id": str(svc.id),
-                "name": svc.name,
-                "slug": svc.slug,
-                "description": svc.description,
-                "type": svc.type,
-                "url": svc.url,
-                "command": svc.command,
-                "args": svc.args,
-                "headers": svc.headers,
-                "env": svc.env,
-                "is_enabled": svc.is_enabled,
-                "sort_order": svc.sort_order,
-                "tool_count": len(svc.tools) if svc.tools else 0,
-                "created_at": svc.created_at.isoformat() if svc.created_at else None,
-                "updated_at": svc.updated_at.isoformat() if svc.updated_at else None,
-            })
+            items.append(
+                McpServiceResponse(
+                    id=str(svc.id),
+                    name=svc.name,
+                    slug=svc.slug,
+                    description=svc.description,
+                    type=svc.type,
+                    url=svc.url,
+                    command=svc.command,
+                    args=svc.args,
+                    headers=svc.headers,
+                    env=svc.env,
+                    is_enabled=svc.is_enabled,
+                    sort_order=svc.sort_order,
+                    tool_count=len(svc.tools) if svc.tools else 0,
+                    created_at=svc.created_at.isoformat() if svc.created_at else None,
+                    updated_at=svc.updated_at.isoformat() if svc.updated_at else None,
+                )
+            )
 
         return items, total
 
@@ -95,7 +101,9 @@ class McpServiceService:
         if svc_type == McpServiceType.SSE and not kwargs.get("url"):
             raise BusinessError(code="MISSING_URL", message="SSE 类型必须提供端点 URL")
         if svc_type == McpServiceType.STDIO and not kwargs.get("command"):
-            raise BusinessError(code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令")
+            raise BusinessError(
+                code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令"
+            )
 
         svc = McpService(**kwargs)
         db.add(svc)
@@ -105,7 +113,9 @@ class McpServiceService:
         return svc
 
     @staticmethod
-    async def update_service(db: AsyncSession, service_id: UUID, **kwargs: Any) -> McpService:
+    async def update_service(
+        db: AsyncSession, service_id: UUID, **kwargs: Any
+    ) -> McpService:
         """更新服务。slug 不可修改。"""
         svc = await McpServiceService.get_service(db, service_id)
 
@@ -115,7 +125,9 @@ class McpServiceService:
         if svc.type == McpServiceType.SSE and not svc.url:
             raise BusinessError(code="MISSING_URL", message="SSE 类型必须提供端点 URL")
         if svc.type == McpServiceType.STDIO and not svc.command:
-            raise BusinessError(code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令")
+            raise BusinessError(
+                code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令"
+            )
 
         await db.flush()
         await db.refresh(svc)
@@ -131,7 +143,9 @@ class McpServiceService:
     # ── 工具发现 ──────────────────────────────────────────────
 
     @staticmethod
-    async def discover_tools(db: AsyncSession, service_id: UUID) -> list[McpServiceTool]:
+    async def discover_tools(
+        db: AsyncSession, service_id: UUID
+    ) -> list[McpServiceTool]:
         """连接 MCP 服务，调用 tools/list，全量替换工具记录。
 
         当前仅支持 SSE 类型的工具发现。
@@ -146,7 +160,11 @@ class McpServiceService:
 
         try:
             tools_data = await _discover_sse_tools(svc)
-        except (httpx.HTTPStatusError, httpx.TimeoutException, httpx.ConnectError) as exc:
+        except (
+            httpx.HTTPStatusError,
+            httpx.TimeoutException,
+            httpx.ConnectError,
+        ) as exc:
             logger.warning("MCP 工具发现失败 [%s]: %s", svc.slug, exc)
             raise BusinessError(
                 code="DISCOVER_FAILED",
@@ -239,16 +257,23 @@ async def _discover_sse_tools(svc: McpService) -> list[dict[str, Any]]:
 
     async def _sse_reader() -> None:
         """持续读取 SSE 流，分发 endpoint 和 message 事件。"""
-        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as sse_client:
-            async with sse_client.stream("GET", base_url, headers=request_headers) as resp:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(60.0, connect=10.0)
+        ) as sse_client:
+            async with sse_client.stream(
+                "GET", base_url, headers=request_headers
+            ) as resp:
                 resp.raise_for_status()
                 current_event: str = ""
                 async for line in resp.aiter_lines():
                     if line.startswith("event:"):
-                        current_event = line[len("event:"):].strip()
+                        current_event = line[len("event:") :].strip()
                     elif line.startswith("data:"):
-                        data = line[len("data:"):].strip()
-                        if current_event == "endpoint" and not message_url_future.done():
+                        data = line[len("data:") :].strip()
+                        if (
+                            current_event == "endpoint"
+                            and not message_url_future.done()
+                        ):
                             # 解析 session message URL
                             if data.startswith("/"):
                                 parsed = urllib.parse.urlparse(base_url)
@@ -280,32 +305,44 @@ async def _discover_sse_tools(svc: McpService) -> list[dict[str, Any]]:
 
             # 1. initialize 请求
             pending_responses[1] = loop.create_future()
-            await post_client.post(message_url, json={
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {},
-                    "clientInfo": {"name": "haier-admin", "version": "1.0.0"},
+            await post_client.post(
+                message_url,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {},
+                        "clientInfo": {"name": "haier-admin", "version": "1.0.0"},
+                    },
                 },
-            }, headers=send_headers)
+                headers=send_headers,
+            )
             await asyncio.wait_for(pending_responses[1], timeout=15.0)
 
             # 2. initialized 通知（无响应）
-            await post_client.post(message_url, json={
-                "jsonrpc": "2.0",
-                "method": "notifications/initialized",
-            }, headers=send_headers)
+            await post_client.post(
+                message_url,
+                json={
+                    "jsonrpc": "2.0",
+                    "method": "notifications/initialized",
+                },
+                headers=send_headers,
+            )
 
             # 3. tools/list 请求
             pending_responses[2] = loop.create_future()
-            await post_client.post(message_url, json={
-                "jsonrpc": "2.0",
-                "id": 2,
-                "method": "tools/list",
-                "params": {},
-            }, headers=send_headers)
+            await post_client.post(
+                message_url,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/list",
+                    "params": {},
+                },
+                headers=send_headers,
+            )
             tools_resp = await asyncio.wait_for(pending_responses[2], timeout=15.0)
 
         return tools_resp

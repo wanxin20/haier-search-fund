@@ -137,7 +137,13 @@ export default function App() {
     <ConfigProvider
       theme={{
         algorithm: theme.defaultAlgorithm,
-        token: { colorPrimary: "#2563eb" },
+        token: { colorPrimary: "#4569D4" },
+        components: {
+          Menu: {
+            darkItemSelectedBg: "rgba(69,105,212,0.4)",
+            darkItemSelectedColor: "#fff",
+          },
+        },
       }}
     >
       <AuthProvider>

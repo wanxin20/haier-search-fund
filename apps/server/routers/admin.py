@@ -2,13 +2,14 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db
-from apps.server.middleware.rbac import require_role
 from apps.server.middleware.errors import NotFoundError
+from apps.server.middleware.rbac import require_role
+from apps.server.utils.audit import add_audit_log
 from apps.server.models.audit import Announcement, AuditLog
 from apps.server.models.config import SystemConfig
 from apps.server.models.user import User
@@ -66,6 +67,7 @@ async def audit_logs(
             AuditLogItem(
                 id=str(a.id),
                 user_id=str(a.user_id) if a.user_id else None,
+                username=uname,
                 action=a.action,
                 resource_type=a.resource_type,
                 resource_id=a.resource_id,
@@ -73,7 +75,7 @@ async def audit_logs(
                 ip_address=a.ip_address,
                 created_at=a.created_at.isoformat() if a.created_at else None,
             )
-            for a in items
+            for a, uname in items
         ],
         total=total,
     )
@@ -102,6 +104,7 @@ async def list_config(
 async def update_config(
     config_id: UUID,
     body: ConfigUpdateRequest,
+    request: Request,
     _admin: User = Depends(require_role(UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> IdResponse:
@@ -109,11 +112,19 @@ async def update_config(
     cfg = result.scalar_one_or_none()
     if not cfg:
         raise NotFoundError("配置项不存在")
+    old_value = cfg.value
     if body.value is not None:
         cfg.value = body.value if isinstance(body.value, dict) else {"_value": body.value}
     if body.description is not None:
         cfg.description = body.description
     await db.flush()
+
+    add_audit_log(
+        db, user_id=_admin.id, action="CONFIG_UPDATE",
+        resource_type="config", resource_id=cfg.key,
+        detail={"old_value": old_value, "new_value": cfg.value},
+        request=request,
+    )
 
     # 配置变更后清除对应的服务层缓存，使其热更新
     if cfg.key == "embedding_model":

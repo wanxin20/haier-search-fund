@@ -7,7 +7,7 @@ from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,7 @@ from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
 from apps.server.middleware.rbac import require_permission
 from apps.server.models.audit import AuditLog
+from apps.server.utils.audit import add_audit_log
 from apps.server.models.project import Project
 from apps.server.models.user import User
 from apps.server.services.project_service import ProjectService, ProjectMemberService
@@ -122,26 +123,22 @@ async def delete_project(
 async def update_stage(
     project_id: UUID,
     body: StageUpdate,
+    request: Request,
     current_user: User = Depends(require_project_access()),
     db: AsyncSession = Depends(get_db),
 ) -> ProjectResponse:
-    # 先记录旧阶段
     old_project = await ProjectService.get_project(db, project_id)
     old_stage = old_project.stage
 
     p = await ProjectService.change_stage(db, project_id, body.stage, current_user)
     logger.info("项目阶段变更: project_id=%s, %s → %s, by user=%s", project_id, old_stage, body.stage, current_user.username)
 
-    # 写入阶段变更审计日志（带 current/target 详情）
-    audit = AuditLog(
-        user_id=current_user.id,
-        action="stage_change",
-        resource_type="projects",
-        resource_id=str(project_id),
+    add_audit_log(
+        db, user_id=current_user.id, action="STAGE_CHANGE",
+        resource_type="projects", resource_id=str(project_id),
         detail={"current": old_stage, "target": body.stage},
+        request=request,
     )
-    db.add(audit)
-    await db.flush()
 
     return _to_project_response(p)
 
@@ -158,7 +155,7 @@ async def project_timeline(
         .where(
             AuditLog.resource_type == "projects",
             AuditLog.resource_id == str(project_id),
-            AuditLog.action == "stage_change",
+            AuditLog.action == "STAGE_CHANGE",
         )
         .order_by(AuditLog.created_at.asc())
     )

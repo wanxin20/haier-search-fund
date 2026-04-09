@@ -52,6 +52,7 @@ export interface FileTreeNode {
   mime_type: string | null;
   visibility?: "personal" | "project";
   owner_id?: string | null;
+  owner_name?: string | null;
   shared_file_id?: string | null;
   shared_from_id?: string | null;
   children?: FileTreeNode[];

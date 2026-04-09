@@ -28,7 +28,7 @@ export default function AuditLogs() {
     { title: "操作", dataIndex: "action", key: "action", width: 80 },
     { title: "资源类型", dataIndex: "resource_type", key: "resource_type", width: 100 },
     { title: "资源 ID", dataIndex: "resource_id", key: "resource_id", ellipsis: true },
-    { title: "用户 ID", dataIndex: "user_id", key: "user_id", ellipsis: true },
+    { title: "用户账号", dataIndex: "username", key: "username", ellipsis: true },
     { title: "IP", dataIndex: "ip_address", key: "ip_address", width: 120 },
     {
       title: "时间", dataIndex: "created_at", key: "created_at",

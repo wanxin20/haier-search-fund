@@ -69,8 +69,12 @@ class AnalyticsService:
         limit: int = 50,
         action: str | None = None,
         resource_type: str | None = None,
-    ) -> tuple[list[AuditLog], int]:
-        q = select(AuditLog)
+    ) -> tuple[list[tuple[AuditLog, str | None]], int]:
+        """返回 (AuditLog, username) 元组列表和总数。"""
+        q = (
+            select(AuditLog, User.username)
+            .outerjoin(User, AuditLog.user_id == User.id)
+        )
         count_q = select(func.count()).select_from(AuditLog)
         if action:
             q = q.where(AuditLog.action == action)
@@ -82,4 +86,4 @@ class AnalyticsService:
         result = await db.execute(
             q.order_by(AuditLog.created_at.desc()).offset(offset).limit(limit)
         )
-        return list(result.scalars().all()), total
+        return list(result.all()), total

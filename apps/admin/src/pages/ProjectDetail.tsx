@@ -1,50 +1,78 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  Card, Tabs, Tag, Table, Tree, Timeline, Button, Descriptions, Spin, message, Empty,
-  List, Avatar, Space, Tooltip, Popconfirm,
+  Card,
+  Tabs,
+  Tag,
+  Table,
+  Tree,
+  Timeline,
+  Button,
+  Descriptions,
+  Spin,
+  message,
+  Empty,
+  List,
+  Avatar,
+  Space,
+  Tooltip,
+  Popconfirm,
 } from "antd";
 import {
-  ArrowLeftOutlined, DeleteOutlined, FileOutlined, FolderOutlined, ShareAltOutlined,
+  ArrowLeftOutlined,
+  DeleteOutlined,
+  FileOutlined,
+  FolderOutlined,
+  ShareAltOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { DataNode } from "antd/es/tree";
 import type { AxiosError } from "axios";
 import type {
-  ProjectRecord, FileTreeNode, IndexStatusItem, MemoryRecord, WfRecord,
-  TimelineEvent, ProjectMember, ApiErrorResponse,
+  ProjectRecord,
+  FileTreeNode,
+  IndexStatusItem,
+  MemoryRecord,
+  TimelineEvent,
+  ProjectMember,
+  ApiErrorResponse,
 } from "../types";
 import { getProject, getProjectTimeline, listProjectMembers } from "../services/projects";
 import { getFileTree, shareFileToProject, deleteFile } from "../services/files";
 import { getIndexStatus } from "../services/knowledge";
 import { listMemories } from "../services/memory";
-import { listWorkflows } from "../services/workflows";
 import { useAuth } from "../contexts/AuthContext";
 
 // ── 常量映射 ──────────────────────────────────────────────────
 
 const STAGE_LABELS: Record<string, string> = {
-  pre_investment: "投前", in_investment: "投中",
-  post_investment: "投后", closed: "项目结束",
+  pre_investment: "投前",
+  in_investment: "投中",
+  post_investment: "投后",
+  closed: "项目结束",
 };
 const STAGE_COLORS: Record<string, string> = {
-  pre_investment: "blue", in_investment: "orange",
-  post_investment: "green", closed: "default",
+  pre_investment: "blue",
+  in_investment: "orange",
+  post_investment: "green",
+  closed: "default",
 };
 const PRIORITY_LABELS: Record<string, string> = { low: "低", medium: "中", high: "高", urgent: "紧急" };
 const PRIORITY_COLORS: Record<string, string> = { low: "default", medium: "blue", high: "orange", urgent: "red" };
 
 const INDEX_STATUS_LABELS: Record<string, string> = {
-  pending: "待索引", processing: "索引中", completed: "已完成", failed: "失败",
+  pending: "待索引",
+  processing: "索引中",
+  completed: "已完成",
+  failed: "失败",
 };
 const INDEX_STATUS_COLORS: Record<string, string> = {
-  pending: "default", processing: "processing", completed: "success", failed: "error",
+  pending: "default",
+  processing: "processing",
+  completed: "success",
+  failed: "error",
 };
-
-const TRIGGER_TYPE_LABELS: Record<string, string> = { manual: "手动", schedule: "定时", event: "事件" };
-const WF_STATUS_LABELS: Record<string, string> = { draft: "草稿", active: "启用", paused: "暂停", archived: "归档" };
-const WF_STATUS_COLORS: Record<string, string> = { draft: "default", active: "success", paused: "warning", archived: "" };
 
 // ── 文件大小格式化 ────────────────────────────────────────────
 
@@ -71,13 +99,25 @@ function toTreeData(
     if (n.type === "file") {
       const tags: React.ReactNode[] = [];
       if (n.visibility === "personal") {
-        tags.push(<Tag key="personal" color="blue" style={{ marginLeft: 8 }}>个人</Tag>);
+        tags.push(
+          <Tag key="personal" color="blue" style={{ marginLeft: 8 }}>
+            {n.owner_name || "个人"}
+          </Tag>,
+        );
         if (n.shared_file_id) {
-          tags.push(<Tag key="shared" color="green" style={{ marginLeft: 4 }}>已共享</Tag>);
+          tags.push(
+            <Tag key="shared" color="green" style={{ marginLeft: 4 }}>
+              已共享
+            </Tag>,
+          );
         }
       }
       if (n.shared_from_id) {
-        tags.push(<Tag key="from" color="cyan" style={{ marginLeft: 4 }}>来自共享</Tag>);
+        tags.push(
+          <Tag key="from" color="cyan" style={{ marginLeft: 4 }}>
+            来自共享
+          </Tag>,
+        );
       }
 
       const actions: React.ReactNode[] = [];
@@ -86,15 +126,21 @@ function toTreeData(
         actions.push(
           <Tooltip key="share" title="共享到项目">
             <Button type="link" size="small" icon={<ShareAltOutlined />} onClick={() => options.onShare!(n.id)} />
-          </Tooltip>
+          </Tooltip>,
         );
       }
       // 删除按钮
       if (options?.onDelete) {
         actions.push(
-          <Popconfirm key="delete" title="确认删除此文件？" okText="确认" cancelText="取消" onConfirm={() => options.onDelete!(n.id)}>
+          <Popconfirm
+            key="delete"
+            title="确认删除此文件？"
+            okText="确认"
+            cancelText="取消"
+            onConfirm={() => options.onDelete!(n.id)}
+          >
             <Button type="link" size="small" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
+          </Popconfirm>,
         );
       }
 
@@ -140,9 +186,6 @@ export default function ProjectDetail() {
 
   const [memories, setMemories] = useState<MemoryRecord[]>([]);
   const [memoriesLoading, setMemoriesLoading] = useState(false);
-
-  const [workflows, setWorkflows] = useState<WfRecord[]>([]);
-  const [workflowsLoading, setWorkflowsLoading] = useState(false);
 
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
@@ -197,15 +240,6 @@ export default function ProjectDetail() {
       .finally(() => setMemoriesLoading(false));
   };
 
-  const loadWorkflows = () => {
-    if (!id || workflows.length > 0) return;
-    setWorkflowsLoading(true);
-    listWorkflows({ limit: 200, project_id: id })
-      .then((res) => setWorkflows(res.data.items))
-      .catch(() => message.error("加载工作流失败"))
-      .finally(() => setWorkflowsLoading(false));
-  };
-
   const loadTimeline = () => {
     if (!id || timeline.length > 0) return;
     setTimelineLoading(true);
@@ -216,13 +250,14 @@ export default function ProjectDetail() {
   };
 
   // 默认加载文件 Tab
-  useEffect(() => { loadFiles(); }, [id]);
+  useEffect(() => {
+    loadFiles();
+  }, [id]);
 
   const handleTabChange = (key: string) => {
     if (key === "files") loadFiles();
     else if (key === "knowledge") loadIndex();
     else if (key === "memory") loadMemories();
-    else if (key === "workflows") loadWorkflows();
     else if (key === "timeline") loadTimeline();
     else if (key === "members") loadMembers();
   };
@@ -260,12 +295,18 @@ export default function ProjectDetail() {
     { title: "类型", dataIndex: "mime_type", key: "mime_type", width: 160, render: (v) => v || "-" },
     { title: "内容类型", dataIndex: "content_type", key: "content_type", width: 120 },
     {
-      title: "状态", dataIndex: "status", key: "status", width: 100,
+      title: "状态",
+      dataIndex: "status",
+      key: "status",
+      width: 100,
       render: (s: string) => <Tag color={INDEX_STATUS_COLORS[s]}>{INDEX_STATUS_LABELS[s] || s}</Tag>,
     },
     { title: "分块数", dataIndex: "chunk_count", key: "chunk_count", width: 80 },
     {
-      title: "错误信息", dataIndex: "error_message", key: "error_message", ellipsis: true,
+      title: "错误信息",
+      dataIndex: "error_message",
+      key: "error_message",
+      ellipsis: true,
       render: (v) => v || "-",
     },
   ];
@@ -275,34 +316,20 @@ export default function ProjectDetail() {
   const memoryColumns: ColumnsType<MemoryRecord> = [
     { title: "Key", dataIndex: "key", key: "key", width: 200, ellipsis: true },
     {
-      title: "分类", dataIndex: "category", key: "category", width: 100,
+      title: "分类",
+      dataIndex: "category",
+      key: "category",
+      width: 100,
       render: (c: string) => <Tag>{c}</Tag>,
     },
     { title: "内容", dataIndex: "content", key: "content", ellipsis: true },
     { title: "版本", dataIndex: "version", key: "version", width: 60 },
     {
-      title: "更新时间", dataIndex: "updated_at", key: "updated_at", width: 180,
-      render: (v: string) => v ? new Date(v).toLocaleString("zh-CN") : "-",
-    },
-  ];
-
-  // ── 工作流表格列 ────────────────────────────────────────────
-
-  const workflowColumns: ColumnsType<WfRecord> = [
-    { title: "名称", dataIndex: "name", key: "name" },
-    { title: "描述", dataIndex: "description", key: "description", ellipsis: true },
-    {
-      title: "触发方式", dataIndex: "trigger_type", key: "trigger_type", width: 100,
-      render: (t: string) => TRIGGER_TYPE_LABELS[t] || t,
-    },
-    {
-      title: "状态", dataIndex: "status", key: "status", width: 80,
-      render: (s: string) => <Tag color={WF_STATUS_COLORS[s]}>{WF_STATUS_LABELS[s] || s}</Tag>,
-    },
-    { title: "运行次数", dataIndex: "run_count", key: "run_count", width: 90 },
-    {
-      title: "最后运行", dataIndex: "last_run_at", key: "last_run_at", width: 180,
-      render: (v: string | null) => v ? new Date(v).toLocaleString("zh-CN") : "-",
+      title: "更新时间",
+      dataIndex: "updated_at",
+      key: "updated_at",
+      width: 180,
+      render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-"),
     },
   ];
 
@@ -345,151 +372,143 @@ export default function ProjectDetail() {
             {project.updated_at ? new Date(project.updated_at).toLocaleString("zh-CN") : "-"}
           </Descriptions.Item>
           {project.description && (
-            <Descriptions.Item label="描述" span={3}>{project.description}</Descriptions.Item>
+            <Descriptions.Item label="描述" span={3}>
+              {project.description}
+            </Descriptions.Item>
           )}
         </Descriptions>
       </Card>
 
       {/* Tab 内容区 */}
       <Card>
-        <Tabs defaultActiveKey="files" onChange={handleTabChange} items={[
-          {
-            key: "files",
-            label: "项目文件",
-            children: filesLoading ? (
-              <Spin style={{ display: "block", margin: "40px auto" }} />
-            ) : projectFiles.length === 0 ? (
-              <Empty description="暂无项目文件" />
-            ) : (
-              <Tree
-                showIcon
-                defaultExpandAll
-                treeData={toTreeData(projectFiles, {
-                  onDelete: isAdmin ? handleDeleteFile : undefined,
-                })}
-              />
-            ),
-          },
-          {
-            key: "personal",
-            label: "我的文件",
-            children: filesLoading ? (
-              <Spin style={{ display: "block", margin: "40px auto" }} />
-            ) : personalFiles.length === 0 ? (
-              <Empty description="暂无个人文件" />
-            ) : (
-              <Tree
-                showIcon
-                defaultExpandAll
-                treeData={toTreeData(personalFiles, {
-                  onShare: handleShareFile,
-                  onDelete: isAdmin ? handleDeleteFile : undefined,
-                  currentUserId: user?.id,
-                })}
-              />
-            ),
-          },
-          {
-            key: "knowledge",
-            label: "知识库",
-            children: (
-              <Table
-                columns={indexColumns}
-                dataSource={indexStatus}
-                rowKey="file_id"
-                loading={indexLoading}
-                pagination={false}
-                locale={{ emptyText: "暂无索引记录" }}
-              />
-            ),
-          },
-          {
-            key: "memory",
-            label: "记忆",
-            children: (
-              <Table
-                columns={memoryColumns}
-                dataSource={memories}
-                rowKey="id"
-                loading={memoriesLoading}
-                pagination={false}
-                locale={{ emptyText: "暂无记忆" }}
-              />
-            ),
-          },
-          {
-            key: "workflows",
-            label: "工作流",
-            children: (
-              <Table
-                columns={workflowColumns}
-                dataSource={workflows}
-                rowKey="id"
-                loading={workflowsLoading}
-                pagination={false}
-                locale={{ emptyText: "暂无工作流" }}
-              />
-            ),
-          },
-          {
-            key: "members",
-            label: "项目成员",
-            children: membersLoading ? (
-              <Spin style={{ display: "block", margin: "40px auto" }} />
-            ) : members.length === 0 ? (
-              <Empty description="暂无成员" />
-            ) : (
-              <List
-                dataSource={members}
-                renderItem={(item) => (
-                  <List.Item>
-                    <List.Item.Meta
-                      avatar={<Avatar icon={<UserOutlined />} />}
-                      title={
-                        <Space>
-                          {item.display_name || item.username}
-                          <Tag color={item.role === "owner" ? "gold" : "default"}>
-                            {item.role === "owner" ? "组长" : "成员"}
-                          </Tag>
-                        </Space>
-                      }
-                      description={item.username}
-                    />
-                  </List.Item>
-                )}
-              />
-            ),
-          },
-          {
-            key: "timeline",
-            label: "时间线",
-            children: timelineLoading ? (
-              <Spin style={{ display: "block", margin: "40px auto" }} />
-            ) : timeline.length === 0 ? (
-              <Empty description="暂无变更记录" />
-            ) : (
-              <Timeline
-                items={timeline.map((e) => ({
-                  children: (
-                    <div>
-                      <div style={{ fontWeight: 500 }}>{e.action}</div>
-                      {e.detail && (
-                        <div style={{ color: "#666", fontSize: 13 }}>
-                          {e.detail.current && e.detail.target
-                            ? `${STAGE_LABELS[e.detail.current] || e.detail.current} → ${STAGE_LABELS[e.detail.target] || e.detail.target}`
-                            : JSON.stringify(e.detail)}
+        <Tabs
+          defaultActiveKey="files"
+          onChange={handleTabChange}
+          items={[
+            {
+              key: "files",
+              label: "项目文件",
+              children: filesLoading ? (
+                <Spin style={{ display: "block", margin: "40px auto" }} />
+              ) : projectFiles.length === 0 ? (
+                <Empty description="暂无项目文件" />
+              ) : (
+                <Tree
+                  showIcon
+                  defaultExpandAll
+                  treeData={toTreeData(projectFiles, {
+                    onDelete: isAdmin ? handleDeleteFile : undefined,
+                  })}
+                />
+              ),
+            },
+            {
+              key: "personal",
+              label: "个人文件",
+              children: filesLoading ? (
+                <Spin style={{ display: "block", margin: "40px auto" }} />
+              ) : personalFiles.length === 0 ? (
+                <Empty description="暂无个人文件" />
+              ) : (
+                <Tree
+                  showIcon
+                  defaultExpandAll
+                  treeData={toTreeData(personalFiles, {
+                    onShare: handleShareFile,
+                    onDelete: isAdmin ? handleDeleteFile : undefined,
+                    currentUserId: user?.id,
+                  })}
+                />
+              ),
+            },
+            {
+              key: "knowledge",
+              label: "知识库",
+              children: (
+                <Table
+                  columns={indexColumns}
+                  dataSource={indexStatus}
+                  rowKey="file_id"
+                  loading={indexLoading}
+                  pagination={false}
+                  locale={{ emptyText: "暂无索引记录" }}
+                />
+              ),
+            },
+            {
+              key: "memory",
+              label: "记忆",
+              children: (
+                <Table
+                  columns={memoryColumns}
+                  dataSource={memories}
+                  rowKey="id"
+                  loading={memoriesLoading}
+                  pagination={false}
+                  locale={{ emptyText: "暂无记忆" }}
+                />
+              ),
+            },
+            {
+              key: "members",
+              label: "项目成员",
+              children: membersLoading ? (
+                <Spin style={{ display: "block", margin: "40px auto" }} />
+              ) : members.length === 0 ? (
+                <Empty description="暂无成员" />
+              ) : (
+                <List
+                  dataSource={members}
+                  renderItem={(item) => (
+                    <List.Item>
+                      <List.Item.Meta
+                        avatar={<Avatar icon={<UserOutlined />} />}
+                        title={
+                          <Space>
+                            {item.display_name || item.username}
+                            <Tag color={item.role === "owner" ? "gold" : "default"}>
+                              {item.role === "owner" ? "组长" : "成员"}
+                            </Tag>
+                          </Space>
+                        }
+                        description={item.username}
+                      />
+                    </List.Item>
+                  )}
+                />
+              ),
+            },
+            {
+              key: "timeline",
+              label: "时间线",
+              children: timelineLoading ? (
+                <Spin style={{ display: "block", margin: "40px auto" }} />
+              ) : timeline.length === 0 ? (
+                <Empty description="暂无变更记录" />
+              ) : (
+                <Timeline
+                  items={timeline.map((e) => ({
+                    children: (
+                      <div>
+                        <div style={{ fontWeight: 500 }}>{e.action}</div>
+                        {e.detail && (
+                          <div style={{ color: "#666", fontSize: 13 }}>
+                            {e.detail.current && e.detail.target
+                              ? `${STAGE_LABELS[e.detail.current] || e.detail.current} → ${STAGE_LABELS[e.detail.target] || e.detail.target}`
+                              : JSON.stringify(e.detail)}
+                          </div>
+                        )}
+                        <div style={{ color: "#999", fontSize: 12 }}>
+                          {e.created_at ? new Date(e.created_at).toLocaleString("zh-CN") : ""}
                         </div>
-                      )}
-                      <div style={{ color: "#999", fontSize: 12 }}>
-                        {e.created_at ? new Date(e.created_at).toLocaleString("zh-CN") : ""}
                       </div>
-                    </div>
-                  ),
-                }))}
-              />
-            ),
-          },
-        ]} />
+                    ),
+                  }))}
+                />
+              ),
+            },
+          ]}
+        />
       </Card>
     </div>
   );
