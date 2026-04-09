@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Table, Button, Space, Tag, Modal, Form, Input, Select, message, Popconfirm } from "antd";
+import { Table, Button, Space, Tag, Modal, Form, Input, Select, message } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
 import type { UserRecord, CreateUserRequest, UpdateUserRequest, ApiErrorResponse } from "../types";
 import {
-  listUsers, updateUser, updateUserStatus, resetPassword, deleteUser as deleteUserApi,
+  listUsers, updateUser, updateUserStatus, resetPassword,
 } from "../services/users";
 import { register } from "../services/auth";
 import { useAuth } from "../contexts/AuthContext";
@@ -54,7 +54,6 @@ export default function Users() {
   const [editSaving, setEditSaving] = useState(false);
   const [resetSaving, setResetSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchUsers = (p = page, size = pageSize) => {
     setLoading(true);
@@ -149,21 +148,6 @@ export default function Users() {
     }
   };
 
-  // ── 删除 ────────────────────────────────────────────────────
-
-  const handleDelete = async (id: string) => {
-    setDeletingId(id);
-    try {
-      await deleteUserApi(id);
-      message.success("已删除");
-      fetchUsers();
-    } catch (err) {
-      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败");
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
   // ── 表格列 ──────────────────────────────────────────────────
 
   const columns: ColumnsType<UserRecord> = [
@@ -194,11 +178,6 @@ export default function Users() {
               <Button size="small" loading={togglingId === record.id} onClick={() => toggleStatus(record.id, record.status)}>
                 {record.status === "active" ? "禁用" : "启用"}
               </Button>
-            )}
-            {!isSuperAdmin && (
-              <Popconfirm title="确认删除该用户？" description="删除后不可恢复。" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
-                <Button size="small" danger loading={deletingId === record.id}>删除</Button>
-              </Popconfirm>
             )}
           </Space>
         );
