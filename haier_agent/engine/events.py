@@ -32,17 +32,15 @@ from claude_agent_sdk.types import (
 # 文件产物内容最大长度（50KB），避免 SSE 负载过大
 _MAX_ARTIFACT_CONTENT_LEN = 50_000
 
-# 文件内容低于此阈值不生成产物（过滤错误消息、小配置文件等）
-_READ_ARTIFACT_MIN_LEN = 500
-
-
 # ── 无状态辅助函数（模块级，不受并发影响）────────────────────────────────
 
-# 文档类扩展名 — 视为最终交付物显示在结果区。
-# 不含 .json/.yaml/.xml 等结构化数据文件，避免中间产物污染结果区。
+# 最终交付物扩展名 — 显示在结果区。
+# 包含文档类、结构化数据（.json 图谱/图表）和图片（生成的可视化图表）。
 _RESULT_EXTENSIONS = frozenset({
     ".md", ".txt", ".csv", ".html",
     ".docx", ".doc", ".pdf", ".xlsx", ".xls", ".pptx", ".ppt",
+    ".json",
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
 })
 
 
@@ -124,8 +122,6 @@ class SSEEventConverter:
     """
 
     def __init__(self) -> None:
-        # call_id → file_path，追踪 Read 调用以在结果返回时生成 file 产物
-        self._pending_reads: dict[str, str] = {}
         # call_id → tool_name，追踪工具名以回填 tool_result 事件
         self._tool_names: dict[str, str] = {}
 
@@ -169,13 +165,8 @@ class SSEEventConverter:
                         "tool": block.name,
                         "input": block.input,
                     })
-                    # Read 工具 → 记录 call_id，待结果返回时生成 file 产物
-                    if block.name == "Read" and isinstance(block.input, dict):
-                        read_path = block.input.get("file_path", "")
-                        if read_path:
-                            self._pending_reads[block.id] = read_path
-                    # Write 工具 → 自动生成产物
-                    elif block.name == "Write" and isinstance(block.input, dict):
+                    # Write 工具 → 自动生成产物（Read 工具不生成产物，避免过程文件污染结果区）
+                    if block.name == "Write" and isinstance(block.input, dict):
                         file_path = block.input.get("file_path", "")
                         if file_path:
                             content = block.input.get("content", "")
@@ -247,14 +238,6 @@ class SSEEventConverter:
                         artifact = _try_extract_artifact(content_text)
                         if artifact:
                             events.append(artifact)
-                        # Read 工具结果 → 生成 file 产物
-                        pending_path = self._pending_reads.pop(
-                            block.tool_use_id, None,
-                        )
-                        if pending_path and len(content_text) >= _READ_ARTIFACT_MIN_LEN:
-                            events.append(
-                                _make_file_artifact(pending_path, content_text),
-                            )
                         events.append({
                             "type": "tool_result",
                             "call_id": block.tool_use_id,

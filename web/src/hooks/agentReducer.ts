@@ -1,4 +1,5 @@
-import type { ChatMessage, AgentState, Action } from './agentTypes';
+import type { ChatMessage, AgentState, Action, TodoItem } from './agentTypes';
+import { TODO_STATUSES } from './agentTypes';
 
 let msgIdCounter = 0;
 
@@ -56,6 +57,20 @@ export function reducer(state: AgentState, action: Action): AgentState {
     }
 
     case 'TOOL_CALL': {
+      if (action.event.tool === 'TodoWrite') {
+        const rawTodos = action.event.input?.todos;
+        if (Array.isArray(rawTodos)) {
+          const todos: TodoItem[] = rawTodos.map((t: Record<string, unknown>) => ({
+            id: String(t.id ?? ''),
+            content: String(t.content ?? ''),
+            status: (TODO_STATUSES as readonly string[]).includes(t.status as string)
+              ? (t.status as TodoItem['status'])
+              : 'pending',
+          }));
+          return { ...state, todos };
+        }
+        return state;
+      }
       const msgs = ensureAssistant(state.messages);
       return {
         ...state,
@@ -125,10 +140,10 @@ export function reducer(state: AgentState, action: Action): AgentState {
     }
 
     case 'CLEAR':
-      return { messages: [], isRunning: false, error: null, sessionId: null, usage: null, connectionStatus: 'idle', statusText: '' };
+      return { messages: [], isRunning: false, error: null, sessionId: null, usage: null, connectionStatus: 'idle', statusText: '', todos: [] };
 
     case 'LOAD_SESSION':
-      return { messages: action.messages ?? [], isRunning: false, error: null, sessionId: action.sessionId, usage: action.usage ?? null, connectionStatus: 'idle', statusText: '' };
+      return { messages: action.messages ?? [], isRunning: false, error: null, sessionId: action.sessionId, usage: action.usage ?? null, connectionStatus: 'idle', statusText: '', todos: [] };
 
     case 'RECONNECTING':
       return { ...state, connectionStatus: 'reconnecting' };

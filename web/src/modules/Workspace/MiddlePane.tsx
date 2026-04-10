@@ -12,6 +12,7 @@ import { VFS_DRAG_TYPE, parseVfsDrag } from './FileTreeNode';
 import { getSkills, getFiles, type SkillInfo, type FileInfo } from '../../lib/api';
 import { useProjectContext } from '../../contexts/ProjectContext';
 import { UserBubble, AssistantBubble, StreamingStatus } from './MessageBubbles';
+import { TodoList } from '../../components/TodoList';
 
 // ── Main Component ──
 
@@ -28,7 +29,7 @@ interface MiddlePaneProps {
 }
 
 export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, onClearFiles, onToggleLeft, onToggleRight, leftOpen, rightOpen }: MiddlePaneProps) {
-  const { messages, isRunning, error, send, stop, statusText } = agent;
+  const { messages, isRunning, error, send, stop, statusText, todos = [] } = agent;
   const [input, setInput] = useState('');
   const online = useNetworkStatus();
   const { projects, activeProject } = useProjectContext();
@@ -275,6 +276,12 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                   )}
                 </div>
               ))}
+
+              {todos.length > 0 && (
+                <div className="max-w-3xl mx-auto mt-3">
+                  <TodoList todos={todos} />
+                </div>
+              )}
             </div>
           </ScrollArea>
 
