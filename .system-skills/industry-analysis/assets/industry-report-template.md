@@ -143,11 +143,11 @@
 
 ### 6.1 推荐关注方向（按优先级排序）
 
-| 优先级 | 方向 | 推荐理由 | 预期回报周期 | 风险等级 |
-|--------|------|----------|--------------|----------|
-| 1 | {direction} | {reason} | {timeline} | {risk} |
-| 2 | {direction} | {reason} | {timeline} | {risk} |
-| 3 | {direction} | {reason} | {timeline} | {risk} |
+| 优先级 | 方向 | 综合评分 | 推荐理由 | 预期回报周期 | 风险等级 |
+|--------|------|----------|----------|--------------|----------|
+| 1 | {direction} | {score} | {reason} | {timeline} | {risk} |
+| 2 | {direction} | {score} | {reason} | {timeline} | {risk} |
+| 3 | {direction} | {score} | {reason} | {timeline} | {risk} |
 
 ### 6.2 风险提示
 
@@ -156,6 +156,22 @@
 3. **市场风险：** {market_risk}
 4. **政策风险：** {policy_risk}
 5. **ESG 风险：** {esg_risk}
+
+## 七、产业知识问答摘要
+
+<!-- 仅当会话中有问答交互时生成此章节 -->
+
+### 7.1 关键问答记录
+
+| # | 问题 | 核心回答 | 数据来源 |
+|---|------|----------|----------|
+| 1 | {question} | {answer_summary} | {source} |
+
+### 7.2 投资方向参考
+
+基于本次产业分析与问答交互，归纳以下投资方向参考：
+
+{investment_direction_summary}
 
 ---
 
