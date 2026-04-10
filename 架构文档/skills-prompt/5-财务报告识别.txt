@@ -1,4 +1,4 @@
-@.system-skills/research-report\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
+@.system-skills/industry-analysis\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
 名称：财务报告识别
 2.3.5.1核心能力：
 •	多格式财报智能识别模块

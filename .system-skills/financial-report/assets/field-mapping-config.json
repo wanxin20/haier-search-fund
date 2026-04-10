@@ -109,5 +109,66 @@
     "unit": "万元",
     "negative_sign": "-",
     "thousand_separator": ","
+  },
+
+  "custom_fields": {
+    "_description": "自定义字段提取规则 — 支持投资业务系统所需的特殊字段",
+    "_note": "可在后台配置提取规则，key 为中文科目名，value 为映射后的英文字段名",
+    "fields": {},
+    "extraction_rules": {
+      "_description": "自定义提取规则定义，支持从多个源字段计算得出目标字段",
+      "_example": {
+        "source_field": "原始科目名称",
+        "target_field": "映射后字段名",
+        "statement_type": "balance_sheet|income_statement|cashflow_statement",
+        "transform": "none|sum|difference",
+        "components": ["组成字段1", "组成字段2"]
+      }
+    }
+  },
+
+  "valuation_inputs": {
+    "_description": "估值分析所需的外部输入参数（非财报字段，需用户提供或从交易系统获取）",
+    "fields": {
+      "投资估值": "investment_valuation",
+      "投资成本": "investment_cost",
+      "当前估值": "current_valuation",
+      "投资日期": "investment_date",
+      "持有年限": "holding_years",
+      "折旧摊销": "depreciation_amortization"
+    }
+  },
+
+  "synergy_inputs": {
+    "_description": "协同效应分析所需的外部输入参数（需用户手动输入或从投后管理系统获取）",
+    "fields": {
+      "关联交易收入": "related_party_revenue",
+      "集团渠道采购额": "group_procurement_amount",
+      "集团渠道销售额": "group_channel_sales",
+      "协同节约成本": "synergy_cost_savings",
+      "共享专利数量": "shared_patents_count",
+      "联合研发项目数": "joint_rd_projects_count"
+    }
+  },
+
+  "investment_inputs": {
+    "_description": "复盘投入产出分析所需的投资交易参数（需用户提供或从交易系统获取）",
+    "_note": "字段与 valuation_inputs 部分重叠，此处单独列出是因为 analyze_roi_review 使用 investment_inputs 作为入口，而 analyze_valuation 使用 valuation_inputs（含估值专用字段如投资估值、折旧摊销）",
+    "$ref_shared_with": "valuation_inputs",
+    "fields": {
+      "投资成本": "investment_cost",
+      "当前估值": "current_valuation",
+      "投资日期": "investment_date",
+      "持有年限": "holding_years"
+    }
+  },
+
+  "historical_verification_inputs": {
+    "_description": "历史业绩验证所需的承诺数据（来自 BP 或经营计划）",
+    "fields": {
+      "承诺营业收入": "forecast_revenue",
+      "承诺净利润": "forecast_net_profit",
+      "承诺毛利率": "forecast_gross_margin"
+    }
   }
 }

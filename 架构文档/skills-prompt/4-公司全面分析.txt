@@ -1,4 +1,4 @@
-@.system-skills/research-report\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
+@.system-skills/industry-analysis\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
 名称：公司全面分析
 2.3.4.1核心能力：
 •	实现企业内部深度保密数据与外部公开数据的分类、安全、标准化接入，完成数据清洗、整合，为后续分析与展示奠定基础，同时严格遵守保密协议，保障数据安全。

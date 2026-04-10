@@ -59,10 +59,11 @@ def analyze_company(
 
     # 第1章：企业基础画像
     basic = dims.get("company_basic", {})
+    advantages = _identify_advantages(dims)
     result["chapters"]["company_profile"] = {
         "basic_info": basic,
         "business_description": dims.get("product_business", {}).get("business_description", ""),
-        "competitive_advantages": _identify_advantages(dims),
+        "competitive_advantages": advantages,
     }
 
     # 第2章：全维度核心数据概览
@@ -90,7 +91,7 @@ def analyze_company(
     }
 
     # 第5章：核心优势与投资亮点
-    result["chapters"]["advantages"] = _identify_advantages(dims)
+    result["chapters"]["advantages"] = advantages
 
     # 第6章：潜在风险与应对建议
     result["chapters"]["risks"] = _identify_risks(dims)
@@ -275,21 +276,77 @@ def _identify_advantages(dims: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def _identify_risks(dims: dict[str, Any]) -> list[dict[str, str]]:
-    """识别潜在风险。"""
+    """识别潜在风险（覆盖财务、法务、股权、供应链、人力等多维度）。"""
     risks: list[dict[str, str]] = []
     financial = dims.get("financial_data", {})
     legal = dims.get("legal_compliance", {})
+    equity = dims.get("equity_funding", {})
+    supply = dims.get("supply_chain", {})
+    hr = dims.get("human_resources", {})
+    market = dims.get("market_operations", {})
 
+    # ── 财务维度 ──
     debt = financial.get("debt_ratio")
     if isinstance(debt, (int, float)) and debt >= 50:
         level = "高" if debt >= 70 else "中"
         risks.append({"dimension": "财务", "desc": f"资产负债率{debt}%", "level": level, "mitigation": "关注偿债能力和融资安排"})
 
+    cashflow = financial.get("operating_cashflow")
+    if isinstance(cashflow, (int, float)) and cashflow < 0:
+        risks.append({"dimension": "财务", "desc": "经营活动现金流为负", "level": "高", "mitigation": "分析现金流恶化原因，关注短期偿债压力"})
+
+    revenue_yoy = financial.get("revenue_yoy")
+    if isinstance(revenue_yoy, (int, float)) and revenue_yoy < 0:
+        level = "高" if revenue_yoy < -20 else "中"
+        risks.append({"dimension": "财务", "desc": f"营收同比下滑{revenue_yoy}%", "level": level, "mitigation": "分析营收下滑原因，关注市场竞争和客户流失"})
+
+    # ── 法务维度 ──
     if legal.get("litigation"):
         risks.append({"dimension": "法务", "desc": f"存在{len(legal['litigation'])}条涉诉记录", "level": "中", "mitigation": "核实涉诉详情和潜在影响"})
 
     if legal.get("penalty"):
         risks.append({"dimension": "法务", "desc": f"存在{len(legal['penalty'])}条行政处罚记录", "level": "中", "mitigation": "确认整改情况和后续影响"})
+
+    # ── 股权维度 ──
+    shareholders = equity.get("shareholders", [])
+    has_pledge = False
+    has_freeze = False
+    for s in shareholders:
+        if s.get("pledge_status", "无质押") != "无质押":
+            has_pledge = True
+        if s.get("freeze_status", "无冻结") != "无冻结":
+            has_freeze = True
+        if has_pledge and has_freeze:
+            break
+
+    if has_pledge:
+        risks.append({"dimension": "股权", "desc": "存在股权质押情况", "level": "中", "mitigation": "核实质押比例、质押方及解押计划"})
+    if has_freeze:
+        risks.append({"dimension": "股权", "desc": "存在股权冻结情况", "level": "高", "mitigation": "核实冻结原因、涉及纠纷及解冻预期"})
+
+    # ── 供应链维度 ──
+    capacity = supply.get("capacity_utilization")
+    if isinstance(capacity, (int, float)) and capacity < 50:
+        risks.append({"dimension": "供应链", "desc": f"产能利用率仅{capacity}%", "level": "中", "mitigation": "分析产能闲置原因，关注订单充足度"})
+
+    collection_rate = supply.get("collection_rate")
+    if isinstance(collection_rate, (int, float)) and collection_rate < 70:
+        risks.append({"dimension": "供应链", "desc": f"回款率仅{collection_rate}%", "level": "中", "mitigation": "关注应收账款质量和客户信用状况"})
+
+    # ── 人力维度 ──
+    turnover = hr.get("turnover_rate")
+    if isinstance(turnover, (int, float)) and turnover >= 20:
+        level = "高" if turnover >= 30 else "中"
+        risks.append({"dimension": "人力", "desc": f"员工流失率{turnover}%", "level": level, "mitigation": "关注核心团队稳定性和人才激励机制"})
+
+    # ── 市场维度 ──
+    top_customer = market.get("top_customer_ratio")
+    if isinstance(top_customer, (int, float)) and top_customer >= 50:
+        risks.append({"dimension": "市场", "desc": f"前3大客户占比{top_customer}%，客户集中度高", "level": "中", "mitigation": "关注客户依赖风险和新客户拓展能力"})
+
+    top_supplier = market.get("top_supplier_ratio")
+    if isinstance(top_supplier, (int, float)) and top_supplier >= 50:
+        risks.append({"dimension": "市场", "desc": f"前3大供应商占比{top_supplier}%，供应商集中度高", "level": "中", "mitigation": "关注供应链安全和备选供应商储备"})
 
     return risks
 

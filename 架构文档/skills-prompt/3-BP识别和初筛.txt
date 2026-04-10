@@ -1,4 +1,4 @@
-@.system-skills/research-report\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
+@.system-skills/industry-analysis\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
 名称：BP识别和初筛
 有效公司获取方式：从路演、中介、自荐等渠道收到非结构化 BP，上传系统自动进行结构化信息提取，快速获取企业基本情况、业务模式、财务预测、融资需求等核心要素。经过判断合适项目一键同步生成企业主体并自动入库。
 2.3.2.1核心能力：

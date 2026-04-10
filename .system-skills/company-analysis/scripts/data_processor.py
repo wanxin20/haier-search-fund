@@ -46,6 +46,15 @@ REQUIRED_FIELDS: dict[str, list[str]] = {
         "company_name", "credit_code", "founded_date", "company_type",
         "registered_capital", "track_name",
     ],
+    "industry": [
+        "market_size", "market_structure", "development_trend",
+    ],
+    "product_business": [
+        "business_description", "product_intro", "business_model",
+    ],
+    "future_planning": [
+        "strategy_plan", "product_roadmap",
+    ],
     "financial_data": [
         "revenue", "net_profit", "gross_margin", "debt_ratio",
         "operating_cashflow",
@@ -55,6 +64,9 @@ REQUIRED_FIELDS: dict[str, list[str]] = {
     ],
     "legal_compliance": [
         "business_status",
+    ],
+    "company_team": [
+        "company_history", "core_team",
     ],
     "patent_tech": [
         "patent_total", "invention_ratio",
@@ -213,7 +225,7 @@ def check_completeness(data: dict[str, Any]) -> dict[str, Any]:
 
         if not required:
             # 无必填字段的维度，检查是否有任何数据
-            has_data = bool(dim_data) and dim_data != {}
+            has_data = bool(dim_data)
             report["dimensions"][dim_key] = {
                 "label": dim_label,
                 "has_data": has_data,
