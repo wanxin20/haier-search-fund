@@ -1,0 +1,74 @@
+{
+  "themes": {
+    "dark": {
+      "description": "深蓝专业主题（默认）",
+      "slide_width_inches": 13.333,
+      "slide_height_inches": 7.5,
+      "font": "Microsoft YaHei",
+      "colors": {
+        "bg_dark": "0F1B2D",
+        "header_bg": "1A3452",
+        "card_bg": "162A44",
+        "accent_blue": "0078D4",
+        "accent_teal": "00B4AA",
+        "accent_orange": "FF8C00",
+        "accent_green": "00C878",
+        "accent_red": "FF5050",
+        "accent_yellow": "FFC107",
+        "white": "FFFFFF",
+        "light_gray": "CCD5E0",
+        "med_gray": "99A8B8",
+        "table_header": "0A2E50",
+        "table_alt": "12243A",
+        "table_dark": "0E2036"
+      }
+    },
+    "light": {
+      "description": "浅色商务主题",
+      "slide_width_inches": 13.333,
+      "slide_height_inches": 7.5,
+      "font": "Microsoft YaHei",
+      "colors": {
+        "bg_dark": "FFFFFF",
+        "header_bg": "0078D4",
+        "card_bg": "F0F4F8",
+        "accent_blue": "0078D4",
+        "accent_teal": "00897B",
+        "accent_orange": "FF8C00",
+        "accent_green": "2E7D32",
+        "accent_red": "D32F2F",
+        "accent_yellow": "F9A825",
+        "white": "FFFFFF",
+        "light_gray": "333333",
+        "med_gray": "666666",
+        "table_header": "0078D4",
+        "table_alt": "F5F5F5",
+        "table_dark": "FFFFFF"
+      }
+    },
+    "haier": {
+      "description": "海尔品牌蓝主题",
+      "slide_width_inches": 13.333,
+      "slide_height_inches": 7.5,
+      "font": "Microsoft YaHei",
+      "colors": {
+        "bg_dark": "FFFFFF",
+        "header_bg": "0066CC",
+        "card_bg": "E8F0FE",
+        "accent_blue": "0066CC",
+        "accent_teal": "0099CC",
+        "accent_orange": "FF6600",
+        "accent_green": "009944",
+        "accent_red": "CC0000",
+        "accent_yellow": "FF9900",
+        "white": "FFFFFF",
+        "light_gray": "2C2C2C",
+        "med_gray": "555555",
+        "table_header": "0066CC",
+        "table_alt": "F2F7FC",
+        "table_dark": "FFFFFF"
+      }
+    }
+  },
+  "default_theme": "dark"
+}
