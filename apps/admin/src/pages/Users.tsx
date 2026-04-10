@@ -1,21 +1,27 @@
 import { useEffect, useState } from "react";
-import { Table, Button, Space, Tag, Modal, Form, Input, Select, message, Popconfirm } from "antd";
+import { Table, Button, Space, Tag, Modal, Form, Input, Select, message } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
 import type { UserRecord, CreateUserRequest, UpdateUserRequest, ApiErrorResponse } from "../types";
-import {
-  listUsers, updateUser, updateUserStatus, resetPassword, deleteUser as deleteUserApi,
-} from "../services/users";
+import { listUsers, updateUser, updateUserStatus, resetPassword } from "../services/users";
 import { register } from "../services/auth";
 import { useAuth } from "../contexts/AuthContext";
 
 const ROLE_COLORS: Record<string, string> = {
-  super_admin: "red", admin: "blue", group_leader: "purple", developer: "green", user: "default",
+  super_admin: "red",
+  admin: "blue",
+  group_leader: "purple",
+  developer: "green",
+  user: "default",
 };
 
 const ROLE_LABELS: Record<string, string> = {
-  super_admin: "超级管理员", admin: "管理员", group_leader: "组长", developer: "开发者", user: "普通用户",
+  super_admin: "超级管理员",
+  admin: "管理员",
+  group_leader: "组长",
+  developer: "开发者",
+  user: "普通用户",
 };
 
 const ROLE_OPTIONS = [
@@ -24,6 +30,7 @@ const ROLE_OPTIONS = [
   { value: "group_leader", label: "组长" },
   { value: "admin", label: "管理员" },
 ];
+const CREATE_ROLE_OPTIONS = [{ value: "admin", label: "管理员" }];
 
 export default function Users() {
   const { user: currentUser } = useAuth();
@@ -54,17 +61,21 @@ export default function Users() {
   const [editSaving, setEditSaving] = useState(false);
   const [resetSaving, setResetSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const fetchUsers = (p = page, size = pageSize) => {
     setLoading(true);
     listUsers({ offset: (p - 1) * size, limit: size })
-      .then((res) => { setData(res.data.items); setTotal(res.data.total); })
+      .then((res) => {
+        setData(res.data.items);
+        setTotal(res.data.total);
+      })
       .catch(() => message.error("加载用户列表失败"))
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchUsers(); }, [page, pageSize]);
+  useEffect(() => {
+    fetchUsers();
+  }, [page, pageSize]);
 
   // ── 创建 ────────────────────────────────────────────────────
 
@@ -149,21 +160,6 @@ export default function Users() {
     }
   };
 
-  // ── 删除 ────────────────────────────────────────────────────
-
-  const handleDelete = async (id: string) => {
-    setDeletingId(id);
-    try {
-      await deleteUserApi(id);
-      message.success("已删除");
-      fetchUsers();
-    } catch (err) {
-      message.error((err as AxiosError<ApiErrorResponse>).response?.data?.message || "删除失败");
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
   // ── 表格列 ──────────────────────────────────────────────────
 
   const columns: ColumnsType<UserRecord> = [
@@ -171,31 +167,48 @@ export default function Users() {
     { title: "邮箱", dataIndex: "email", key: "email" },
     { title: "显示名", dataIndex: "display_name", key: "display_name" },
     {
-      title: "角色", dataIndex: "role", key: "role",
+      title: "角色",
+      dataIndex: "role",
+      key: "role",
       render: (role: string) => <Tag color={ROLE_COLORS[role] || "default"}>{ROLE_LABELS[role] || role}</Tag>,
     },
     {
-      title: "状态", dataIndex: "status", key: "status",
+      title: "状态",
+      dataIndex: "status",
+      key: "status",
       render: (s: string) => <Tag color={s === "active" ? "green" : "red"}>{s === "active" ? "正常" : "禁用"}</Tag>,
     },
     {
-      title: "创建时间", dataIndex: "created_at", key: "created_at",
-      render: (v: string) => v ? new Date(v).toLocaleString("zh-CN") : "-",
+      title: "创建时间",
+      dataIndex: "created_at",
+      key: "created_at",
+      render: (v: string) => (v ? new Date(v).toLocaleString("zh-CN") : "-"),
     },
     {
-      title: "操作", key: "actions",
-      render: (_, record) => (
-        <Space>
-          <Button size="small" onClick={() => handleOpenEdit(record)}>编辑</Button>
-          <Button size="small" onClick={() => handleOpenResetPwd(record)}>重置密码</Button>
-          <Button size="small" loading={togglingId === record.id} onClick={() => toggleStatus(record.id, record.status)}>
-            {record.status === "active" ? "禁用" : "启用"}
-          </Button>
-          <Popconfirm title="确认删除该用户？" description="删除后不可恢复。" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
-            <Button size="small" danger loading={deletingId === record.id}>删除</Button>
-          </Popconfirm>
-        </Space>
-      ),
+      title: "操作",
+      key: "actions",
+      render: (_, record) => {
+        const isSuperAdmin = record.role === "super_admin";
+        return (
+          <Space>
+            <Button size="small" onClick={() => handleOpenEdit(record)}>
+              编辑
+            </Button>
+            <Button size="small" onClick={() => handleOpenResetPwd(record)}>
+              重置密码
+            </Button>
+            {!isSuperAdmin && (
+              <Button
+                size="small"
+                loading={togglingId === record.id}
+                onClick={() => toggleStatus(record.id, record.status)}
+              >
+                {record.status === "active" ? "禁用" : "启用"}
+              </Button>
+            )}
+          </Space>
+        );
+      },
     },
   ];
 
@@ -203,11 +216,16 @@ export default function Users() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
         <h2>用户管理</h2>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>创建用户</Button>
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+          创建用户
+        </Button>
       </div>
 
       <Table
-        columns={columns} dataSource={data} rowKey="id" loading={loading}
+        columns={columns}
+        dataSource={data}
+        rowKey="id"
+        loading={loading}
         pagination={{
           current: page,
           total,
@@ -215,14 +233,27 @@ export default function Users() {
           showSizeChanger: true,
           pageSizeOptions: [10, 20, 50, 100],
           onChange: (p, size) => {
-            if (size !== pageSize) { setPageSize(size); setPage(1); }
-            else { setPage(p); }
+            if (size !== pageSize) {
+              setPageSize(size);
+              setPage(1);
+            } else {
+              setPage(p);
+            }
           },
         }}
       />
 
       {/* 创建用户 */}
-      <Modal title="创建用户" open={createOpen} onCancel={() => setCreateOpen(false)} onOk={() => createForm.submit()} confirmLoading={createSaving} okText="创建" cancelText="取消" destroyOnClose>
+      <Modal
+        title="创建用户"
+        open={createOpen}
+        onCancel={() => setCreateOpen(false)}
+        onOk={() => createForm.submit()}
+        confirmLoading={createSaving}
+        okText="创建"
+        cancelText="取消"
+        destroyOnClose
+      >
         <Form form={createForm} layout="vertical" onFinish={handleCreate}>
           <Form.Item name="username" label="用户名" rules={[{ required: true, message: "请输入用户名" }]}>
             <Input />
@@ -236,8 +267,8 @@ export default function Users() {
           <Form.Item name="display_name" label="显示名">
             <Input />
           </Form.Item>
-          <Form.Item name="role" label="角色" initialValue="user">
-            <Select options={ROLE_OPTIONS} />
+          <Form.Item name="role" label="角色" initialValue="admin">
+            <Select options={CREATE_ROLE_OPTIONS} />
           </Form.Item>
         </Form>
       </Modal>
@@ -280,11 +311,7 @@ export default function Users() {
         destroyOnClose
       >
         <Form form={resetForm} layout="vertical" onFinish={handleResetPwd}>
-          <Form.Item
-            name="new_password"
-            label="新密码"
-            rules={[{ required: true, min: 6, message: "密码至少 6 位" }]}
-          >
+          <Form.Item name="new_password" label="新密码" rules={[{ required: true, min: 6, message: "密码至少 6 位" }]}>
             <Input.Password />
           </Form.Item>
           <Form.Item

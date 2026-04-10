@@ -167,7 +167,7 @@ export default function Projects() {
     listUsers({ offset: 0, limit: 200 })
       .then((res) => {
         const existingIds = new Set(members.map((m) => m.user_id));
-        setAllUsers(res.data.items.filter((u: UserRecord) => !existingIds.has(u.id)));
+        setAllUsers(res.data.items.filter((u: UserRecord) => !existingIds.has(u.id) && u.status !== "disabled"));
       })
       .catch(() => message.error("加载用户列表失败"));
     setAddMemberModalOpen(true);

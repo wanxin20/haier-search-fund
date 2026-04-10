@@ -130,6 +130,8 @@ async def delete_user(
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
     target = await UserService.get_user(db, user_id)
+    if target.role == UserRole.SUPER_ADMIN:
+        raise ForbiddenError("超级管理员不可删除")
     target_username = target.username  # 删除前缓存，避免 ORM detached 状态报错
     await UserService.delete_user(db, user_id)
     logger.info("删除用户: user_id=%s, by admin=%s", user_id, _admin.username)
@@ -152,6 +154,8 @@ async def update_user_status(
 ) -> UserStatusResponse:
     """启用/禁用用户"""
     old_user = await UserService.get_user(db, user_id)
+    if old_user.role == UserRole.SUPER_ADMIN:
+        raise ForbiddenError("超级管理员不可禁用")
     old_status = old_user.status
     u = await UserService.update_user(db, user_id, status=body.status)
     logger.info("用户状态变更: user_id=%s, status=%s, by admin=%s", user_id, body.status, _admin.username)
