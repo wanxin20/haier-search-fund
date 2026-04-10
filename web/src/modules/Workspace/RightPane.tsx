@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
 import {
   BarChart3, FolderOpen, ChevronLeft, ChevronRight, ChevronDown,
-  Folder, FileText, Loader2, Search, Eye, Code,
+  Folder, FileText, Image as ImageIcon, Loader2, Search, Eye, Code,
 } from 'lucide-react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -13,11 +13,12 @@ import { FileView } from '../../components/artifact/FileView';
 import { DocxPreview } from '../../components/artifact/DocxPreview';
 import { PdfPreview } from '../../components/artifact/PdfPreview';
 import { getFiles, readFile, fetchFileBlob, type FileInfo } from '../../lib/api';
+import { detectEchartsOption, IMAGE_EXTS, IMAGE_RE } from '../../lib/echarts-utils';
 
 type TabKey = 'results' | 'workspace';
 
-const BINARY_PREVIEW_EXTENSIONS = /\.(docx|pdf)$/i;
-const PREVIEWABLE_EXTENSIONS = /\.(md|mdx|txt|csv|tsv|json|yaml|yml|toml|xml|html|css|scss|sql|py|js|ts|tsx|jsx|sh|bash|go|rs|java|kt|rb|php|c|cpp|h|cs|swift|r|lua|dart|log|env|ini|cfg|conf|docx|pdf)$/i;
+const BINARY_PREVIEW_EXTENSIONS = new RegExp(`\\.(docx|pdf|${IMAGE_EXTS})$`, 'i');
+const PREVIEWABLE_EXTENSIONS = new RegExp(`\\.(md|mdx|txt|csv|tsv|json|yaml|yml|toml|xml|html|css|scss|sql|py|js|ts|tsx|jsx|sh|bash|go|rs|java|kt|rb|php|c|cpp|h|cs|swift|r|lua|dart|log|env|ini|cfg|conf|docx|pdf|${IMAGE_EXTS})$`, 'i');
 
 /** 窄于此宽度时项目空间切换为下拉模式 */
 const COMPACT_BREAKPOINT = 500;
@@ -35,64 +36,6 @@ function artifactLabel(a: ArtifactEvent): string {
 interface TextPreview { kind: 'text'; path: string; name: string; content: string }
 interface BinaryPreview { kind: 'binary'; path: string; name: string; data: ArrayBuffer }
 type FilePreview = TextPreview | BinaryPreview;
-
-/** 将自定义图谱格式（顶层 nodes+edges）转为标准 ECharts graph option */
-function graphDataToEchartsOption(raw: Record<string, unknown>): Record<string, unknown> {
-  const rawCats = Array.isArray(raw.categories) ? (raw.categories as Record<string, unknown>[]) : [];
-  const rawNodes = Array.isArray(raw.nodes) ? (raw.nodes as Record<string, unknown>[]) : [];
-  const rawEdges = Array.isArray(raw.edges) ? (raw.edges as Record<string, unknown>[]) : [];
-
-  // id→name 映射：edges 引用 id，ECharts links 引用 name
-  const idToName = new Map<string, string>();
-  for (const n of rawNodes) {
-    if (n.id && n.name) idToName.set(String(n.id), String(n.name));
-  }
-
-  const categories = rawCats.map((c) => ({
-    name: c.name,
-    ...(c.color ? { itemStyle: { color: c.color } } : {}),
-  }));
-
-  const data = rawNodes.map((n) => ({
-    name: String(n.name ?? n.id ?? ''),
-    category: n.category,
-    symbolSize: n.symbolSize ?? 40,
-    value: n.value,
-    draggable: n.draggable ?? true,
-    ...(n.label && typeof n.label === 'object' ? { label: n.label } : {}),
-  }));
-
-  const links = rawEdges.map((e) => ({
-    source: idToName.get(String(e.source)) ?? String(e.source),
-    target: idToName.get(String(e.target)) ?? String(e.target),
-    value: e.label ?? e.value,
-    ...(e.lineStyle && typeof e.lineStyle === 'object' ? { lineStyle: e.lineStyle } : {}),
-  }));
-
-  return {
-    ...(typeof raw.title === 'string'
-      ? { title: { text: raw.title, left: 'center', textStyle: { color: '#e4e4e7' } } }
-      : {}),
-    tooltip: { trigger: 'item' },
-    legend: {
-      data: categories.map((c) => c.name),
-      textStyle: { color: '#a1a1aa' },
-      top: 'bottom',
-    },
-    series: [{
-      type: 'graph',
-      layout: 'force',
-      roam: true,
-      draggable: true,
-      label: { show: true, color: '#e4e4e7', fontSize: 11 },
-      edgeLabel: { show: true, formatter: '{c}', fontSize: 9, color: '#a1a1aa' },
-      force: { repulsion: 300, gravity: 0.1, edgeLength: [80, 200] },
-      categories,
-      data,
-      links,
-    }],
-  };
-}
 
 interface RightPaneProps {
   messages: ChatMessage[];
@@ -280,7 +223,10 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
                   : 'hover:bg-indigo-500/5 text-zinc-600'
               }`}
             >
-              <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: isSelected ? 'var(--th-accent, #4d6cf8)' : undefined }} />
+              {IMAGE_RE.test(f.name)
+                ? <ImageIcon className="w-3.5 h-3.5 shrink-0" style={{ color: isSelected ? 'var(--th-accent, #4d6cf8)' : undefined }} />
+                : <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: isSelected ? 'var(--th-accent, #4d6cf8)' : undefined }} />
+              }
               <span className="truncate flex-1">{f.name}</span>
             </button>
           );
@@ -291,34 +237,29 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
 
   // ── 从文本预览中提取可渲染的 echarts option ──
 
-  const echartsOption = useMemo<Record<string, unknown> | null>(() => {
-    if (!preview || preview.kind !== 'text') return null;
-    if (!/\.json$/i.test(preview.name)) return null;
-    try {
-      const parsed = JSON.parse(preview.content);
-      if (!parsed || typeof parsed !== 'object') return null;
-      // 路径 1：标准 _artifact 信封
-      if (parsed._artifact === 'echarts' && parsed.option) {
-        return parsed.option as Record<string, unknown>;
-      }
-      // 路径 2：原生 ECharts option（含 series 数组）
-      if (Array.isArray(parsed.series)) {
-        return parsed as Record<string, unknown>;
-      }
-      // 路径 3：自定义图谱格式（nodes + edges），自动转为 ECharts option
-      if (Array.isArray(parsed.nodes) && Array.isArray(parsed.edges)) {
-        return graphDataToEchartsOption(parsed as Record<string, unknown>);
-      }
-    } catch { /* not valid JSON */ }
-    return null;
+  const { echartsOption, echartsHeight } = useMemo<{ echartsOption: Record<string, unknown> | null; echartsHeight: number }>(() => {
+    if (!preview || preview.kind !== 'text' || !/\.json$/i.test(preview.name)) {
+      return { echartsOption: null, echartsHeight: 500 };
+    }
+    const option = detectEchartsOption(preview.content);
+    let height = 500;
+    if (option) {
+      try { const raw = JSON.parse(preview.content); if (typeof raw?.height === 'number') height = raw.height; } catch { /* ignore */ }
+    }
+    return { echartsOption: option, echartsHeight: height };
   }, [preview]);
 
-  const echartsHeight = useMemo<number>(() => {
-    if (!preview || preview.kind !== 'text') return 500;
-    try {
-      const parsed = JSON.parse(preview.content);
-      return typeof parsed?.height === 'number' ? parsed.height : 500;
-    } catch { return 500; }
+  // ── 图片预览 object URL（useEffect 保证旧 URL 在新 URL 创建前被回收）──
+
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!preview || preview.kind !== 'binary' || !IMAGE_RE.test(preview.name)) {
+      setImageUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([preview.data]));
+    setImageUrl(url);
+    return () => URL.revokeObjectURL(url);
   }, [preview]);
 
   // 切换文件时重置为渲染模式
@@ -373,6 +314,10 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
 
           {preview.kind === 'binary' && /\.pdf$/i.test(preview.name) ? (
             <PdfPreview data={preview.data} fileName={preview.name} />
+          ) : preview.kind === 'binary' && imageUrl ? (
+            <div className="flex-1 flex items-center justify-center p-4 overflow-auto bg-zinc-50/50">
+              <img src={imageUrl} alt={preview.name} className="max-w-full max-h-full object-contain rounded" />
+            </div>
           ) : preview.kind === 'binary' ? (
             <DocxPreview data={preview.data} fileName={preview.name} />
           ) : echartsOption && previewMode === 'rendered' ? (

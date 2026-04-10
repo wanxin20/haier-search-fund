@@ -107,6 +107,17 @@ export interface ChatMessage {
   artifacts?: ArtifactEvent[];
 }
 
+// ── TodoWrite ──
+
+export const TODO_STATUSES = ['pending', 'in_progress', 'completed'] as const;
+export type TodoStatus = (typeof TODO_STATUSES)[number];
+
+export interface TodoItem {
+  id: string;
+  content: string;
+  status: TodoStatus;
+}
+
 // ── State ──
 
 export interface TokenUsage {
@@ -129,6 +140,8 @@ export interface AgentState {
   connectionStatus: 'idle' | 'connected' | 'reconnecting' | 'error';
   /** 后端预处理状态文本（如"正在读取文件..."），空串表示无状态 */
   statusText: string;
+  /** TodoWrite 全量任务清单（每次调用全量覆盖） */
+  todos: TodoItem[];
 }
 
 export type Action =

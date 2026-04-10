@@ -67,6 +67,7 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
     usage: null,
     connectionStatus: 'idle' as const,
     statusText: '',
+    todos: [],
   });
 
   const abortRef = useRef<AbortController>(undefined);
