@@ -10,12 +10,13 @@ import { RightPane } from './RightPane';
 import { PanelLeftOpen, PanelRightOpen } from 'lucide-react';
 
 export interface InjectedFile {
-  /** VFS 文件 ID */
   id: string;
   name: string;
+  /** 云端文件为 VFS 路径，本地文件为本地文件系统路径 */
   path: string;
-  /** 文件大小（字节） */
   size: number | null;
+  /** 'cloud' = 云端 VFS 文件, 'local' = 本地文件 */
+  source: 'cloud' | 'local';
 }
 
 export function Workspace() {
@@ -150,6 +151,7 @@ export function Workspace() {
                     projectId={projectId}
                     userId={userId}
                     currentSessionId={agent.sessionId}
+                    isRunning={agent.isRunning}
                     onSwitchSession={agent.switchSession}
                     onNewSession={agent.newSession}
                   />

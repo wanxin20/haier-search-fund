@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useCallback, useMemo } from 'react';
-import { Database, Users, Plus, Trash2, Loader2, UserPlus } from 'lucide-react';
+import { Users, Plus, Trash2, Loader2, UserPlus } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -11,6 +11,8 @@ import { FilesTab } from './FilesTab';
 import { ContextTab } from './ContextTab';
 import { getProjectMembers, addProjectMember, removeProjectMember, type ProjectMember, searchUsers, type CloudUser } from '../../lib/cloud-api';
 import { useProjectContext } from '../../contexts/ProjectContext';
+import { useAuthContext } from '../../contexts/AuthContext';
+import ProjectSelector from '../../components/ProjectSelector';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../components/ConfirmDialog';
 
@@ -27,14 +29,19 @@ interface LeftPaneProps {
 }
 
 export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, usage, projectId, userId, currentSessionId, isRunning, onSwitchSession, onNewSession }: LeftPaneProps) {
-  const { activeProject } = useProjectContext();
+  const { projects, activeProject, selectProject, addProject, removeProject } = useProjectContext();
+  const { user } = useAuthContext();
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
-      <div className="p-4 border-b border-zinc-800 shrink-0">
-        <h2 className="text-lg font-semibold text-zinc-100 flex items-center gap-2 truncate">
-          <Database className="w-5 h-5 text-indigo-400 shrink-0" />
-          {activeProject?.name ?? '项目'}
-        </h2>
+      <div className="px-3 border-b border-zinc-800 shrink-0 h-14 flex items-center">
+        <ProjectSelector
+          projects={projects}
+          activeProject={activeProject}
+          userRole={user?.role ?? 'user'}
+          onSelect={selectProject}
+          onAdd={addProject}
+          onDeleteProject={removeProject}
+        />
       </div>
 
       <Tabs defaultValue="files" className="flex-1 flex flex-col overflow-hidden">
@@ -164,7 +171,7 @@ function MembersPanel({ projectId, userId }: { projectId: string; userId: string
             placeholder="搜索用户名..."
             value={searchQuery}
             onChange={(e) => handleSearch(e.target.value)}
-            className="bg-zinc-900 border-zinc-800 text-sm h-8"
+            className="bg-zinc-900 border-zinc-800 text-sm h-8 ring-inset"
             autoFocus
           />
           {searching && <div className="text-xs text-zinc-500"><Loader2 className="w-3 h-3 inline animate-spin mr-1" />搜索中...</div>}

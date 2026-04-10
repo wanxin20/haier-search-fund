@@ -57,9 +57,9 @@ export default function ProjectSelector({
 
   return (
     <div className="relative" ref={containerRef}>
-      <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} className="flex items-center gap-1.5 max-w-[200px]">
-        <FolderOpen className="h-4 w-4 shrink-0" />
-        <span className="truncate text-xs">{activeProject ? activeProject.name : '选择项目'}</span>
+      <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} className="flex items-center gap-2 max-w-[220px]">
+        <FolderOpen className="h-5 w-5 text-indigo-400 shrink-0" />
+        <span className="truncate text-lg font-semibold text-zinc-100">{activeProject ? activeProject.name : '选择项目'}</span>
         {activeProject?.stage && (
           <span className="text-[10px] text-muted-foreground shrink-0">
             {STAGE_LABELS[activeProject.stage] ?? activeProject.stage}

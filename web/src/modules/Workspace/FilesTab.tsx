@@ -3,7 +3,7 @@ import { Folder, Search, RefreshCw, AlertCircle, Upload, Loader2, Plus, Lock, Fo
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
-import { getFileTree, createDirectory, uploadFileVFS, deleteFileVFS, indexFileVFS, shareFileToProject, moveFileVFS, type VFSNode } from '../../lib/cloud-api';
+import { getFileTree, createDirectory, uploadFileVFS, deleteFileVFS, shareFileToProject, moveFileVFS, type VFSNode } from '../../lib/cloud-api';
 import { useToast } from '../../hooks/useToast';
 import { useConfirm } from '../../components/ConfirmDialog';
 import { useProjectContext } from '../../contexts/ProjectContext';
@@ -47,7 +47,6 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
   const [search, setSearch] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [indexing, setIndexing] = useState<string | null>(null);
   const [creatingDir, setCreatingDir] = useState(false);
   const [newDirName, setNewDirName] = useState('');
   const [creatingSubDirParent, setCreatingSubDirParent] = useState<string | null>(null);
@@ -137,19 +136,6 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
     handleUpload(e.target.files, uploadTargetDirRef.current);
   }, [handleUpload]);
 
-  const handleIndex = useCallback(async (fileId: string) => {
-    if (!projectId) return;
-    setIndexing(fileId);
-    try {
-      await indexFileVFS(fileId, projectId);
-      showToast('索引任务已提交');
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '索引失败');
-    } finally {
-      setIndexing(null);
-    }
-  }, [projectId, showToast]);
-
   const handleDelete = useCallback(async (fileId: string, name: string) => {
     const ok = await confirm({
       title: '删除文件',
@@ -168,7 +154,7 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
   }, [confirm, showToast]);
 
   const handleInject = useCallback((node: VFSNode) => {
-    onInjectFile({ id: node.id, name: node.name, path: node.path, size: node.size });
+    onInjectFile({ id: node.id, name: node.name, path: node.path, size: node.size, source: 'cloud' });
     showToast(`已引用 ${node.name}`);
   }, [onInjectFile, showToast]);
 
@@ -311,17 +297,17 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
       </div>
 
       {creatingDir ? (
-        <div className="flex gap-1.5 mb-2 shrink-0">
+        <div className="flex gap-1.5 mb-2 shrink-0 min-w-0">
           <Input
             placeholder="文件夹名称"
             value={newDirName}
             onChange={(e) => setNewDirName((e.target as HTMLInputElement).value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleCreateDir(); if (e.key === 'Escape') setCreatingDir(false); }}
-            className="bg-zinc-900 border-zinc-800 text-sm h-8 flex-1"
+            className="bg-zinc-900 border-zinc-800 text-sm h-8 flex-1 min-w-0 ring-inset"
             autoFocus
           />
-          <Button size="sm" className="h-8 text-xs bg-indigo-600 hover:bg-indigo-700" onClick={handleCreateDir}>创建</Button>
-          <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setCreatingDir(false)}>取消</Button>
+          <Button size="sm" className="h-8 text-xs bg-indigo-600 hover:bg-indigo-700 shrink-0" onClick={handleCreateDir}>创建</Button>
+          <Button variant="ghost" size="sm" className="h-8 text-xs shrink-0" onClick={() => setCreatingDir(false)}>取消</Button>
         </div>
       ) : (
         <button onClick={() => setCreatingDir(true)} className="flex items-center gap-1.5 mb-2 text-xs text-zinc-500 hover:text-indigo-400 transition-colors shrink-0">
@@ -371,11 +357,9 @@ export function FilesTab({ onInjectFile }: { onInjectFile: (file: InjectedFile) 
               depth={0}
               childrenMap={childrenMap}
               expanded={expanded}
-              indexing={indexing}
               uploading={uploading}
               matchesSearch={matchesSearch}
               onToggle={toggleDir}
-              onIndex={handleIndex}
               onInject={handleInject}
               onDelete={handleDelete}
               onUploadToDir={handleUploadToDir}

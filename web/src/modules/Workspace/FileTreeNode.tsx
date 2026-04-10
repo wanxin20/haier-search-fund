@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileText, Folder, FolderOpen, FolderPlus, Upload, Trash2, Zap, Loader2, Paperclip, ChevronRight, ChevronDown, Share2, Lock } from 'lucide-react';
+import { FileText, Folder, FolderOpen, FolderPlus, Upload, Trash2, Paperclip, ChevronRight, ChevronDown, Share2, Lock } from 'lucide-react';
 import type { VFSNode } from '../../lib/cloud-api';
 import type { InjectedFile } from './Workspace';
 import { formatSize } from '../../lib/utils';
@@ -14,21 +14,17 @@ export function parseVfsDrag(dt: DataTransfer): VfsDragPayload | null {
   try { return JSON.parse(raw) as VfsDragPayload; } catch { return null; }
 }
 
-const INDEXABLE = new Set(['.pdf', '.docx', '.xlsx', '.pptx', '.txt', '.md', '.csv']);
-
 export function FileTreeNode({
-  node, depth, childrenMap, expanded, indexing, uploading, matchesSearch,
-  onToggle, onIndex, onInject, onDelete, onUploadToDir, onDropToDir, onShare, onCreateSubDir, onMoveToDir,
+  node, depth, childrenMap, expanded, uploading, matchesSearch,
+  onToggle, onInject, onDelete, onUploadToDir, onDropToDir, onShare, onCreateSubDir, onMoveToDir,
 }: {
   node: VFSNode;
   depth: number;
   childrenMap: Map<string | null, VFSNode[]>;
   expanded: Set<string>;
-  indexing: string | null;
   uploading: boolean;
   matchesSearch: (name: string) => boolean;
   onToggle: (id: string) => void;
-  onIndex: (id: string) => void;
   onInject: (node: VFSNode) => void;
   onDelete: (id: string, name: string) => void;
   onUploadToDir: (dirId: string) => void;
@@ -40,9 +36,6 @@ export function FileTreeNode({
   const isDir = node.type === 'directory';
   const isExpanded = expanded.has(node.id);
   const children = childrenMap.get(node.id);
-  const ext = node.name.includes('.') ? '.' + node.name.split('.').pop()!.toLowerCase() : '';
-  const canIndex = !isDir && INDEXABLE.has(ext);
-  const isIndexing = indexing === node.id;
   const isPersonal = node.visibility === 'personal';
   const canShare = isPersonal && !node.shared_file_id;
 
@@ -57,7 +50,7 @@ export function FileTreeNode({
         style={{ paddingLeft: `${depth * 12 + 8}px`, paddingRight: '4px' }}
         draggable={!isDir}
         onDragStart={!isDir ? (e: React.DragEvent) => {
-          e.dataTransfer.setData(VFS_DRAG_TYPE, JSON.stringify({ id: node.id, name: node.name, path: node.path, size: node.size }));
+          e.dataTransfer.setData(VFS_DRAG_TYPE, JSON.stringify({ id: node.id, name: node.name, path: node.path, size: node.size, source: 'cloud' as const }));
           e.dataTransfer.effectAllowed = 'copy';
         } : undefined}
         onDragOver={isDir ? (e) => { e.preventDefault(); e.stopPropagation(); setDirDragOver(true); } : undefined}
@@ -104,11 +97,6 @@ export function FileTreeNode({
               <Upload className="w-3.5 h-3.5" />
             </button>
           )}
-          {canIndex && (
-            <button onClick={() => onIndex(node.id)} disabled={isIndexing} className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10" title="索引到知识库">
-              {isIndexing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-            </button>
-          )}
           {!isDir && canShare && onShare && (
             <button onClick={() => onShare(node.id, node.name)} className="p-1 rounded text-zinc-500 hover:text-blue-400 hover:bg-blue-500/10" title="共享到项目">
               <Share2 className="w-3.5 h-3.5" />
@@ -134,11 +122,9 @@ export function FileTreeNode({
               depth={depth + 1}
               childrenMap={childrenMap}
               expanded={expanded}
-              indexing={indexing}
               uploading={uploading}
               matchesSearch={matchesSearch}
               onToggle={onToggle}
-              onIndex={onIndex}
               onInject={onInject}
               onDelete={onDelete}
               onUploadToDir={onUploadToDir}

@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react';
-import { Send, Paperclip, Bot, Square, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, WifiOff, FolderOpen, Zap, FileText, Search, Loader2 } from 'lucide-react';
+import { Send, Bot, Square, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, WifiOff, FolderOpen, Zap, FileText, Search, Loader2, HardDrive, Cloud, Cpu, Folder, ChevronLeft } from 'lucide-react';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Button } from '../../components/ui/button';
@@ -9,10 +9,8 @@ import { useNetworkStatus } from '../../hooks/useNetworkStatus';
 import { useScrollAreaAutoScroll } from '../../hooks/useAutoScroll';
 import { getFileTree, type VFSNode, getFileDownloadUrl } from '../../lib/cloud-api';
 import { VFS_DRAG_TYPE, parseVfsDrag } from './FileTreeNode';
-import { getSkills, type SkillInfo } from '../../lib/api';
-import ProjectSelector from '../../components/ProjectSelector';
+import { getSkills, getFiles, type SkillInfo, type FileInfo } from '../../lib/api';
 import { useProjectContext } from '../../contexts/ProjectContext';
-import { useAuthContext } from '../../contexts/AuthContext';
 import { UserBubble, AssistantBubble, StreamingStatus } from './MessageBubbles';
 
 // ── Main Component ──
@@ -33,8 +31,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
   const { messages, isRunning, error, send, stop, statusText } = agent;
   const [input, setInput] = useState('');
   const online = useNetworkStatus();
-  const { projects, activeProject, selectProject, addProject, removeProject, refresh: refreshProjects } = useProjectContext();
-  const { user } = useAuthContext();
+  const { projects, activeProject } = useProjectContext();
 
   // ── 附件选择器 & 技能选择器（共享 usePopoverPicker 逻辑）──
   const fetchFiles = useCallback(async () => {
@@ -64,10 +61,52 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
   }, []);
 
   const handlePickFile = useCallback((node: VFSNode) => {
-    onInjectFile({ id: node.id, name: node.name, path: node.path, size: node.size });
+    onInjectFile({ id: node.id, name: node.name, path: node.path, size: node.size, source: 'cloud' });
     appendFileTag(node.name);
     filePicker.close();
   }, [onInjectFile, appendFileTag, filePicker.close]);
+
+  // ── 本地项目文件浏览器 ──
+  const [localPickerOpen, setLocalPickerOpen] = useState(false);
+  const [localPath, setLocalPath] = useState('');
+  const [localFiles, setLocalFiles] = useState<FileInfo[]>([]);
+  const [localLoading, setLocalLoading] = useState(false);
+  const [localSearch, setLocalSearch] = useState('');
+
+  const loadLocalFiles = useCallback(async (dir: string) => {
+    if (!activeProject) return;
+    setLocalLoading(true);
+    try {
+      const items = await getFiles(activeProject.id, dir);
+      items.sort((a, b) => {
+        if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+      setLocalFiles(items);
+      setLocalPath(dir);
+    } catch { setLocalFiles([]); }
+    finally { setLocalLoading(false); }
+  }, [activeProject]);
+
+  const openLocalPicker = useCallback(() => {
+    filePicker.close(); skillPicker.close();
+    setLocalPickerOpen(true);
+    setLocalSearch('');
+    loadLocalFiles('');
+  }, [filePicker.close, skillPicker.close, loadLocalFiles]);
+
+  const handlePickLocalFile = useCallback((f: FileInfo) => {
+    const id = `local-${Date.now()}-${f.name}`;
+    onInjectFile({ id, name: f.name, path: f.path, size: f.size, source: 'local' });
+    appendFileTag(f.name);
+    setLocalPickerOpen(false);
+  }, [onInjectFile, appendFileTag]);
+
+  const filteredLocalFiles = useMemo(() => {
+    if (!localSearch.trim()) return localFiles;
+    const q = localSearch.toLowerCase();
+    return localFiles.filter(f => f.name.toLowerCase().includes(q));
+  }, [localFiles, localSearch]);
 
   const handlePickSkill = useCallback((skill: SkillInfo) => {
     setInput(prev => `${prev}/${skill.name} `.trimStart());
@@ -80,16 +119,16 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     if (!text || isRunning) return;
     setInput('');
 
-    // 附件引用合并到现有项目上下文（不覆盖 project_name 等字段）
+    // 附件引用合并到现有项目上下文
     let context: Record<string, unknown> | undefined;
     if (injectedFiles.length > 0) {
-      context = {
-        attached_files: injectedFiles.map(f => ({
-          file_id: f.id,
-          name: f.name,
-          download_url: getFileDownloadUrl(f.id),
-        })),
-      };
+      const cloudFiles = injectedFiles.filter(f => f.source === 'cloud');
+      const localFiles = injectedFiles.filter(f => f.source === 'local');
+      const attached: Record<string, unknown>[] = [
+        ...cloudFiles.map(f => ({ file_id: f.id, name: f.name, source: 'cloud', download_url: getFileDownloadUrl(f.id) })),
+        ...localFiles.map(f => ({ name: f.name, source: 'local', local_path: f.path })),
+      ];
+      context = { attached_files: attached };
     }
 
     send(text, context);
@@ -164,14 +203,8 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                 {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
               </button>
             )}
-            <ProjectSelector
-              projects={projects}
-              activeProject={activeProject}
-              userRole={user?.role ?? 'user'}
-              onSelect={selectProject}
-              onAdd={addProject}
-              onDeleteProject={removeProject}
-            />
+            <Cpu className="w-4 h-4 text-zinc-500 shrink-0" />
+            <span className="text-xs text-zinc-400 truncate max-w-[180px]">{agent.usage?.model ?? '模型加载中...'}</span>
             <div className="w-px h-5" style={{ background: 'var(--glass-border, rgba(77,108,248,0.08))' }} />
             <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
             <span className="font-medium text-zinc-100 text-sm">对话</span>
@@ -204,11 +237,11 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
               <h2 className="text-xl font-semibold text-zinc-100">请先选择或创建项目</h2>
               <p className="text-sm text-zinc-400 leading-relaxed">
                 {projects.length === 0
-                    ? '当前没有项目，请从顶部下拉菜单创建项目。'
-                    : '对话基于项目上下文展开，请从顶部下拉菜单选择一个项目开始。'}
+                    ? '当前没有项目，请在左侧面板创建项目。'
+                    : '对话基于项目上下文展开，请在左侧面板选择一个项目开始。'}
               </p>
             </div>
-            <span className="text-xs text-zinc-600">↑ 点击上方项目选择器</span>
+            <span className="text-xs text-zinc-600">← 点击左侧项目选择器</span>
           </div>
         </div>
       ) : (
@@ -257,13 +290,20 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
               {isRunning && streamingIndicator}
               {injectedFiles.length > 0 && (
                 <div className="max-w-3xl mx-auto mb-2 flex flex-wrap gap-1.5">
-                  {injectedFiles.map((f) => (
-                    <span key={f.id} className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-400 max-w-[200px]">
-                      <Paperclip className="w-3 h-3 shrink-0" />
-                      <span className="truncate" title={f.name}>{f.name}</span>
-                      <button onClick={() => onRemoveFile(f.id)} className="ml-0.5 hover:text-red-400 shrink-0">&times;</button>
-                    </span>
-                  ))}
+                  {injectedFiles.map((f) => {
+                    const isLocal = f.source === 'local';
+                    return (
+                      <span key={f.id} className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs max-w-[200px] ${
+                        isLocal
+                          ? 'bg-amber-500/10 border border-amber-500/20 text-amber-400'
+                          : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
+                      }`}>
+                        {isLocal ? <HardDrive className="w-3 h-3 shrink-0" /> : <Cloud className="w-3 h-3 shrink-0" />}
+                        <span className="truncate" title={f.name}>{f.name}</span>
+                        <button onClick={() => onRemoveFile(f.id)} className="ml-0.5 hover:text-red-400 shrink-0">&times;</button>
+                      </span>
+                    );
+                  })}
                 </div>
               )}
             <div className="max-w-3xl mx-auto relative">
@@ -284,9 +324,17 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                       onClick={filePicker.open}
                       disabled={isRunning || !activeProject}
                       className="p-1.5 rounded-lg text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors disabled:opacity-40"
-                      title="引用文件"
+                      title="引用云端文件"
                     >
-                      <Paperclip className="w-4 h-4" />
+                      <Cloud className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={openLocalPicker}
+                      disabled={isRunning || !activeProject}
+                      className="p-1.5 rounded-lg text-zinc-500 hover:text-amber-400 hover:bg-amber-500/10 transition-colors disabled:opacity-40"
+                      title="引用本地文件"
+                    >
+                      <HardDrive className="w-4 h-4" />
                     </button>
                     <button
                       onClick={openSkillPicker}
@@ -298,8 +346,8 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                     </button>
 
                     {/* 点击外部关闭遮罩 */}
-                    {(filePicker.isOpen || skillPicker.isOpen) && (
-                      <div className="fixed inset-0 z-40" onClick={() => { filePicker.close(); skillPicker.close(); }} />
+                    {(filePicker.isOpen || skillPicker.isOpen || localPickerOpen) && (
+                      <div className="fixed inset-0 z-40" onClick={() => { filePicker.close(); skillPicker.close(); setLocalPickerOpen(false); }} />
                     )}
 
                     {/* 附件选择弹出面板 */}
@@ -376,6 +424,70 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                                   <div className="text-xs text-zinc-300 font-medium truncate">{s.name}</div>
                                   {s.description && <div className="text-[10px] text-zinc-500 truncate">{s.description}</div>}
                                 </div>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 本地项目文件浏览面板 */}
+                    {localPickerOpen && (
+                      <div className="absolute bottom-full left-0 mb-2 w-72 max-h-64 bg-white rounded-xl overflow-hidden z-50 glass-popover">
+                        <div className="p-2 border-b border-zinc-800 space-y-1.5">
+                          {/* 路径导航 */}
+                          <div className="flex items-center gap-1 text-[10px] text-zinc-500">
+                            <button onClick={() => loadLocalFiles('')} className="hover:text-amber-400 font-medium shrink-0">项目根目录</button>
+                            {localPath && localPath.split('/').filter(Boolean).map((seg, i, arr) => (
+                              <span key={i} className="flex items-center gap-0.5">
+                                <span className="text-zinc-600">/</span>
+                                <button onClick={() => loadLocalFiles(arr.slice(0, i + 1).join('/'))} className="hover:text-amber-400 truncate max-w-[60px]" title={seg}>{seg}</button>
+                              </span>
+                            ))}
+                          </div>
+                          <div className="relative">
+                            <Search className="absolute left-2 top-2 h-3.5 w-3.5 text-zinc-500" />
+                            <input
+                              value={localSearch}
+                              onChange={(e) => setLocalSearch(e.target.value)}
+                              placeholder="搜索..."
+                              className="w-full pl-7 pr-2 py-1.5 bg-zinc-800 border border-zinc-700 rounded-md text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500"
+                              autoFocus
+                            />
+                          </div>
+                        </div>
+                        <div className="overflow-y-auto max-h-48 p-1">
+                          {localPath && !localLoading && (
+                            <button
+                              onClick={() => { const parts = localPath.split('/').filter(Boolean); parts.pop(); loadLocalFiles(parts.join('/')); }}
+                              className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-xs hover:bg-zinc-800 transition-colors text-zinc-500"
+                            >
+                              <ChevronLeft className="w-3 h-3 shrink-0" /> 返回上级
+                            </button>
+                          )}
+                          {localLoading ? (
+                            <div className="flex items-center justify-center py-4 text-zinc-500 text-xs"><Loader2 className="w-4 h-4 animate-spin mr-1.5" /> 加载中...</div>
+                          ) : filteredLocalFiles.length === 0 ? (
+                            <div className="text-center py-4 text-zinc-500 text-xs">目录为空</div>
+                          ) : (
+                            filteredLocalFiles.map(f => f.is_dir ? (
+                              <button
+                                key={f.path}
+                                onClick={() => { loadLocalFiles(f.path); setLocalSearch(''); }}
+                                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-xs hover:bg-zinc-800 transition-colors"
+                              >
+                                <Folder className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                <span className="text-zinc-300 truncate flex-1">{f.name}</span>
+                              </button>
+                            ) : (
+                              <button
+                                key={f.path}
+                                onClick={() => handlePickLocalFile(f)}
+                                disabled={injectedIds.has(`local-${f.name}`)}
+                                className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-left text-xs hover:bg-zinc-800 transition-colors disabled:opacity-40"
+                              >
+                                <FileText className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                                <span className="text-zinc-300 truncate flex-1">{f.name}</span>
                               </button>
                             ))
                           )}

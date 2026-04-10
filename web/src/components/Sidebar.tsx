@@ -18,7 +18,7 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
     { id: 'workspace', icon: LayoutDashboard, label: '工作区' },
     { id: 'skills', icon: Wrench, label: '技能中心' },
     { id: 'workflow', icon: GitMerge, label: '工作流' },
-    { id: 'data', icon: Database, label: '数据与 VFS' },
+    // { id: 'data', icon: Database, label: '数据与 VFS' },
     { id: 'mcp', icon: Plug, label: 'MCP 服务' },
     { id: 'console', icon: Terminal, label: '系统控制台' },
   ];
