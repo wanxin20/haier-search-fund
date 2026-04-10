@@ -27,7 +27,7 @@ export function ArtifactRenderer({ artifact }: ArtifactRendererProps) {
   switch (artifact_type) {
     case 'echarts':
       if (data.option) {
-        return <EchartsView option={data.option as Record<string, unknown>} height={typeof data.height === 'number' ? data.height : undefined} />;
+        return <EchartsView option={data.option as Record<string, unknown>} height={typeof data.height === 'number' ? data.height : undefined} fill />;
       }
       break;
 
@@ -48,7 +48,7 @@ export function ArtifactRenderer({ artifact }: ArtifactRendererProps) {
 
       // JSON 文件检测为图表 → 渲染为 ECharts
       if (fileEchartsOption) {
-        return <EchartsView option={fileEchartsOption} />;
+        return <EchartsView option={fileEchartsOption} fill />;
       }
 
       // 图片文件 → 通过 API 地址渲染（结果区无二进制数据，显示文件卡片）

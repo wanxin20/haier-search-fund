@@ -468,21 +468,19 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
                 </div>
               </div>
             )}
-            <ScrollArea className="flex-1">
-              <div className="p-4">
-                {currentArtifact && (
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 text-xs text-zinc-500">
-                      <Badge variant="outline" className="text-[10px] text-indigo-400 border-indigo-500/30">
-                        {currentArtifact.artifact.artifact_type}
-                      </Badge>
-                      <span>对话轮次 #{currentArtifact.turnIndex + 1}</span>
-                    </div>
-                    <ArtifactRenderer artifact={currentArtifact.artifact} />
-                  </div>
-                )}
+            {currentArtifact && (
+              <div className="flex-1 flex flex-col min-h-0">
+                <div className="flex items-center gap-2 text-xs text-zinc-500 px-4 py-2 shrink-0">
+                  <Badge variant="outline" className="text-[10px] text-indigo-400 border-indigo-500/30">
+                    {currentArtifact.artifact.artifact_type}
+                  </Badge>
+                  <span>对话轮次 #{currentArtifact.turnIndex + 1}</span>
+                </div>
+                <div className="flex-1 min-h-0 h-full">
+                  <ArtifactRenderer artifact={currentArtifact.artifact} />
+                </div>
               </div>
-            </ScrollArea>
+            )}
           </div>
         )
       )}
