@@ -125,6 +125,14 @@ export async function fetchFileBlob(projectId: string, path: string): Promise<Ar
   return res.arrayBuffer();
 }
 
+export async function openFolder(projectId: string, path: string = ''): Promise<void> {
+  const url = new URL('/agent/files/open-folder', window.location.origin);
+  url.searchParams.set('project_id', projectId);
+  if (path) url.searchParams.set('path', path);
+  const res = await apiFetch(url.toString(), { method: 'POST', headers: authHeaders() });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+}
+
 export async function deleteFile(projectId: string, path: string): Promise<void> {
   const url = new URL('/agent/files', window.location.origin);
   url.searchParams.set('project_id', projectId);

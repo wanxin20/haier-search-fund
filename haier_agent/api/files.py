@@ -6,7 +6,10 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query
@@ -117,6 +120,34 @@ def create_files_router() -> APIRouter:
             media_type=mime,
             filename=target.name,
         )
+
+    @router.post("/files/open-folder")
+    async def open_folder(
+        project_id: str = Query("default", description="项目 ID"),
+        path: str = Query("", description="相对于项目目录的子路径"),
+        _=Depends(verify_local_token),
+    ):
+        """在系统文件管理器中打开项目工作目录。"""
+        base = get_project_data_dir(project_id)
+        try:
+            target = safe_resolve(base, path) if path else base
+        except PathTraversalError:
+            return error_response(403, "PERMISSION_DENIED", "路径不允许")
+        if not target.is_dir():
+            target = target.parent
+        if not target.exists():
+            target.mkdir(parents=True, exist_ok=True)
+        try:
+            if sys.platform == "win32":
+                # explorer 会自动置顶窗口；os.startfile 不保证前台显示
+                subprocess.Popen(["explorer", str(target)])
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(target)])
+            else:
+                subprocess.Popen(["xdg-open", str(target)])
+        except OSError as exc:
+            return error_response(500, "OPEN_FOLDER_FAILED", f"无法打开文件夹: {exc}")
+        return OkResponse(ok=True)
 
     @router.delete("/files")
     async def delete_file(

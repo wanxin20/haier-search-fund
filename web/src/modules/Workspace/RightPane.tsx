@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
 import {
-  BarChart3, FolderOpen, ChevronLeft, ChevronRight, ChevronDown,
+  BarChart3, FolderOpen, ExternalLink, ChevronLeft, ChevronRight, ChevronDown,
   Folder, FileText, Image as ImageIcon, Loader2, Search, Eye, Code,
 } from 'lucide-react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
@@ -12,7 +12,7 @@ import { EchartsView } from '../../components/artifact/EchartsView';
 import { FileView } from '../../components/artifact/FileView';
 import { DocxPreview } from '../../components/artifact/DocxPreview';
 import { PdfPreview } from '../../components/artifact/PdfPreview';
-import { getFiles, readFile, fetchFileBlob, type FileInfo } from '../../lib/api';
+import { getFiles, readFile, fetchFileBlob, openFolder, type FileInfo } from '../../lib/api';
 import { detectEchartsOption, IMAGE_EXTS, IMAGE_RE } from '../../lib/echarts-utils';
 
 type TabKey = 'results' | 'workspace';
@@ -354,6 +354,13 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
           className="hover:text-indigo-400 transition-colors font-medium"
         >
           工作目录
+        </button>
+        <button
+          onClick={() => openFolder(projectId, currentPath).catch(() => {})}
+          className="hover:text-indigo-400 transition-colors"
+          title="在文件管理器中打开"
+        >
+          <ExternalLink className="w-3 h-3" />
         </button>
         {currentPath && currentPath.split('/').filter(Boolean).map((seg, i, arr) => (
           <span key={i} className="flex items-center gap-0.5">
