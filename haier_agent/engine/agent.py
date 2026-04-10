@@ -181,10 +181,10 @@ class AgentEngine:
         if not is_continuation:
             self._session_title = user_message[:50]
 
-        agents = build_agents()
+        # agents = build_agents()  # 暂不使用子 Agent，主 Agent 直接处理所有任务
         mcp = build_mcp_servers()
         system_prompt = self._build_system_prompt(
-            user_message, ctx, agents=agents,
+            user_message, ctx,
             is_continuation=is_continuation, model=model,
         )
         cli_path = self._resolve_cli_path()
@@ -202,7 +202,7 @@ class AgentEngine:
 
         options = ClaudeAgentOptions(
             model=model,
-            system_prompt=system_prompt,
+            system_prompt={"type": "preset", "preset": "claude_code", "append": system_prompt},
             permission_mode=self.settings.sdk_permission_mode,
             max_turns=self.settings.sdk_max_turns,
             cwd=self._project_cwd,
@@ -221,9 +221,9 @@ class AgentEngine:
             max_budget_usd=self.settings.sdk_max_budget_usd or None,
             include_partial_messages=True,
             stderr=lambda line: logger.debug("sdk_stderr", line=line.rstrip()),
-            # ── 工具拦截 + 子 Agent + MCP 工具 ──
+            # ── 工具拦截 + MCP 工具 ──
             hooks=build_hooks(),
-            agents=agents,
+            # agents=agents,  # 暂不使用子 Agent
             **({"mcp_servers": mcp} if mcp else {}),
         )
 
@@ -588,22 +588,22 @@ class AgentEngine:
         # ── 静态层：从配置文件加载（30s 缓存），跨请求文本一致，API 自动缓存前缀 ──
         parts: list[str] = [load_main_prompt()]
 
-        # 子 Agent 列表动态生成，避免手动维护重复描述
-        if agents:
-            parts.extend([
-                "",
-                "## 专业分工",
-                "",
-                "复杂任务可调度专业子 Agent：",
-                *(f"- {name}: {defn.description}" for name, defn in agents.items()),
-                "",
-                "使用 Agent 工具调度，提供完整任务描述（包含数据来源和输出要求）。",
-                "简单问题直接回答，不要过度委托。",
-                "",
-                "**子 Agent 确认机制：** 子 Agent 可能会返回参数确认表而非分析结果。"
-                "遇到这种情况时，你必须将确认内容**原样展示给用户**并等待用户回复，"
-                "**绝对不要替用户做决定或自动确认**。用户确认后再次调度子 Agent 并附上确认后的参数。",
-            ])
+        # 暂不使用子 Agent，主 Agent 直接处理所有任务
+        # if agents:
+        #     parts.extend([
+        #         "",
+        #         "## 专业分工",
+        #         "",
+        #         "复杂任务可调度专业子 Agent：",
+        #         *(f"- {name}: {defn.description}" for name, defn in agents.items()),
+        #         "",
+        #         "使用 Agent 工具调度，提供完整任务描述（包含数据来源和输出要求）。",
+        #         "简单问题直接回答，不要过度委托。",
+        #         "",
+        #         "**子 Agent 确认机制：** 子 Agent 可能会返回参数确认表而非分析结果。"
+        #         "遇到这种情况时，你必须将确认内容**原样展示给用户**并等待用户回复，"
+        #         "**绝对不要替用户做决定或自动确认**。用户确认后再次调度子 Agent 并附上确认后的参数。",
+        #     ])
 
         # 技能列表（30s 缓存，变化频率低，视为准静态）
         skill_lines = [
