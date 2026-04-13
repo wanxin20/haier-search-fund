@@ -43,7 +43,8 @@ def load_skill_md(skill_dir: Path) -> dict[str, Any] | None:
 
     return {
         "name": name,
-        "version": fm.get("version", "1.0.0"),
+        "slug": skill_dir.name,
+        "version": fm.get("version", "0.0.0"),
         "description": description,
         "type": "skill",
         "enabled": True,

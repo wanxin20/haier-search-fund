@@ -1,14 +1,14 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Loader2, CheckCircle2, AlertCircle, Terminal, Check,
-  FileText, Shield, Wrench, Tag, Clock, Download, ArrowLeft,
+  FileText, Shield, Wrench, Tag, Clock, Download, ArrowLeft, ArrowUp,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { getCloudSkills, type CloudSkill, type CloudSkillCategory } from '../../lib/cloud-api';
-import { formatSize } from '../../lib/utils';
+import { formatSize, compareVersion } from '../../lib/utils';
 import { getSkillDetail, type SkillDetail } from '../../lib/services/cloud-skills';
-import { getSkills, installSkillLocal } from '../../lib/api';
+import { getSkills, installSkillLocal, getLocalSkillContent, createSkillDirect } from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 import { MarkdownContent } from '../../components/MarkdownContent';
 
@@ -46,13 +46,14 @@ function SkillIcon({ name, size = 32 }: { name: string; size?: number }) {
 /* ── 紧凑技能卡片 ─────────────────────────────────── */
 
 function SkillCard({
-  skill, installed, installing, onClick, onInstall,
+  skill, installed, updatable, installing, onClick, onAction,
 }: {
   skill: CloudSkill;
   installed: boolean;
+  updatable?: boolean;
   installing?: boolean;
   onClick: () => void;
-  onInstall?: () => void;
+  onAction?: () => void;
 }) {
   return (
     <div
@@ -68,17 +69,29 @@ function SkillCard({
           {skill.description || NO_DESC}
         </p>
       </div>
-      {/* 已安装标记 — 右上角小绿点 */}
+      {/* 已安装标记 — 可更新时显示橙色↑，可点击触发更新；否则绿色✓ */}
       {installed && (
-        <span className="absolute top-2.5 right-2.5 w-4 h-4 rounded-full bg-emerald-50 flex items-center justify-center">
-          <Check className="w-2.5 h-2.5 text-emerald-500" strokeWidth={3} />
-        </span>
+        updatable ? (
+          <button
+            className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-amber-50 hover:bg-amber-100 flex items-center justify-center text-amber-500"
+            onClick={(e) => { e.stopPropagation(); onAction?.(); }}
+            disabled={!!installing}
+            title={`更新到 v${skill.version}`}
+            aria-label="更新"
+          >
+            {installing ? <Loader2 className="w-3 h-3 animate-spin" /> : <ArrowUp className="w-3 h-3" strokeWidth={3} />}
+          </button>
+        ) : (
+          <span className="absolute top-2.5 right-2.5 w-4 h-4 rounded-full bg-emerald-50 flex items-center justify-center">
+            <Check className="w-2.5 h-2.5 text-emerald-500" strokeWidth={3} />
+          </span>
+        )
       )}
       {/* 安装按钮 — 悬停出现 */}
-      {!installed && onInstall && (
+      {!installed && onAction && (
         <button
           className="absolute top-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition-opacity w-6 h-6 rounded-md bg-indigo-50 hover:bg-indigo-100 flex items-center justify-center text-indigo-500 text-sm leading-none"
-          onClick={(e) => { e.stopPropagation(); onInstall(); }}
+          onClick={(e) => { e.stopPropagation(); onAction(); }}
           disabled={!!installing}
           aria-label="安装"
         >
@@ -94,31 +107,79 @@ function SkillCard({
 type DetailTab = 'overview' | 'content' | 'files';
 
 function SkillDetailView({
-  skill, onBack, installed, installing, onInstall,
+  skill, onBack, installed, updatable, installedVersion, installing, onInstall,
 }: {
   skill: CloudSkill;
   onBack: () => void;
   installed: boolean;
+  updatable: boolean;
+  installedVersion?: string;
   installing: boolean;
   onInstall: () => void;
 }) {
   const [detail, setDetail] = useState<SkillDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const [localContent, setLocalContent] = useState<string | null>(null);
+  const [editBuffer, setEditBuffer] = useState<string>('');
+  const [saving, setSaving] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     let stale = false;
     setDetailLoading(true);
-    getSkillDetail(skill.id)
-      .then(d => { if (!stale) setDetail(d); })
-      .catch(() => { if (!stale) setDetail(null); })
-      .finally(() => { if (!stale) setDetailLoading(false); });
+    const tasks: Promise<unknown>[] = [
+      getSkillDetail(skill.id)
+        .then(d => { if (!stale) setDetail(d); })
+        .catch(() => { if (!stale) setDetail(null); }),
+    ];
+    if (installed) {
+      tasks.push(
+        getLocalSkillContent(skill.slug)
+          .then(r => {
+            if (stale) return;
+            const c = r.exists ? r.content : '';
+            setLocalContent(c);
+            setEditBuffer(c);
+          })
+          .catch(() => {
+            if (stale) return;
+            setLocalContent(null);
+            setEditBuffer('');
+          }),
+      );
+    } else {
+      setLocalContent(null);
+      setEditBuffer('');
+    }
+    Promise.all(tasks).finally(() => { if (!stale) setDetailLoading(false); });
     return () => { stale = true; };
-  }, [skill.id]);
+  }, [skill.id, skill.slug, installed]);
+
+  const dirty = installed && localContent !== null && editBuffer !== localContent;
+
+  const handleSave = async () => {
+    if (!dirty) return;
+    setSaving(true);
+    try {
+      const r = await createSkillDirect(skill.slug, editBuffer);
+      if (!r.ok) { toast.show(r.message || '保存失败'); return; }
+      setLocalContent(editBuffer);
+      toast.show('已保存到本地');
+    } catch {
+      toast.show('保存失败，请重试');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = () => {
+    if (localContent !== null) setEditBuffer(localContent);
+  };
 
   const tabs: { key: DetailTab; label: string; show: boolean }[] = [
     { key: 'overview', label: '概览', show: true },
-    { key: 'content', label: '指令内容', show: !!detail?.content },
+    { key: 'content', label: installed ? '指令内容（可编辑）' : '指令内容', show: installed || !!detail?.content },
     { key: 'files', label: `附件${detail?.files.length ? ` (${detail.files.length})` : ''}`, show: !!detail?.files.length },
   ];
 
@@ -137,11 +198,23 @@ function SkillDetailView({
           <div className="min-w-0 flex-1">
             <h1 className="text-xl font-semibold text-gray-900">{skill.name}</h1>
             <p className="text-sm text-gray-400 mt-0.5">
-              {skill.slug} &middot; v{skill.version}
+              {skill.slug} &middot; 云端 v{skill.version}
+              {installedVersion && <> &middot; 本地 v{installedVersion}</>}
               {detail?.license && <> &middot; {detail.license}</>}
             </p>
           </div>
-          {installed ? (
+          {installed && updatable ? (
+            <Button
+              className="bg-amber-500 hover:bg-amber-600 text-white h-9 px-5 shrink-0"
+              disabled={installing}
+              onClick={onInstall}
+              title={installedVersion ? `当前 v${installedVersion}` : undefined}
+            >
+              {installing
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> 更新中...</>
+                : <><ArrowUp className="w-4 h-4 mr-1.5" strokeWidth={2.5} /> 更新到 v{skill.version}</>}
+            </Button>
+          ) : installed ? (
             <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-600 shrink-0">
               <CheckCircle2 className="w-4 h-4" /> 已安装
             </div>
@@ -282,10 +355,46 @@ function SkillDetailView({
             )}
 
             {/* ── 指令内容 Tab ── */}
-            {activeTab === 'content' && detail?.content && (
-              <div className="prose prose-sm prose-gray max-w-none">
-                <MarkdownContent content={detail.content} />
-              </div>
+            {activeTab === 'content' && (
+              installed ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs text-gray-400">
+                      本地路径：~/.haier-agent/engine/skills/{skill.slug}/SKILL.md
+                      {dirty && <span className="ml-2 text-amber-500">● 未保存</span>}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        className="h-8 px-3 text-xs"
+                        onClick={handleReset}
+                        disabled={!dirty || saving}
+                      >
+                        撤销
+                      </Button>
+                      <Button
+                        className="h-8 px-3 text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+                        onClick={handleSave}
+                        disabled={!dirty || saving}
+                      >
+                        {saving
+                          ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> 保存中</>
+                          : '保存'}
+                      </Button>
+                    </div>
+                  </div>
+                  <textarea
+                    value={editBuffer}
+                    onChange={(e) => setEditBuffer(e.target.value)}
+                    spellCheck={false}
+                    className="w-full min-h-[60vh] p-4 rounded-lg border border-gray-200 bg-gray-50 font-mono text-[13px] leading-relaxed text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 resize-y"
+                  />
+                </div>
+              ) : detail?.content ? (
+                <div className="prose prose-sm prose-gray max-w-none">
+                  <MarkdownContent content={detail.content} />
+                </div>
+              ) : null
             )}
 
             {/* ── 附件 Tab ── */}
@@ -326,7 +435,7 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
   const [selectedSkill, setSelectedSkill] = useState<CloudSkill | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [installingId, setInstallingId] = useState<string | null>(null);
-  const [installedIds, setInstalledIds] = useState<Set<string>>(new Set());
+  const [installedVersionById, setInstalledVersionById] = useState<Map<string, string>>(new Map());
 
   const toast = useToast();
 
@@ -341,14 +450,19 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
       if (cloud.status === 'fulfilled') setCloudSkills(cloud.value);
       else setError('无法加载云端技能');
       if (local.status === 'fulfilled') {
-        const names = new Set(local.value.map(s => s.name));
-        const ids = new Set<string>();
+        const versionByKey = new Map<string, string>();
+        local.value.forEach(s => {
+          if (s.slug) versionByKey.set(s.slug, s.version);
+          versionByKey.set(s.name, s.version);
+        });
+        const versionById = new Map<string, string>();
         if (cloud.status === 'fulfilled') {
           cloud.value.forEach(cs => {
-            if (names.has(cs.name) || names.has(cs.slug)) ids.add(cs.id);
+            const v = versionByKey.get(cs.slug) ?? versionByKey.get(cs.name);
+            if (v !== undefined) versionById.set(cs.id, v);
           });
         }
-        setInstalledIds(ids);
+        setInstalledVersionById(versionById);
       }
     } catch {
       setError('加载技能失败');
@@ -359,20 +473,31 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
 
   useEffect(() => { fetchSkills(); }, [fetchSkills]);
 
-  /* ── 安装 ── */
+  /* ── 安装 / 更新 ── */
   const handleInstall = async (skill: CloudSkill) => {
+    const wasInstalled = installedVersionById.has(skill.id);
     setInstallingId(skill.id);
     try {
       const r = await installSkillLocal(skill.id);
-      if (!r.ok) { toast.show(r.message || '安装失败'); return; }
-      setInstalledIds(prev => new Set(prev).add(skill.id));
-      toast.show(`技能「${skill.name}」已安装`);
+      if (!r.ok) { toast.show(r.message || (wasInstalled ? '更新失败' : '安装失败')); return; }
+      setInstalledVersionById(prev => new Map(prev).set(skill.id, skill.version));
+      toast.show(wasInstalled ? `技能「${skill.name}」已更新到 v${skill.version}` : `技能「${skill.name}」已安装`);
     } catch {
-      toast.show('安装失败，请重试');
+      toast.show(wasInstalled ? '更新失败，请重试' : '安装失败，请重试');
     } finally {
       setInstallingId(null);
     }
   };
+
+  /* ── 派生：可更新 id 集合 ── */
+  const updatableIds = useMemo(() => {
+    const s = new Set<string>();
+    cloudSkills.forEach(cs => {
+      const lv = installedVersionById.get(cs.id);
+      if (lv && compareVersion(cs.version, lv) > 0) s.add(cs.id);
+    });
+    return s;
+  }, [cloudSkills, installedVersionById]);
 
   const openDetail = (s: CloudSkill) => setSelectedSkill(s);
 
@@ -436,7 +561,9 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
       <SkillDetailView
         skill={selectedSkill}
         onBack={() => setSelectedSkill(null)}
-        installed={installedIds.has(selectedSkill.id)}
+        installed={installedVersionById.has(selectedSkill.id)}
+        updatable={updatableIds.has(selectedSkill.id)}
+        installedVersion={installedVersionById.get(selectedSkill.id)}
         installing={installingId === selectedSkill.id}
         onInstall={() => handleInstall(selectedSkill)}
       />
@@ -477,10 +604,11 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
                 <SkillCard
                   key={s.id}
                   skill={s}
-                  installed={installedIds.has(s.id)}
+                  installed={installedVersionById.has(s.id)}
+                  updatable={updatableIds.has(s.id)}
                   installing={installingId === s.id}
                   onClick={() => openDetail(s)}
-                  onInstall={() => handleInstall(s)}
+                  onAction={() => handleInstall(s)}
                 />
               ))}
             </div>

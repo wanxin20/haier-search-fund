@@ -97,7 +97,6 @@ export function SaveAsWorkflowDialog({ open, onOpenChange, sessionId }: SaveAsWo
   }, []);
 
   const handleSave = useCallback(async () => {
-    if (!activeProject) { setError('请先选择项目'); return; }
     if (!name.trim()) { setError('请输入工作流名称'); return; }
     if (instructions.length === 0) { setError('至少需要一条指令'); return; }
     if (instructions.some(i => !i.content.trim())) { setError('所有指令必须有内容'); return; }
@@ -106,7 +105,6 @@ export function SaveAsWorkflowDialog({ open, onOpenChange, sessionId }: SaveAsWo
     setError(null);
     try {
       await createCloudWorkflow({
-        project_id: activeProject.id,
         name: name.trim(),
         description: description.trim() || undefined,
         steps: instructions.map((ins, idx) => ({
@@ -117,6 +115,8 @@ export function SaveAsWorkflowDialog({ open, onOpenChange, sessionId }: SaveAsWo
           requires_attachment: ins.requires_attachment,
         })),
         source_session_id: sessionId ?? undefined,
+        // 记录录制时所在的项目，供跨项目运行时告警
+        source_project_id: activeProject?.id,
       });
       onOpenChange(false);
     } catch (e: unknown) {
@@ -124,7 +124,7 @@ export function SaveAsWorkflowDialog({ open, onOpenChange, sessionId }: SaveAsWo
     } finally {
       setSaving(false);
     }
-  }, [activeProject, name, description, instructions, sessionId, onOpenChange]);
+  }, [activeProject?.id, name, description, instructions, sessionId, onOpenChange]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

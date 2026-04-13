@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from ..server.security import verify_local_token
@@ -20,12 +21,22 @@ logger = get_logger(__name__)
 _MAX_EXTRACT_BYTES = 50 * 1024 * 1024
 
 
+_SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
+
+
 class SkillInfo(BaseModel):
     name: str
+    slug: str = ""
     version: str
     description: str
     type: Literal["skill"]
     enabled: bool
+
+
+class SkillContent(BaseModel):
+    slug: str
+    content: str
+    exists: bool
 
 
 class ExtractResponse(BaseModel):
@@ -50,13 +61,32 @@ def create_skills_router() -> APIRouter:
         return [
             SkillInfo(
                 name=meta["name"],
-                version=meta.get("version", "1.0.0"),
+                slug=meta.get("slug", ""),
+                version=meta.get("version", "0.0.0"),
                 description=meta.get("description", ""),
                 type="skill",
                 enabled=meta.get("enabled", True),
             )
             for meta in reg.all()
         ]
+
+    @router.get("/skills/{slug}/content", response_model=SkillContent)
+    async def get_skill_content(
+        slug: str,
+        _=Depends(verify_local_token),
+    ) -> SkillContent:
+        """读取本地技能 SKILL.md 全文（用于编辑）。"""
+        if not _SLUG_RE.match(slug):
+            raise HTTPException(status_code=400, detail="非法的 slug")
+        path = _CLAUDE_SKILLS_DIR / slug / "SKILL.md"
+        if not path.is_file():
+            return SkillContent(slug=slug, content="", exists=False)
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            logger.warning("skill_content_read_error", slug=slug, error=str(exc))
+            raise HTTPException(status_code=500, detail=f"读取失败: {exc}") from exc
+        return SkillContent(slug=slug, content=text, exists=True)
 
     @router.post("/skills/install", response_model=ExtractResponse)
     async def install_skill(

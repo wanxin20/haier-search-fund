@@ -1,11 +1,13 @@
 // ── Workflows (云端直连) ──
+// 工作流归属由"项目"改为"用户"，列表对所有登录用户可见，编辑/删除仅创建者或 admin。
 
 import { jsonGet, jsonGetList, jsonPost, jsonPut, jsonDelete } from '../cloud-api';
 
 /** 云端工作流列表项（不含 steps） */
 export interface CloudWorkflow {
   id: string;
-  project_id: string;
+  user_id: string | null;
+  user_name: string | null;
   name: string;
   description: string | null;
   trigger_type: string;
@@ -17,7 +19,7 @@ export interface CloudWorkflow {
   source_project_id: string | null;
 }
 
-/** 工作流指令（"step"字段名保留以兼容存储） */
+/** 工作流指令（"step"字段名保留以兼容 JSONB 存储） */
 export interface WorkflowInstruction {
   id?: string;
   order: number;
@@ -32,10 +34,9 @@ export interface CloudWorkflowDetail extends CloudWorkflow {
   steps: WorkflowInstruction[] | null;
 }
 
-/** 获取工作流列表（可选按项目筛选） */
-export async function getCloudWorkflows(projectId?: string): Promise<CloudWorkflow[]> {
-  const params = projectId ? `?project_id=${projectId}` : '';
-  return jsonGetList(`/api/workflows${params}`);
+/** 获取全部工作流（所有登录用户可见，后端按 created_at 倒序返回） */
+export async function getCloudWorkflows(): Promise<CloudWorkflow[]> {
+  return jsonGetList('/api/workflows');
 }
 
 /** 获取工作流详情（含 steps） */
@@ -43,9 +44,8 @@ export async function getCloudWorkflow(workflowId: string): Promise<CloudWorkflo
   return jsonGet(`/api/workflows/${workflowId}`);
 }
 
-/** 创建工作流（从对话提炼） */
+/** 创建工作流（自动归属当前登录用户） */
 export async function createCloudWorkflow(data: {
-  project_id: string;
   name: string;
   description?: string;
   steps: WorkflowInstruction[];
@@ -53,7 +53,6 @@ export async function createCloudWorkflow(data: {
   source_project_id?: string;
 }): Promise<CloudWorkflow> {
   return jsonPost('/api/workflows', {
-    project_id: data.project_id,
     name: data.name,
     description: data.description ?? null,
     trigger_type: 'manual',
@@ -69,7 +68,7 @@ export async function createCloudWorkflow(data: {
   });
 }
 
-/** 更新工作流 */
+/** 更新工作流（仅创建者或 admin） */
 export async function updateCloudWorkflow(workflowId: string, data: {
   name?: string;
   description?: string;
@@ -79,7 +78,7 @@ export async function updateCloudWorkflow(workflowId: string, data: {
   return jsonPut(`/api/workflows/${workflowId}`, data);
 }
 
-/** 删除工作流 */
+/** 删除工作流（仅创建者或 admin） */
 export async function deleteCloudWorkflow(workflowId: string): Promise<void> {
   await jsonDelete(`/api/workflows/${workflowId}`);
 }

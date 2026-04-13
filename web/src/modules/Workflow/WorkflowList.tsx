@@ -1,11 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Play, GitMerge, ArrowRight, Loader2, XCircle, Wand2, Clock, Trash2 } from 'lucide-react';
+import { Play, GitMerge, ArrowRight, Loader2, XCircle, Wand2, Clock, Trash2, User as UserIcon } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { getCloudWorkflows, getCloudWorkflow, deleteCloudWorkflow } from '../../lib/cloud-api';
 import type { CloudWorkflow, CloudWorkflowDetail } from '../../lib/cloud-api';
-import { useProjectContext } from '../../contexts/ProjectContext';
 
 export function WorkflowList({
   onSelect, searchQuery,
@@ -17,16 +16,15 @@ export function WorkflowList({
   const [loading, setLoading] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { activeProject } = useProjectContext();
 
   const loadWorkflows = useCallback(() => {
     setLoading(true);
     setError(null);
-    getCloudWorkflows(activeProject?.id)
+    getCloudWorkflows()
       .then(setWorkflows)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false));
-  }, [activeProject?.id]);
+  }, []);
 
   useEffect(() => { loadWorkflows(); }, [loadWorkflows]);
 
@@ -99,14 +97,22 @@ export function WorkflowList({
               <p className="text-sm text-zinc-400 line-clamp-2 mb-4 flex-1">{wf.description ?? '暂无描述'}</p>
             </div>
             <div className="h-12 border-t border-zinc-800 bg-zinc-900/80 px-5 flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-zinc-500 text-xs">
-                {wf.source_session_id ? (
-                  <><Wand2 className="w-3 h-3 text-indigo-400" /> 对话录制</>
-                ) : (
-                  <><Clock className="w-3 h-3" /> 手动创建</>
+              <div className="flex items-center gap-3 text-zinc-500 text-xs min-w-0">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {wf.source_session_id ? (
+                    <><Wand2 className="w-3 h-3 text-indigo-400" /> 对话录制</>
+                  ) : (
+                    <><Clock className="w-3 h-3" /> 手动创建</>
+                  )}
+                </div>
+                {wf.user_name && (
+                  <div className="flex items-center gap-1 text-zinc-600 truncate">
+                    <UserIcon className="w-3 h-3 shrink-0" />
+                    <span className="truncate" title={wf.user_name}>{wf.user_name}</span>
+                  </div>
                 )}
               </div>
-              <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-indigo-500 transition-colors" />
+              <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-indigo-500 transition-colors shrink-0" />
             </div>
           </div>
         ))}
@@ -173,6 +179,11 @@ export function WorkflowDetail({
               {workflow.run_count > 0 && (
                 <Badge variant="outline" className="text-zinc-500 border-zinc-700 text-[10px]">
                   已运行 {workflow.run_count} 次
+                </Badge>
+              )}
+              {workflow.user_name && (
+                <Badge variant="outline" className="text-zinc-500 border-zinc-700 text-[10px]">
+                  <UserIcon className="w-3 h-3 mr-1" /> {workflow.user_name}
                 </Badge>
               )}
             </div>
