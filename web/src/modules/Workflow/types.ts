@@ -25,6 +25,33 @@ export interface WorkflowToolResultEvent extends BaseToolResultEvent {
   _step_index: number;
 }
 
+// ── 节点级 Agent 配置 ──
+
+export interface NodeConfig {
+  system_prompt: string;
+  model?: string;
+  tools?: string[];
+  mcp_servers?: string[];
+  skills?: string[];
+  max_turns?: number;
+}
+
+// ── 单个节点运行时状态（Web 编排用） ──
+
+export interface NodeRunState {
+  nodeId: string;
+  nodeName: string;
+  config: NodeConfig;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  input: string;
+  output: string;
+  artifacts: WorkflowArtifactEvent[];
+  toolCalls: WorkflowToolCallEvent[];
+  toolResults: WorkflowToolResultEvent[];
+  durationMs: number;
+  error?: string;
+}
+
 export interface WorkflowStepStatus {
   step_index: number;
   step_id: string;
@@ -37,10 +64,3 @@ export interface WorkflowStepStatus {
   error?: string;
 }
 
-export interface WorkflowExecution {
-  execution_id: string;
-  workflow_id: string;
-  status: 'idle' | 'running' | 'completed' | 'failed';
-  steps: WorkflowStepStatus[];
-  currentStepIndex: number;
-}

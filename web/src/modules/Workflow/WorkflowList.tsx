@@ -1,40 +1,84 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Play, GitMerge, ArrowRight, TrendingUp, Bot, LayoutDashboard, Loader2, XCircle } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { ScrollArea } from '../../components/ui/scroll-area';
-import { getWorkflows } from '../../lib/api';
+import { getCloudWorkflows, getCloudWorkflow } from '../../lib/cloud-api';
+import type { CloudWorkflow, CloudWorkflowDetail } from '../../lib/cloud-api';
+import { useProjectContext } from '../../contexts/ProjectContext';
 import type { WorkflowDefinition } from './types';
 
+/** 云端详情 → 前端 WorkflowDefinition 映射 */
+function toWorkflowDefinition(detail: CloudWorkflowDetail): WorkflowDefinition {
+  return {
+    id: detail.id,
+    name: detail.name,
+    description: detail.description ?? '',
+    category: detail.trigger_type === 'manual' ? '手动触发' : detail.trigger_type,
+    steps: (detail.steps ?? []).map((s, i) => ({
+      id: s.id ?? `step_${i}`,
+      name: s.name,
+      type: (s.action === 'human_review' ? 'human_review' : s.action === 'tool' ? 'tool' : 'agent') as 'agent' | 'tool' | 'human_review',
+      config: s.params ?? {},
+      system_prompt: s.system_prompt,
+      model: s.model,
+      tools: s.tools,
+      mcp_servers: s.mcp_servers,
+      skills: s.skills,
+      max_turns: s.max_turns,
+    })),
+  };
+}
+
 export function WorkflowList({ onSelect, searchQuery }: { onSelect: (wf: WorkflowDefinition) => void; searchQuery: string }) {
-  const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
+  const [workflows, setWorkflows] = useState<CloudWorkflow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { activeProject } = useProjectContext();
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    getWorkflows()
+    setError(null);
+    getCloudWorkflows(activeProject?.id)
       .then((list) => { if (!cancelled) setWorkflows(list); })
       .catch((e) => { if (!cancelled) setError(e.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [activeProject?.id]);
+
+  const handleSelect = useCallback(async (wf: CloudWorkflow) => {
+    setLoadingDetail(true);
+    try {
+      const detail = await getCloudWorkflow(wf.id);
+      onSelect(toWorkflowDefinition(detail));
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : '加载工作流详情失败');
+    } finally {
+      setLoadingDetail(false);
+    }
+  }, [onSelect]);
 
   const filtered = searchQuery
     ? workflows.filter((wf) => {
         const q = searchQuery.toLowerCase();
-        return wf.name.toLowerCase().includes(q) || wf.description.toLowerCase().includes(q) || wf.category.toLowerCase().includes(q);
+        return wf.name.toLowerCase().includes(q) || (wf.description ?? '').toLowerCase().includes(q);
       })
     : workflows;
 
   return (
     <ScrollArea className="h-full">
+      {loadingDetail && (
+        <div className="absolute inset-0 z-10 bg-zinc-950/60 flex items-center justify-center">
+          <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
+        </div>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-20 p-8">
         {filtered.map((wf) => (
           <div
             key={wf.id}
-            onClick={() => onSelect(wf)}
+            onClick={() => handleSelect(wf)}
             className="group rounded-xl border border-zinc-800 bg-zinc-900/50 hover:bg-zinc-900 hover:border-indigo-500/50 transition-all cursor-pointer overflow-hidden flex flex-col h-[220px]"
           >
             <div className="p-5 flex-1 flex flex-col">
@@ -42,15 +86,26 @@ export function WorkflowList({ onSelect, searchQuery }: { onSelect: (wf: Workflo
                 <div className="w-10 h-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
                   <GitMerge className="w-5 h-5 text-indigo-400" />
                 </div>
-                <Badge variant="outline" className="bg-zinc-950 border-zinc-800 text-zinc-400">
-                  {wf.steps.length} 个节点
-                </Badge>
+                <div className="flex items-center gap-2">
+                  {wf.run_count > 0 && (
+                    <Badge variant="outline" className="bg-zinc-950 border-zinc-800 text-zinc-500 text-[10px]">
+                      已运行 {wf.run_count} 次
+                    </Badge>
+                  )}
+                  <Badge variant="outline" className={`text-[10px] ${
+                    wf.status === 'active' ? 'text-emerald-400 border-emerald-500/30' :
+                    wf.status === 'draft' ? 'text-zinc-500 border-zinc-700' :
+                    'text-zinc-500 border-zinc-700'
+                  }`}>
+                    {wf.status === 'active' ? '已发布' : wf.status === 'draft' ? '草稿' : wf.status}
+                  </Badge>
+                </div>
               </div>
               <h3 className="text-lg font-semibold text-zinc-100 mb-2 group-hover:text-indigo-400 transition-colors">{wf.name}</h3>
-              <p className="text-sm text-zinc-400 line-clamp-2 mb-4 flex-1">{wf.description}</p>
+              <p className="text-sm text-zinc-400 line-clamp-2 mb-4 flex-1">{wf.description ?? '暂无描述'}</p>
             </div>
-            <div className="h-12 border-t border-zinc-200/60 bg-zinc-50/80 px-5 flex items-center justify-between">
-              <span className="text-zinc-500 text-xs font-mono">{wf.category}</span>
+            <div className="h-12 border-t border-zinc-800 bg-zinc-900/80 px-5 flex items-center justify-between">
+              <span className="text-zinc-500 text-xs font-mono">{wf.trigger_type}</span>
               <ArrowRight className="w-4 h-4 text-zinc-500 group-hover:text-indigo-500 transition-colors" />
             </div>
           </div>
@@ -74,6 +129,7 @@ export function WorkflowList({ onSelect, searchQuery }: { onSelect: (wf: Workflo
           <div className="col-span-full text-center py-16 text-zinc-500">
             <GitMerge className="w-12 h-12 mx-auto mb-4 text-zinc-700" />
             <p className="text-lg">暂无工作流</p>
+            <p className="text-sm text-zinc-600 mt-2">请在管理后台创建工作流</p>
           </div>
         )}
       </div>
@@ -149,8 +205,8 @@ export function WorkflowDetail({ workflow, onRun }: { workflow: WorkflowDefiniti
                       <Bot className="w-4 h-4 text-indigo-400" />
                     </div>
                     <div>
-                      <div className="text-sm font-medium text-zinc-200">左侧：对话控制中心</div>
-                      <div className="text-xs text-zinc-500 mt-1">针对生成结果进行持续提问与深度挖掘。</div>
+                      <div className="text-sm font-medium text-zinc-200">左侧：节点配置 + 调优面板</div>
+                      <div className="text-xs text-zinc-500 mt-1">点击节点查看/修改配置，单独重跑调优。</div>
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
@@ -159,7 +215,7 @@ export function WorkflowDetail({ workflow, onRun }: { workflow: WorkflowDefiniti
                     </div>
                     <div>
                       <div className="text-sm font-medium text-zinc-200">右侧：流式渲染看板</div>
-                      <div className="text-xs text-zinc-500 mt-1">实时展示结构化分析结果，充当 Agent 的长短期记忆空间。</div>
+                      <div className="text-xs text-zinc-500 mt-1">实时展示每个节点的分析结果和工具调用。</div>
                     </div>
                   </div>
                 </div>
@@ -170,7 +226,8 @@ export function WorkflowDetail({ workflow, onRun }: { workflow: WorkflowDefiniti
                   <span className="text-sm font-bold uppercase tracking-wider">核心价值</span>
                 </div>
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  沉淀专家经验，固化业务审核标准。通过左右协同模式，实现"对话-自动更新看板-一键导出报告"的极简操作路径。
+                  每个节点独立调优，快速迭代 prompt — 改配置 → 一键重跑 → 看结果。
+                  上游输出自动缓存，重跑不需要从头来。
                 </p>
               </div>
             </div>

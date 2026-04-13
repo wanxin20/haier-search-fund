@@ -11,9 +11,17 @@ class TriggerConfig(BaseModel):
 
 
 class WorkflowStep(BaseModel):
+    id: str | None = None                  # 节点唯一标识（前端生成 UUID，后端创建时自动补全）
     name: str
     action: str
     params: dict[str, str] | None = None  # Use str values only
+    # ── 节点级 Agent 配置（工作流编排用） ──
+    system_prompt: str | None = None       # 节点 system prompt
+    model: str | None = None               # 模型，默认继承全局
+    tools: list[str] | None = None         # 工具白名单（高级配置）
+    mcp_servers: list[str] | None = None   # MCP 服务器列表（高级配置）
+    skills: list[str] | None = None        # 技能列表（高级配置）
+    max_turns: int | None = None           # 最大推理轮次
 
 
 class WorkflowResponse(BaseModel):

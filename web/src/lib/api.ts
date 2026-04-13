@@ -195,6 +195,13 @@ export interface WorkflowStep {
   name: string;
   type: 'agent' | 'tool' | 'human_review';
   config: Record<string, unknown>;
+  // 节点级 Agent 配置（工作流编排用）
+  system_prompt?: string;
+  model?: string;
+  tools?: string[];
+  mcp_servers?: string[];
+  skills?: string[];
+  max_turns?: number;
 }
 
 export interface WorkflowInfo {
@@ -227,6 +234,37 @@ export async function executeWorkflow(
       user_input: userInput,
       project_id: opts.projectId ?? 'default',
       model: opts.model ?? null,
+    }),
+    signal,
+  });
+}
+
+/** 执行单个工作流节点（Web 编排模式） */
+export async function executeNode(
+  opts: {
+    system_prompt: string;
+    input: string;
+    model?: string;
+    tools?: string[];
+    mcp_servers?: string[];
+    skills?: string[];
+    max_turns?: number;
+    projectId?: string;
+  },
+  signal?: AbortSignal,
+): Promise<Response> {
+  return fetch('/agent/node/execute', {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({
+      system_prompt: opts.system_prompt,
+      input: opts.input,
+      model: opts.model ?? null,
+      tools: opts.tools ?? null,
+      mcp_servers: opts.mcp_servers ?? null,
+      skills: opts.skills ?? null,
+      max_turns: opts.max_turns ?? 20,
+      project_id: opts.projectId ?? 'default',
     }),
     signal,
   });
