@@ -36,9 +36,6 @@ const TYPE_COLORS: Record<string, string> = {
   stdio: "purple",
 };
 
-const isHttpTransport = (type: string): boolean =>
-  type === "sse" || type === "streamable_http";
-
 export default function McpServices() {
   const [data, setData] = useState<McpServiceRecord[]>([]);
   const [total, setTotal] = useState(0);
@@ -261,7 +258,12 @@ export default function McpServices() {
       dataIndex: "is_enabled",
       width: 80,
       render: (enabled: boolean, record: McpServiceRecord) => (
-        <Switch checked={enabled} size="small" loading={togglingId === record.id} onChange={(checked) => handleToggleEnabled(record.id, checked)} />
+        <Switch
+          checked={enabled}
+          size="small"
+          loading={togglingId === record.id}
+          onChange={(checked) => handleToggleEnabled(record.id, checked)}
+        />
       ),
     },
     {
@@ -291,7 +293,12 @@ export default function McpServices() {
           <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
             编辑
           </Button>
-          <Popconfirm title="确认删除此 MCP 服务？" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
+          <Popconfirm
+            title="确认删除此 MCP 服务？"
+            okText="确认"
+            cancelText="取消"
+            onConfirm={() => handleDelete(record.id)}
+          >
             <Button type="link" size="small" danger icon={<DeleteOutlined />} loading={deletingId === record.id}>
               删除
             </Button>
@@ -368,7 +375,9 @@ export default function McpServices() {
           {(serviceType === "sse" || serviceType === "streamable_http") && (
             <>
               <Form.Item name="url" label="端点 URL" rules={[{ required: true, message: "请输入端点 URL" }]}>
-                <Input placeholder={serviceType === "sse" ? "https://mcp.example.com/sse" : "https://mcp.example.com/mcp"} />
+                <Input
+                  placeholder={serviceType === "sse" ? "https://mcp.example.com/sse" : "https://mcp.example.com/mcp"}
+                />
               </Form.Item>
 
               <Form.Item label="请求头">
