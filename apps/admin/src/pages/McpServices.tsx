@@ -343,7 +343,7 @@ export default function McpServices() {
               { required: true, message: "请输入标识符" },
               { pattern: /^[a-z0-9][a-z0-9-]*$/, message: "仅允许小写字母、数字和连字符" },
             ]}
-            extra="用作 Claude Code 配置中的 key，创建后不可修改"
+            extra="用作 haier engine 配置中的 key，创建后不可修改"
           >
             <Input placeholder="如：jingdata-mcp" maxLength={64} disabled={!!editingId} />
           </Form.Item>
