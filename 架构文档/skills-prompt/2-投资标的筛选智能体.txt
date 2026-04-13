@@ -1,4 +1,4 @@
-@.system-skills/research-report\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
+@.system-skills/industry-analysis\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
 名称：投资标的筛选智能体
 2.2.1 核心能力：
 •	双定量评价模型设计：企业评价模型(60分)+技术评价模型(30分)+集团合作赋分(10分)

@@ -70,32 +70,15 @@
 
 ### 提醒时间配置
 
-```json
-{
-  "reminder_presets": {
-    "critical": {
-      "label": "关键节点",
-      "reminders": [-30, -7, -3, -1, 0],
-      "description": "提前30天、7天、3天、1天、当天各提醒一次"
-    },
-    "important": {
-      "label": "重要节点",
-      "reminders": [-7, -3, -1, 0],
-      "description": "提前7天、3天、1天、当天各提醒一次"
-    },
-    "regular": {
-      "label": "常规节点",
-      "reminders": [-3, -1, 0],
-      "description": "提前3天、1天、当天各提醒一次"
-    },
-    "periodic": {
-      "label": "周期性节点",
-      "reminders": [-3, 0],
-      "description": "提前3天、当天各提醒一次"
-    }
-  }
-}
-```
+> 提醒预设的规范定义见 `assets/clause-config.json` 中 `reminder_presets`。
+> 以下为各预设的语义说明：
+
+| 预设 | 提醒时间点 | 说明 |
+|------|-----------|------|
+| critical（关键节点） | 提前30天、7天、3天、1天、当天 | 涉及资金流转、退出等核心节点 |
+| important（重要节点） | 提前7天、3天、1天、当天 | 影响股权结构、法定义务等 |
+| regular（常规节点） | 提前3天、1天、当天 | 常规信息披露等 |
+| periodic（周期性节点） | 提前3天、当天 | 定期走访等周期性事项 |
 
 ### 节点类型与提醒级别映射
 
@@ -139,6 +122,9 @@
 ```
 
 ### 节点状态管理
+
+> 节点状态的规范定义（含颜色）见 `assets/clause-config.json` 中 `node_statuses`。
+> 以下为状态语义说明：
 
 | 状态 | 标识 | 说明 |
 |-----|------|------|
@@ -186,6 +172,7 @@
 ```json
 {
   "scene": "important_event",
+  "_note": "SKILL.md --types 参数中对应 important_event",
   "triggers": [
     {
       "type": "季度走访",
@@ -215,6 +202,7 @@
 ```json
 {
   "scene": "risk_alert",
+  "_note": "SKILL.md --types 参数中对应 risk_alert",
   "triggers": [
     {
       "type": "财务指标下滑",
@@ -246,6 +234,7 @@
 ```json
 {
   "scene": "exit_reminder",
+  "_note": "SKILL.md --types 参数中对应 exit_reminder",
   "triggers": [
     {
       "type": "IPO条件达成",
@@ -273,20 +262,25 @@
 
 ### 场景 5：上市公司重大事项
 
+**流程节点参数化配置：** 以下流程节点均默认启用，用户可在交互确认轮次中逐项开启/关闭，
+也可调整各节点的提醒级别（critical/important/regular）。
+
 ```json
 {
   "scene": "major_event",
+  "configurable": true,
+  "description": "用户可在第2轮确认中选择启用/关闭具体流程节点",
   "triggers": [
     {
       "type": "重大资产重组",
       "nodes": [
-        "停牌申请",
-        "董事会决议",
-        "股东大会通知（提前15日）",
-        "股东大会表决",
-        "监管沟通/审批",
-        "信息披露（公告日）",
-        "复牌"
+        {"name": "停牌申请", "enabled": true, "preset": "critical", "description": "向交易所提交停牌申请"},
+        {"name": "董事会决议", "enabled": true, "preset": "critical", "description": "审议重组方案"},
+        {"name": "股东大会通知", "enabled": true, "preset": "important", "description": "提前15日发出通知"},
+        {"name": "股东大会表决", "enabled": true, "preset": "critical", "description": "表决重组方案"},
+        {"name": "监管沟通/审批", "enabled": true, "preset": "critical", "description": "向证监会/交易所提交审批"},
+        {"name": "信息披露", "enabled": true, "preset": "critical", "description": "公告日信息披露"},
+        {"name": "复牌", "enabled": true, "preset": "important", "description": "审批通过后复牌"}
       ],
       "compliance_check": true,
       "recipients": ["投资经理", "法务", "合规"]
@@ -294,11 +288,11 @@
     {
       "type": "关联交易",
       "nodes": [
-        "关联关系认定",
-        "独立董事意见",
-        "董事会审议",
-        "股东大会审议（如需）",
-        "信息披露"
+        {"name": "关联关系认定", "enabled": true, "preset": "important", "description": "确认关联方关系"},
+        {"name": "独立董事意见", "enabled": true, "preset": "important", "description": "独立董事发表独立意见"},
+        {"name": "董事会审议", "enabled": true, "preset": "critical", "description": "审议关联交易方案"},
+        {"name": "股东大会审议", "enabled": true, "preset": "critical", "description": "如需，提交股东大会审议"},
+        {"name": "信息披露", "enabled": true, "preset": "critical", "description": "按规定进行信息披露"}
       ],
       "compliance_check": true,
       "recipients": ["投资经理", "法务", "合规"]
@@ -306,11 +300,11 @@
     {
       "type": "对外担保",
       "nodes": [
-        "担保事项审议",
-        "董事会决议",
-        "股东大会决议（如需）",
-        "信息披露",
-        "担保合同签署"
+        {"name": "担保事项审议", "enabled": true, "preset": "important", "description": "审议担保事项合理性"},
+        {"name": "董事会决议", "enabled": true, "preset": "critical", "description": "审议担保方案"},
+        {"name": "股东大会决议", "enabled": true, "preset": "critical", "description": "如需，提交股东大会表决"},
+        {"name": "信息披露", "enabled": true, "preset": "critical", "description": "按规定进行信息披露"},
+        {"name": "担保合同签署", "enabled": true, "preset": "important", "description": "签署担保合同"}
       ],
       "compliance_check": true,
       "recipients": ["投资经理", "法务", "风控人员"]

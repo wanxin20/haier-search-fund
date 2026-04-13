@@ -102,7 +102,11 @@
   ],
 
   "compliance_tracking": {
-    "alert_statuses": ["已处理", "待跟踪", "无需处理"],
+    "alert_statuses": [
+      {"code": "RESOLVED", "label": "已处理"},
+      {"code": "TRACKING", "label": "待跟踪"},
+      {"code": "DISMISSED", "label": "无需处理"}
+    ],
     "alert_levels": {
       "RED": {"label": "红色预警", "color": "#dc2626", "description": "紧急，需立即处理"},
       "ORANGE": {"label": "橙色预警", "color": "#f97316", "description": "重要，需近期跟进"},

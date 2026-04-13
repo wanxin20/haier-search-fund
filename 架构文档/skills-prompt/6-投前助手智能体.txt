@@ -1,4 +1,4 @@
-@.system-skills/research-report\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
+@.system-skills/industry-analysis\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
 名称：投前助手智能体
 场景一 关键条款识别
 2.4.1核心能力：

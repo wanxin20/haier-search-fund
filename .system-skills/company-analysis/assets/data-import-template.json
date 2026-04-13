@@ -1,6 +1,30 @@
 {
   "comment": "企业数据导入模板 — 定义各维度数据的标准化导入格式",
   "version": "1.0",
+  "industry": {
+    "label": "行业",
+    "fields": {
+      "market_size": {"label": "市场规模（亿元）", "type": "number", "required": true},
+      "market_structure": {"label": "市场格局", "type": "string", "required": true},
+      "development_trend": {"label": "发展趋势", "type": "string", "required": true},
+      "driving_factors": {"label": "行业发展驱动因素", "type": "string", "required": false},
+      "constraint_factors": {"label": "行业制约因素", "type": "string", "required": false},
+      "tech_route_comparison": {"label": "主要技术路线差异化对比", "type": "string", "required": false}
+    }
+  },
+  "product_business": {
+    "label": "产品业务",
+    "fields": {
+      "business_description": {"label": "公司定位及业务", "type": "string", "required": true},
+      "product_intro": {"label": "产品详细介绍", "type": "string", "required": true},
+      "business_model": {"label": "商业模式及定价体系", "type": "string", "required": true},
+      "cost_structure": {"label": "按产品/服务划分的成本构成和毛利率", "type": "string", "required": false},
+      "marketing_strategy": {"label": "市场营销策略", "type": "string", "required": false},
+      "customer_development": {"label": "合作方及客户拓展情况", "type": "string", "required": false},
+      "tech_barrier": {"label": "技术路线与壁垒", "type": "string", "required": false},
+      "competitor_comparison": {"label": "竞争对手核心产品性能对比分析", "type": "string", "required": false}
+    }
+  },
   "company_basic": {
     "label": "企业基础画像",
     "fields": {
@@ -154,16 +178,45 @@
       "supply_chain_capability": {"label": "供应链配套能力评估", "type": "string", "required": false}
     }
   },
-  "strategy_planning": {
-    "label": "未来规划与战略",
+  "future_planning": {
+    "label": "未来规划",
     "fields": {
-      "strategy_3_5_year": {"label": "未来3-5年战略规划", "type": "string", "required": false},
-      "product_roadmap": {"label": "产品规划及业务推进", "type": "string", "required": false},
+      "strategy_plan": {"label": "未来3-5年战略规划与实施计划", "type": "string", "required": true},
+      "product_roadmap": {"label": "产品规划及业务推进", "type": "string", "required": true},
       "capacity_plan": {"label": "产能安排", "type": "string", "required": false},
       "ipo_plan": {"label": "上市规划", "type": "enum", "options": ["无计划", "IPO", "北交所", "港股", "其他"], "required": false},
       "haier_cooperation_projects": {"label": "与海尔生态合作项目", "type": "string", "required": false},
       "equity_dilution_plan": {"label": "未来股权稀释计划", "type": "string", "required": false},
       "equity_incentive_plan": {"label": "股权激励计划", "type": "string", "required": false}
+    }
+  },
+  "company_team": {
+    "label": "公司和团队",
+    "company_history": {
+      "fields": {
+        "history_description": {"label": "公司历史沿革（成立及历次变更、增资、估值、投资方等）", "type": "string", "required": true}
+      }
+    },
+    "shareholder_relationship": {
+      "fields": {
+        "equity_structure_chart": {"label": "最新股权结构图（含股东关联关系、机构穿透、基金/信托穿透）", "type": "string", "required": false}
+      }
+    },
+    "core_team": {
+      "fields": {
+        "name": {"label": "姓名", "type": "string", "required": true},
+        "position": {"label": "职位", "type": "string", "required": true},
+        "education": {"label": "学历", "type": "string", "required": false},
+        "work_experience": {"label": "工作经历", "type": "string", "required": false},
+        "industry_experience": {"label": "从业经历", "type": "string", "required": false},
+        "non_compete": {"label": "是否存在竞业协议", "type": "boolean", "required": false}
+      }
+    },
+    "org_structure": {
+      "fields": {
+        "org_chart": {"label": "组织架构图", "type": "string", "required": false},
+        "option_plan": {"label": "期权计划及发放情况", "type": "string", "required": false}
+      }
     }
   }
 }

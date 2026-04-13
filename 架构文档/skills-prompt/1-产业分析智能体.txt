@@ -1,4 +1,4 @@
-@.system-skills/research-report\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
+@.system-skills/industry-analysis\ 参照这个技能的文档格式。实现新的skill，保存到 @.system-skills\
 名称：产业分析智能体
 2.1.1 核心能力：
 •	产业图谱层级配置与结构化搭建：支持自定义搭建/导入行业图谱的一级-二级-细分(三级)层级架构

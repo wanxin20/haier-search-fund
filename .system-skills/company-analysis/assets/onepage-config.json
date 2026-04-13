@@ -73,7 +73,7 @@
     "comment": "按项目状态调整看板展示重点",
     "reserve": {
       "label": "储备",
-      "priority_cards": ["financial_health", "patent_tech", "market_operations"],
+      "priority_cards": ["financial_health", "patent_tech", "market_operations", "supply_chain"],
       "hidden_cards": []
     },
     "pre_investment": {

@@ -500,6 +500,9 @@ class SkillService:
                     for info in zf.infolist():
                         if info.is_dir():
                             continue
+                        # 跳过 .pyc 文件和 __pycache__ 目录，避免导入编译缓存
+                        if info.filename.endswith(".pyc") or "/__pycache__/" in info.filename or info.filename.startswith("__pycache__/"):
+                            continue
                         extracted[info.filename] = zf.read(info.filename)
             except zipfile.BadZipFile:
                 raise BusinessError(message="无效的 zip 文件，无法解压")
@@ -514,6 +517,9 @@ class SkillService:
                 rf = RarFile(tmp_path)
                 for info in rf.infolist():
                     if info.is_dir():
+                        continue
+                    # 跳过 .pyc 文件和 __pycache__ 目录，避免导入编译缓存
+                    if info.filename.endswith(".pyc") or "/__pycache__/" in info.filename or info.filename.startswith("__pycache__/"):
                         continue
                     extracted[info.filename] = rf.read(info.filename)
             except BadRarFile:
