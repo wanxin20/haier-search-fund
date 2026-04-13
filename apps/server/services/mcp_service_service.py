@@ -22,6 +22,12 @@ logger = logging.getLogger(__name__)
 
 _SLUG_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
+# 走 HTTP 协议（需要 url + 可选 headers）的服务类型
+_HTTP_TRANSPORTS: frozenset[McpServiceType] = frozenset(
+    {McpServiceType.SSE, McpServiceType.STREAMABLE_HTTP}
+)
+_MCP_CLIENT_INFO: dict[str, str] = {"name": "haier-admin", "version": "1.0.0"}
+
 
 class McpServiceService:
     """MCP 服务管理。"""
@@ -98,8 +104,8 @@ class McpServiceService:
             raise ConflictError(f"slug「{slug}」已被使用")
 
         svc_type = kwargs.get("type", McpServiceType.SSE)
-        if svc_type == McpServiceType.SSE and not kwargs.get("url"):
-            raise BusinessError(code="MISSING_URL", message="SSE 类型必须提供端点 URL")
+        if svc_type in _HTTP_TRANSPORTS and not kwargs.get("url"):
+            raise BusinessError(code="MISSING_URL", message="HTTP 类型必须提供端点 URL")
         if svc_type == McpServiceType.STDIO and not kwargs.get("command"):
             raise BusinessError(
                 code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令"
@@ -122,8 +128,8 @@ class McpServiceService:
         for field, value in kwargs.items():
             setattr(svc, field, value)
 
-        if svc.type == McpServiceType.SSE and not svc.url:
-            raise BusinessError(code="MISSING_URL", message="SSE 类型必须提供端点 URL")
+        if svc.type in _HTTP_TRANSPORTS and not svc.url:
+            raise BusinessError(code="MISSING_URL", message="HTTP 类型必须提供端点 URL")
         if svc.type == McpServiceType.STDIO and not svc.command:
             raise BusinessError(
                 code="MISSING_COMMAND", message="STDIO 类型必须提供启动命令"
@@ -148,18 +154,22 @@ class McpServiceService:
     ) -> list[McpServiceTool]:
         """连接 MCP 服务，调用 tools/list，全量替换工具记录。
 
-        当前仅支持 SSE 类型的工具发现。
+        支持 SSE 与 Streamable HTTP 两种 HTTP 传输。
         """
         svc = await McpServiceService.get_service(db, service_id)
 
-        if svc.type != McpServiceType.SSE:
+        if svc.type == McpServiceType.SSE:
+            discover_fn = _discover_sse_tools
+        elif svc.type == McpServiceType.STREAMABLE_HTTP:
+            discover_fn = _discover_streamable_http_tools
+        else:
             raise BusinessError(
                 code="UNSUPPORTED_DISCOVER",
-                message="当前仅支持 SSE 类型 MCP 服务的工具发现",
+                message="当前仅支持 HTTP 类 MCP 服务的工具发现",
             )
 
         try:
-            tools_data = await _discover_sse_tools(svc)
+            tools_data = await discover_fn(svc)
         except (
             httpx.HTTPStatusError,
             httpx.TimeoutException,
@@ -210,8 +220,10 @@ class McpServiceService:
 
         mcp_servers: dict[str, Any] = {}
         for svc in services:
-            config: dict[str, Any] = {"type": svc.type}
-            if svc.type == McpServiceType.SSE:
+            # Streamable HTTP 在 Claude Code settings.json 中类型为 "http"
+            cfg_type = "http" if svc.type == McpServiceType.STREAMABLE_HTTP else svc.type
+            config: dict[str, Any] = {"type": cfg_type}
+            if svc.type in _HTTP_TRANSPORTS:
                 config["url"] = svc.url
                 if svc.headers:
                     config["headers"] = svc.headers
@@ -314,7 +326,7 @@ async def _discover_sse_tools(svc: McpService) -> list[dict[str, Any]]:
                     "params": {
                         "protocolVersion": "2024-11-05",
                         "capabilities": {},
-                        "clientInfo": {"name": "haier-admin", "version": "1.0.0"},
+                        "clientInfo": _MCP_CLIENT_INFO,
                     },
                 },
                 headers=send_headers,
@@ -361,4 +373,90 @@ async def _discover_sse_tools(svc: McpService) -> list[dict[str, Any]]:
     if tools_response and "result" in tools_response:
         return tools_response["result"].get("tools", [])
 
+    return []
+
+
+# ── 内部函数：Streamable HTTP MCP 工具发现 ────────────────────
+
+
+def _parse_jsonrpc_response(resp: httpx.Response) -> dict[str, Any] | None:
+    """从 application/json 或 text/event-stream 响应中解析首个 JSON-RPC 消息。"""
+    content_type = resp.headers.get("content-type", "")
+    if "text/event-stream" in content_type:
+        # SSE 单次响应：取第一个 message 事件的 data 行
+        for raw in resp.text.splitlines():
+            if raw.startswith("data:"):
+                data = raw[len("data:") :].strip()
+                if data:
+                    try:
+                        return json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+        return None
+    if resp.content:
+        return resp.json()
+    return None
+
+
+async def _discover_streamable_http_tools(svc: McpService) -> list[dict[str, Any]]:
+    """Streamable HTTP 传输（MCP 2025-03-26 spec）的工具发现。
+
+    单端点 POST JSON-RPC，响应可为 application/json 或 text/event-stream。
+    会话通过 initialize 响应头 Mcp-Session-Id 建立，后续请求需回传该 header。
+    """
+    base_url = svc.url
+    if not base_url:
+        raise BusinessError(code="MISSING_URL", message="Streamable HTTP 端点 URL 为空")
+
+    request_headers: dict[str, str] = {
+        "Accept": "application/json, text/event-stream",
+        "Content-Type": "application/json",
+    }
+    if svc.headers:
+        request_headers.update(svc.headers)
+
+    async with httpx.AsyncClient(
+        timeout=httpx.Timeout(30.0, connect=10.0)
+    ) as client:
+        # 1. initialize
+        init_resp = await client.post(
+            base_url,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": _MCP_CLIENT_INFO,
+                },
+            },
+            headers=request_headers,
+        )
+        init_resp.raise_for_status()
+        # 仅需会话 ID；服务器 capabilities 暂不参与协商
+        session_id = init_resp.headers.get("mcp-session-id")
+
+        session_headers = dict(request_headers)
+        if session_id:
+            session_headers["Mcp-Session-Id"] = session_id
+
+        # 2. initialized 通知（无响应内容）
+        await client.post(
+            base_url,
+            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+            headers=session_headers,
+        )
+
+        # 3. tools/list
+        tools_resp = await client.post(
+            base_url,
+            json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            headers=session_headers,
+        )
+        tools_resp.raise_for_status()
+        msg = _parse_jsonrpc_response(tools_resp)
+
+    if msg and "result" in msg:
+        return msg["result"].get("tools", [])
     return []

@@ -32,8 +32,12 @@ const { TextArea } = Input;
 /** 类型标签颜色 */
 const TYPE_COLORS: Record<string, string> = {
   sse: "blue",
+  streamable_http: "geekblue",
   stdio: "purple",
 };
+
+const isHttpTransport = (type: string): boolean =>
+  type === "sse" || type === "streamable_http";
 
 export default function McpServices() {
   const [data, setData] = useState<McpServiceRecord[]>([]);
@@ -131,8 +135,8 @@ export default function McpServices() {
       } else {
         const res = await createMcpService(values as McpServiceCreateRequest);
         message.success("创建成功");
-        // SSE 类型创建后自动触发工具发现
-        if (values.type === "sse") {
+        // HTTP 类（SSE / Streamable HTTP）创建后自动触发工具发现
+        if (values.type === "sse" || values.type === "streamable_http") {
           try {
             const disc = await discoverMcpTools(res.data.id);
             message.success(`自动发现 ${disc.data.discovered} 个工具`);
@@ -351,6 +355,7 @@ export default function McpServices() {
           <Form.Item name="type" label="连接类型" rules={[{ required: true }]}>
             <Radio.Group onChange={(e) => setServiceType(e.target.value)}>
               <Radio value="sse">SSE</Radio>
+              <Radio value="streamable_http">Streamable HTTP</Radio>
               <Radio value="stdio">STDIO</Radio>
             </Radio.Group>
           </Form.Item>
@@ -359,11 +364,11 @@ export default function McpServices() {
             <TextArea rows={4} placeholder="服务功能描述" />
           </Form.Item>
 
-          {/* ── SSE 字段 ──────────────────────────────────────── */}
-          {serviceType === "sse" && (
+          {/* ── HTTP 类（SSE / Streamable HTTP）字段 ─────────── */}
+          {(serviceType === "sse" || serviceType === "streamable_http") && (
             <>
-              <Form.Item name="url" label="端点 URL" rules={[{ required: true, message: "请输入 SSE 端点 URL" }]}>
-                <Input placeholder="https://mcp.example.com/sse" />
+              <Form.Item name="url" label="端点 URL" rules={[{ required: true, message: "请输入端点 URL" }]}>
+                <Input placeholder={serviceType === "sse" ? "https://mcp.example.com/sse" : "https://mcp.example.com/mcp"} />
               </Form.Item>
 
               <Form.Item label="请求头">
