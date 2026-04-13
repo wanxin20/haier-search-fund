@@ -1,6 +1,5 @@
 export interface WfRecord {
   id: string;
-  project_id: string;
   name: string;
   description: string | null;
   trigger_type: string;

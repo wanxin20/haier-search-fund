@@ -12,7 +12,6 @@ export default function Workflows() {
 
   useEffect(() => {
     setLoading(true);
-    // admin 不传 project_id 时后端返回全部工作流
     listWorkflows({ limit: 100 })
       .then((res) => setData(res.data.items || []))
       .catch(() => { message.error("加载工作流列表失败"); setData([]); })

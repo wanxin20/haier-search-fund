@@ -26,7 +26,6 @@ class WorkflowStep(BaseModel):
 
 class WorkflowResponse(BaseModel):
     id: str
-    project_id: str
     name: str
     description: str | None
     trigger_type: str
@@ -42,7 +41,6 @@ class WorkflowDetailResponse(WorkflowResponse):
 
 
 class WorkflowCreate(BaseModel):
-    project_id: str
     name: str
     description: str | None = None
     trigger_type: TriggerType = TriggerType.MANUAL
