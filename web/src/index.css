@@ -240,6 +240,10 @@
   .text-zinc-700 { color: #6b7a99 !important; }
   .text-zinc-800 { color: #5a6a8a !important; }
   .bg-zinc-600 { background-color: #c8d0e4 !important; }
+  /* bg-zinc-900/20 和 /30 在 Workflow 模块被用作顶栏/侧栏底色，
+     未覆盖时会落回 Tailwind 默认 zinc-900（#18181b）在白底上显示为灰带 */
+  .bg-zinc-900\/20 { background-color: color-mix(in srgb, var(--th-bg-surface) 20%, transparent) !important; }
+  .bg-zinc-900\/30 { background-color: color-mix(in srgb, var(--th-bg-surface) 30%, transparent) !important; }
   .bg-zinc-800\/30 { background-color: color-mix(in srgb, var(--th-bg-elevated) 30%, transparent) !important; }
   .bg-zinc-800\/40 { background-color: color-mix(in srgb, var(--th-bg-elevated) 40%, transparent) !important; }
   .bg-zinc-800\/80 { background-color: color-mix(in srgb, var(--th-bg-elevated) 80%, transparent) !important; }

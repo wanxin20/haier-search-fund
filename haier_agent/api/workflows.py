@@ -1,168 +1,185 @@
-"""Workflow CRUD + execution endpoints."""
+"""工作流 — 对话提炼 + 指令重放。
+
+核心范式：从一次真实对话中提炼用户的动作指令序列（"录制"），
+后续可重放这些指令到新 session（"回放"）。
+
+端点：
+- POST /agent/sessions/{session_id}/extract-instructions
+    读取会话历史 → LLM 提炼指令序列 → 返回 list[Instruction]
+- POST /agent/workflows/replay
+    接收指令列表 + 变量 → 新建 session → 逐条作为 user_message 发送
+"""
 
 from __future__ import annotations
 
 import asyncio
-from typing import Literal
+import json
+import re
+import uuid
+from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import error_response
 from ..server.security import verify_local_token
+from ..config import get_settings
+from ..engine.session import SessionMapper
 from ..engine.workflow_runner import WorkflowRunner
-from ..utils.streaming import sse_encode, sse_comment
+from ..utils.content import blocks_to_text
 from ..utils.logger import get_logger
+from ..utils.streaming import sse_stream_with_heartbeat
 
 logger = get_logger(__name__)
 
-# ── Preset workflow templates ──
-
-PRESET_WORKFLOWS: list[dict] = [
-    {
-        "id": "industry_analysis",
-        "name": "产业分析",
-        "description": "行业输入 → 报告检索 → 政策分析 → 五力模型 → 报告生成",
-        "category": "研究分析",
-        "steps": [
-            {
-                "id": "market_overview",
-                "name": "市场概况检索",
-                "type": "agent",
-                "config": {"prompt": "请检索并分析该行业的市场概况，包括：市场规模、增长率、主要参与者、产业链上下游结构。使用图表工具生成产业链可视化图。"},
-            },
-            {
-                "id": "policy_analysis",
-                "name": "政策与监管分析",
-                "type": "agent",
-                "config": {"prompt": "分析该行业的政策环境，包括：最新监管政策、政府支持力度、行业准入门槛、合规要求。"},
-            },
-            {
-                "id": "five_forces",
-                "name": "五力模型分析",
-                "type": "agent",
-                "config": {"prompt": "使用波特五力模型分析该行业：供应商议价能力、买方议价能力、新进入者威胁、替代品威胁、现有竞争者。请生成雷达图展示五维评分。"},
-            },
-            {
-                "id": "report_generation",
-                "name": "研究报告生成",
-                "type": "agent",
-                "config": {"prompt": "基于前述分析，生成一份结构化的产业分析报告，包括：执行摘要、市场概况、竞争格局、政策环境、投资建议。输出 Markdown 格式。"},
-            },
-        ],
-    },
-    {
-        "id": "target_screening",
-        "name": "标的筛选",
-        "description": "筛选条件 → 企业检索 → 财务预筛 → 排序 → 简报",
-        "category": "标的发现",
-        "steps": [
-            {
-                "id": "criteria_setup",
-                "name": "筛选条件确认",
-                "type": "agent",
-                "config": {"prompt": "根据用户输入的行业和偏好，确定筛选标准：行业、地区、收入规模、成长性、盈利能力等关键指标。列出明确的筛选漏斗标准。"},
-            },
-            {
-                "id": "company_search",
-                "name": "企业检索与初筛",
-                "type": "agent",
-                "config": {"prompt": "根据筛选标准检索候选企业，进行初步筛选。列出通过初筛的企业名单，附简要理由。使用表格展示。"},
-            },
-            {
-                "id": "financial_screen",
-                "name": "财务预筛",
-                "type": "agent",
-                "config": {"prompt": "对通过初筛的企业进行财务维度分析：收入增速、毛利率、净利率、负债率、现金流。生成评分排序表。"},
-            },
-            {
-                "id": "shortlist_report",
-                "name": "筛选简报",
-                "type": "agent",
-                "config": {"prompt": "生成标的筛选简报：筛选漏斗统计（全量→初筛→复筛→推荐），推荐标的 Top 5 及推荐理由。使用图表展示漏斗。"},
-            },
-        ],
-    },
-    {
-        "id": "company_deep_dive",
-        "name": "公司深度分析",
-        "description": "公司输入 → 数据提取 → 多维分析 → 估值建模 → 投资备忘录",
-        "category": "尽职调查",
-        "steps": [
-            {
-                "id": "data_extraction",
-                "name": "基础数据提取",
-                "type": "agent",
-                "config": {"prompt": "提取目标公司的基础信息：公司概况、创始团队、融资历史、核心产品/服务、客户结构、竞争对手。"},
-            },
-            {
-                "id": "multi_dimension",
-                "name": "多维度分析",
-                "type": "agent",
-                "config": {"prompt": "从以下维度分析目标公司：团队能力、技术壁垒、市场空间、商业模式、财务健康度、ESG。为每个维度评分(1-10)，生成雷达图。"},
-            },
-            {
-                "id": "valuation",
-                "name": "估值建模",
-                "type": "agent",
-                "config": {"prompt": "基于可获取的财务数据和行业可比公司，进行估值分析：市场法(P/E、P/S、EV/EBITDA)、DCF 假设与敏感性分析。"},
-            },
-            {
-                "id": "investment_memo",
-                "name": "投资备忘录",
-                "type": "agent",
-                "config": {"prompt": "生成投资备忘录：交易概要、投资亮点(3-5条)、主要风险(3-5条)、估值总结、建议投资条款。使用 Markdown 格式。"},
-            },
-        ],
-    },
-    {
-        "id": "project_management",
-        "name": "项目管理",
-        "description": "项目初始化 → 文档关联 → 风险评估 → 进度同步 → 状态报告",
-        "category": "投后管理",
-        "steps": [
-            {
-                "id": "project_init",
-                "name": "项目信息汇总",
-                "type": "agent",
-                "config": {"prompt": "汇总当前项目的基本信息：项目名称、投资阶段、投资金额、关键里程碑、团队联系方式。"},
-            },
-            {
-                "id": "risk_assessment",
-                "name": "风险评估",
-                "type": "agent",
-                "config": {"prompt": "对该项目进行风险评估：市场风险、运营风险、财务风险、团队风险、退出风险。评估每项风险的可能性和影响程度。"},
-            },
-            {
-                "id": "status_report",
-                "name": "项目状态报告",
-                "type": "agent",
-                "config": {"prompt": "生成项目状态报告：项目概览、最新进展、关键指标变化、风险预警、后续行动建议。适合在投委会汇报使用。"},
-            },
-        ],
-    },
-]
-
-_WORKFLOW_MAP = {w["id"]: w for w in PRESET_WORKFLOWS}
+_EXTRACTION_MAX_MESSAGES = 200
+_PER_MESSAGE_CHAR_CAP = 2000        # 单条消息截断，防止超长输出撑爆提炼 prompt
+_TOTAL_CONVERSATION_CHAR_CAP = 200_000  # 整体对话截断
+# 匹配 {{变量名}}，与前端 extractVariables 保持一致；支持中英文标识
+_VARIABLE_PATTERN = re.compile(r"\{\{\s*([\w\u4e00-\u9fa5]+)\s*\}\}")
 
 
 # ── Models ──
 
-class WorkflowInfo(BaseModel):
+class Instruction(BaseModel):
+    """提炼出的单条指令。"""
     id: str
-    name: str
-    description: str
-    category: str
-    steps: list[dict]
+    order: int
+    content: str                          # 指令原文（可含 {{变量}}）
+    note: str | None = None               # 备注（可选）
+    requires_attachment: bool = False     # 是否需要附件（LLM 标注）
 
 
-class ExecuteRequest(BaseModel):
-    workflow_id: str
-    user_input: str
+class ExtractResponse(BaseModel):
+    session_id: str
+    instructions: list[Instruction]
+
+
+class ReplayRequest(BaseModel):
+    """重放工作流请求。"""
+    instructions: list[Instruction]       # 要执行的指令序列
+    variables: dict[str, str] | None = None  # 变量填充（{{var}} → value）
     project_id: str = "default"
     user_id: str = ""
     model: str | None = None
+
+
+# ── 提炼 Prompt ──
+
+_EXTRACTION_SYSTEM_PROMPT = """你是一个对话分析师。分析下面的用户-助手对话，从中提炼用户的"动作指令序列"，用于将这次对话固化成可重放的工作流。
+
+提炼规则：
+1. 只提取用户发出的"动作指令"（要求 agent 做什么），忽略闲聊、确认、追问。
+2. 将连续的微调/修正（如"改成柱状图""用 2024 年数据重算"）合并到相关的主指令里，形成完整意图。
+3. 解析所有指代（"上面说的""刚才那个""第二个"），替换为具体实体。
+4. 如果某条指令中有可替换的实体（公司名、行业、日期、人名等），用 {{变量名}} 标记。例如"分析特斯拉" → "分析 {{company}}"。
+5. 如果某条指令依赖附件（文件上传、图片等），在 requires_attachment 标为 true。
+6. 按对话中出现的顺序输出。
+
+严格返回 JSON 格式，不要 markdown 代码块包裹：
+{
+  "instructions": [
+    {"content": "...", "requires_attachment": false},
+    {"content": "...", "requires_attachment": false}
+  ]
+}
+
+只返回 JSON，不要任何解释文字。"""
+
+
+def _messages_to_text(messages: list[dict[str, Any]]) -> str:
+    """将会话消息格式化为纯文本，供 LLM 分析。
+
+    对每条消息做长度截断（防止单条 assistant 输出上万字符撑爆 prompt），
+    并在整体拼接后再做一次总长度保护。
+    """
+    lines: list[str] = []
+    for msg in messages:
+        role = msg.get("role", "")
+        content = msg.get("content", "")
+        if not role or not content:
+            continue
+        if len(content) > _PER_MESSAGE_CHAR_CAP:
+            content = content[:_PER_MESSAGE_CHAR_CAP] + "…[截断]"
+        lines.append(f"[{role}] {content}")
+    joined = "\n\n".join(lines)
+    if len(joined) > _TOTAL_CONVERSATION_CHAR_CAP:
+        # 保留尾部（最近的对话更能反映最终意图）
+        joined = "…[前文截断]\n\n" + joined[-_TOTAL_CONVERSATION_CHAR_CAP:]
+    return joined
+
+
+async def _extract_instructions_via_llm(
+    conversation_text: str,
+    model: str,
+) -> list[dict[str, Any]]:
+    """调用 LLM 从对话中提炼指令。
+
+    使用 AgentEngine 的客户端池（复用 CLI 进程）。
+    返回 LLM 解析出的指令列表（JSON 数组）。
+    """
+    from claude_agent_sdk import ClaudeSDKClient
+    from claude_agent_sdk.types import AssistantMessage, ClaudeAgentOptions, ResultMessage
+
+    settings = get_settings()
+    options = ClaudeAgentOptions(
+        model=model,
+        system_prompt=_EXTRACTION_SYSTEM_PROMPT,
+        permission_mode="bypassPermissions",
+        max_turns=1,  # 单轮提炼，不走工具
+        env={
+            "ANTHROPIC_API_KEY": settings.anthropic_api_key,
+            "ANTHROPIC_BASE_URL": settings.anthropic_base_url,
+        },
+    )
+
+    client = ClaudeSDKClient(options=options)
+    await client.connect()
+    try:
+        await client.query(f"以下是对话历史，请提炼指令：\n\n{conversation_text}")
+        response_text = ""
+        async for msg in client.receive_response():
+            if isinstance(msg, AssistantMessage):
+                for block in msg.content:
+                    if hasattr(block, "text"):
+                        response_text += block.text
+            if isinstance(msg, ResultMessage):
+                break
+    finally:
+        await client.disconnect()
+
+    # 解析 LLM 返回的 JSON
+    response_text = response_text.strip()
+    # 容错：去掉可能的 markdown 代码块包裹
+    if response_text.startswith("```"):
+        response_text = re.sub(r"^```(?:json)?\n", "", response_text)
+        response_text = re.sub(r"\n```$", "", response_text)
+
+    try:
+        data = json.loads(response_text)
+    except json.JSONDecodeError as exc:
+        logger.error("extraction_json_parse_failed", response=response_text[:500], error=str(exc))
+        raise ValueError(f"LLM 返回的 JSON 解析失败: {exc}")
+
+    raw_instructions = data.get("instructions", [])
+    if not isinstance(raw_instructions, list):
+        raise ValueError("LLM 返回缺少 instructions 数组")
+    return raw_instructions
+
+
+def _apply_variables(content: str, variables: dict[str, str] | None) -> str:
+    """将 {{var}} 占位符替换为具体值。
+
+    使用单次正则扫描而非循环 str.replace，避免值中包含 {{other}} 时被二次替换。
+    未声明的变量保持原样。
+    """
+    if not variables:
+        return content
+    return _VARIABLE_PATTERN.sub(
+        lambda m: variables.get(m.group(1), m.group(0)),
+        content,
+    )
 
 
 # ── Router ──
@@ -170,61 +187,102 @@ class ExecuteRequest(BaseModel):
 def create_workflows_router() -> APIRouter:
     router = APIRouter()
 
-    @router.get("/workflows", response_model=list[WorkflowInfo])
-    async def list_workflows(_=Depends(verify_local_token)):
-        return [WorkflowInfo(**w) for w in PRESET_WORKFLOWS]
-
-    @router.get("/workflows/{workflow_id}", response_model=WorkflowInfo)
-    async def get_workflow(workflow_id: str, _=Depends(verify_local_token)):
-        wf = _WORKFLOW_MAP.get(workflow_id)
-        if not wf:
-            return error_response(404, "RESOURCE_NOT_FOUND", "工作流不存在")
-        return WorkflowInfo(**wf)
-
-    @router.post("/workflows/execute")
-    async def execute_workflow(
-        body: ExecuteRequest,
-        request: Request,
+    @router.post("/sessions/{session_id}/extract-instructions", response_model=ExtractResponse)
+    async def extract_instructions(
+        session_id: str,
+        user_id: str = Query(""),
         _=Depends(verify_local_token),
     ):
-        wf = _WORKFLOW_MAP.get(body.workflow_id)
-        if not wf:
-            return error_response(404, "RESOURCE_NOT_FOUND", "工作流不存在")
+        """从会话历史中提炼指令序列。"""
+        settings = get_settings()
+        mapper = SessionMapper(settings.db_path)
 
-        runner = WorkflowRunner(wf, project_id=body.project_id, user_id=body.user_id)
+        if user_id:
+            owner = mapper.get_session_owner(session_id)
+            if owner is None:
+                return error_response(404, "RESOURCE_NOT_FOUND", "会话不存在")
+            if owner and owner != user_id:
+                return error_response(403, "FORBIDDEN", "无权操作此会话")
 
-        async def event_stream():
-            _SENTINEL = object()
-            queue: asyncio.Queue = asyncio.Queue()
+        try:
+            raw_messages = await asyncio.to_thread(
+                mapper.get_session_history, session_id, _EXTRACTION_MAX_MESSAGES,
+            )
+        except Exception as exc:
+            logger.error("session_history_read_failed", session_id=session_id, error=str(exc))
+            return error_response(500, "INTERNAL_ERROR", f"读取会话历史失败: {exc}")
 
-            async def _producer():
-                try:
-                    async for event in runner.run(body.user_input):
-                        await queue.put(event)
-                finally:
-                    await queue.put(_SENTINEL)
+        simple_messages: list[dict[str, Any]] = []
+        for msg in raw_messages:
+            api_msg = getattr(msg, "message", None)
+            if api_msg is None:
+                continue
+            if isinstance(api_msg, dict):
+                role = api_msg.get("role", "")
+                raw_content = api_msg.get("content", "")
+            else:
+                role = getattr(api_msg, "role", "")
+                raw_content = getattr(api_msg, "content", "")
+            if not role:
+                continue
+            content_str = blocks_to_text(raw_content)
+            if content_str:
+                simple_messages.append({"role": role, "content": content_str})
 
-            task = asyncio.create_task(_producer())
-            try:
-                while True:
-                    try:
-                        item = await asyncio.wait_for(queue.get(), timeout=15)
-                    except asyncio.TimeoutError:
-                        yield sse_comment("keepalive")
-                        continue
-                    if item is _SENTINEL:
-                        break
-                    yield sse_encode(item)
-            finally:
-                task.cancel()
-                try:
-                    await task
-                except asyncio.CancelledError:
-                    pass
-            yield sse_encode({"type": "done"})
+        if not simple_messages:
+            return error_response(400, "EMPTY_SESSION", "会话暂无可提炼内容")
+
+        conversation_text = _messages_to_text(simple_messages)
+        try:
+            raw_instructions = await _extract_instructions_via_llm(
+                conversation_text, settings.default_model,
+            )
+        except Exception as exc:
+            logger.error("extraction_failed", session_id=session_id, error=str(exc))
+            return error_response(500, "EXTRACTION_FAILED", f"提炼失败: {exc}")
+
+        # 规整成 Instruction 对象
+        instructions = [
+            Instruction(
+                id=str(uuid.uuid4()),
+                order=i,
+                content=str(item.get("content", "")).strip(),
+                requires_attachment=bool(item.get("requires_attachment", False)),
+            )
+            for i, item in enumerate(raw_instructions)
+            if isinstance(item, dict) and item.get("content")
+        ]
+
+        return ExtractResponse(session_id=session_id, instructions=instructions)
+
+    @router.post("/workflows/replay")
+    async def replay_workflow(
+        body: ReplayRequest,
+        _=Depends(verify_local_token),
+    ):
+        """重放工作流：新建 session，逐条指令作为 user_message 发送。"""
+        if not body.instructions:
+            return error_response(400, "EMPTY_INSTRUCTIONS", "指令列表为空")
+
+        # 变量替换
+        resolved = [
+            {
+                "id": ins.id,
+                "order": ins.order,
+                "content": _apply_variables(ins.content, body.variables),
+            }
+            for ins in body.instructions
+        ]
+
+        runner = WorkflowRunner(
+            instructions=resolved,
+            project_id=body.project_id,
+            user_id=body.user_id,
+            model=body.model,
+        )
 
         return StreamingResponse(
-            event_stream(),
+            sse_stream_with_heartbeat(runner.run(), error_code="REPLAY_ERROR"),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",

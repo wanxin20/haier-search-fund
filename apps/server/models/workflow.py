@@ -31,3 +31,10 @@ class Workflow(UUIDMixin, TimestampMixin, Base):
     )
     last_run_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     run_count: Mapped[int] = mapped_column(default=0)
+    # 来源追踪：工作流从哪次会话提炼 / 哪个项目来
+    source_session_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source_project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="SET NULL"),
+        nullable=True,
+    )

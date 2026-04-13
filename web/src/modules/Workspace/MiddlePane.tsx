@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react';
-import { Send, Bot, Square, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, WifiOff, FolderOpen, Zap, FileText, Search, Loader2, HardDrive, Cloud, Cpu, Folder, ChevronLeft } from 'lucide-react';
+import { Send, Bot, Square, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, WifiOff, FolderOpen, Zap, FileText, Search, Loader2, HardDrive, Cloud, Cpu, Folder, ChevronLeft, Wand2 } from 'lucide-react';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Button } from '../../components/ui/button';
@@ -13,6 +13,7 @@ import { getSkills, getFiles, type SkillInfo, type FileInfo } from '../../lib/ap
 import { useProjectContext } from '../../contexts/ProjectContext';
 import { UserBubble, AssistantBubble, StreamingStatus } from './MessageBubbles';
 import { TodoList } from '../../components/TodoList';
+import { SaveAsWorkflowDialog } from '../Workflow/SaveAsWorkflowDialog';
 
 // ── Main Component ──
 
@@ -66,6 +67,9 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     appendFileTag(node.name);
     filePicker.close();
   }, [onInjectFile, appendFileTag, filePicker.close]);
+
+  // ── 录制为工作流弹窗 ──
+  const [saveWorkflowOpen, setSaveWorkflowOpen] = useState(false);
 
   // ── 本地项目文件浏览器 ──
   const [localPickerOpen, setLocalPickerOpen] = useState(false);
@@ -351,6 +355,14 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                     >
                       <Zap className="w-4 h-4" />
                     </button>
+                    <button
+                      onClick={() => setSaveWorkflowOpen(true)}
+                      disabled={isRunning || !agent.sessionId || messages.length === 0}
+                      className="p-1.5 rounded-lg text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors disabled:opacity-40"
+                      title="录制为工作流"
+                    >
+                      <Wand2 className="w-4 h-4" />
+                    </button>
 
                     {/* 点击外部关闭遮罩 */}
                     {(filePicker.isOpen || skillPicker.isOpen || localPickerOpen) && (
@@ -534,6 +546,12 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
           </div>
         </>
       )}
+
+      <SaveAsWorkflowDialog
+        open={saveWorkflowOpen}
+        onOpenChange={setSaveWorkflowOpen}
+        sessionId={agent.sessionId}
+      />
     </div>
   );
 }

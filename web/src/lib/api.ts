@@ -188,83 +188,51 @@ export async function createSkillDirect(
   return res.json();
 }
 
-// ── Workflows ──
+// ── Workflows (指令录制/重放模式) ──
 
-export interface WorkflowStep {
+export interface ExtractedInstruction {
   id: string;
-  name: string;
-  type: 'agent' | 'tool' | 'human_review';
-  config: Record<string, unknown>;
-  // 节点级 Agent 配置（工作流编排用）
-  system_prompt?: string;
-  model?: string;
-  tools?: string[];
-  mcp_servers?: string[];
-  skills?: string[];
-  max_turns?: number;
+  order: number;
+  content: string;
+  note?: string | null;
+  requires_attachment?: boolean;
 }
 
-export interface WorkflowInfo {
-  id: string;
-  name: string;
-  description: string;
-  category: string;
-  steps: WorkflowStep[];
-}
-
-export async function getWorkflows(): Promise<WorkflowInfo[]> {
-  return jsonGet('/agent/workflows');
-}
-
-export async function getWorkflow(id: string): Promise<WorkflowInfo> {
-  return jsonGet(`/agent/workflows/${id}`);
-}
-
-export async function executeWorkflow(
-  workflowId: string,
-  userInput: string,
-  opts: { projectId?: string; model?: string } = {},
-  signal?: AbortSignal,
-): Promise<Response> {
-  return fetch('/agent/workflows/execute', {
+/** 从对话提炼指令序列 */
+export async function extractInstructionsFromSession(
+  sessionId: string,
+  userId: string = '',
+): Promise<{ session_id: string; instructions: ExtractedInstruction[] }> {
+  const params = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
+  const res = await apiFetch(`/agent/sessions/${sessionId}/extract-instructions${params}`, {
     method: 'POST',
     headers: authHeaders(),
-    body: JSON.stringify({
-      workflow_id: workflowId,
-      user_input: userInput,
-      project_id: opts.projectId ?? 'default',
-      model: opts.model ?? null,
-    }),
-    signal,
+    timeoutMs: 120_000,
   });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
 }
 
-/** 执行单个工作流节点（Web 编排模式） */
-export async function executeNode(
+/** 重放工作流指令序列 */
+export async function replayWorkflow(
   opts: {
-    system_prompt: string;
-    input: string;
-    model?: string;
-    tools?: string[];
-    mcp_servers?: string[];
-    skills?: string[];
-    max_turns?: number;
+    instructions: ExtractedInstruction[];
+    variables?: Record<string, string>;
     projectId?: string;
+    userId?: string;
+    model?: string;
   },
   signal?: AbortSignal,
 ): Promise<Response> {
-  return fetch('/agent/node/execute', {
+  return fetch('/agent/workflows/replay', {
     method: 'POST',
     headers: authHeaders(),
     body: JSON.stringify({
-      system_prompt: opts.system_prompt,
-      input: opts.input,
-      model: opts.model ?? null,
-      tools: opts.tools ?? null,
-      mcp_servers: opts.mcp_servers ?? null,
-      skills: opts.skills ?? null,
-      max_turns: opts.max_turns ?? 20,
+      instructions: opts.instructions,
+      variables: opts.variables ?? null,
       project_id: opts.projectId ?? 'default',
+      user_id: opts.userId ?? '',
+      model: opts.model ?? null,
     }),
     signal,
   });

@@ -13,26 +13,23 @@ export interface CloudWorkflow {
   run_count: number;
   last_run_at: string | null;
   created_at: string | null;
+  source_session_id: string | null;
+  source_project_id: string | null;
 }
 
-/** 云端工作流节点（含节点级 Agent 配置） */
-export interface CloudWorkflowStep {
+/** 工作流指令（"step"字段名保留以兼容存储） */
+export interface WorkflowInstruction {
   id?: string;
-  name: string;
-  action: string;
-  params: Record<string, string> | null;
-  system_prompt?: string;
-  model?: string;
-  tools?: string[];
-  mcp_servers?: string[];
-  skills?: string[];
-  max_turns?: number;
+  order: number;
+  content: string;
+  note?: string;
+  requires_attachment?: boolean;
 }
 
-/** 云端工作流详情（含 steps） */
+/** 云端工作流详情（含指令列表） */
 export interface CloudWorkflowDetail extends CloudWorkflow {
   trigger_config: { cron?: string; event_type?: string } | null;
-  steps: CloudWorkflowStep[] | null;
+  steps: WorkflowInstruction[] | null;
 }
 
 /** 获取工作流列表（可选按项目筛选） */
@@ -46,30 +43,29 @@ export async function getCloudWorkflow(workflowId: string): Promise<CloudWorkflo
   return jsonGet(`/api/workflows/${workflowId}`);
 }
 
-/** 创建工作流 */
+/** 创建工作流（从对话提炼） */
 export async function createCloudWorkflow(data: {
   project_id: string;
   name: string;
   description?: string;
-  steps?: CloudWorkflowStep[];
+  steps: WorkflowInstruction[];
+  source_session_id?: string;
+  source_project_id?: string;
 }): Promise<CloudWorkflow> {
   return jsonPost('/api/workflows', {
     project_id: data.project_id,
     name: data.name,
     description: data.description ?? null,
     trigger_type: 'manual',
-    steps: data.steps?.map(s => ({
+    steps: data.steps.map(s => ({
       id: s.id,
-      name: s.name,
-      action: s.action,
-      params: s.params,
-      system_prompt: s.system_prompt,
-      model: s.model,
-      tools: s.tools,
-      mcp_servers: s.mcp_servers,
-      skills: s.skills,
-      max_turns: s.max_turns,
-    })) ?? null,
+      order: s.order,
+      content: s.content,
+      note: s.note ?? null,
+      requires_attachment: s.requires_attachment ?? false,
+    })),
+    source_session_id: data.source_session_id ?? null,
+    source_project_id: data.source_project_id ?? null,
   });
 }
 
@@ -77,7 +73,7 @@ export async function createCloudWorkflow(data: {
 export async function updateCloudWorkflow(workflowId: string, data: {
   name?: string;
   description?: string;
-  steps?: CloudWorkflowStep[];
+  steps?: WorkflowInstruction[];
   status?: string;
 }): Promise<CloudWorkflow> {
   return jsonPut(`/api/workflows/${workflowId}`, data);

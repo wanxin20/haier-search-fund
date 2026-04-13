@@ -41,12 +41,18 @@ class WorkflowService:
         trigger_type: str = "manual",
         trigger_config: TriggerConfig | None = None,
         steps: list[WorkflowStep] | None = None,
+        source_session_id: str | None = None,
+        source_project_id: UUID | None = None,
     ) -> Workflow:
-        # 自动补全节点 id（前端可能不传）
+        # 自动补全指令 id 和 order
         if steps:
-            for s in steps:
+            for i, s in enumerate(steps):
                 if not s.id:
                     s.id = str(uuid4())
+                if s.order is None or s.order == 0:
+                    s.order = i
+        # 来源项目默认等于当前项目（提炼时同项目创建，跨项目克隆时会由 caller 显式指定）
+        resolved_source_project = source_project_id or (project_id if source_session_id else None)
         wf = Workflow(
             project_id=project_id,
             name=name,
@@ -54,6 +60,8 @@ class WorkflowService:
             trigger_type=trigger_type,
             trigger_config=trigger_config.model_dump() if trigger_config else None,
             steps=[s.model_dump() for s in steps] if steps else None,
+            source_session_id=source_session_id,
+            source_project_id=resolved_source_project,
         )
         db.add(wf)
         await db.flush()

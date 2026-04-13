@@ -33,6 +33,8 @@ def _to_workflow_response(wf: Workflow) -> WorkflowResponse:
         status=wf.status, run_count=wf.run_count,
         last_run_at=wf.last_run_at,
         created_at=wf.created_at.isoformat() if wf.created_at else None,
+        source_session_id=wf.source_session_id,
+        source_project_id=str(wf.source_project_id) if wf.source_project_id else None,
     )
 
 
@@ -62,6 +64,8 @@ async def create_workflow(
     wf = await WorkflowService.create_workflow(
         db, UUID(body.project_id), body.name, body.description,
         body.trigger_type, body.trigger_config, body.steps,
+        source_session_id=body.source_session_id,
+        source_project_id=UUID(body.source_project_id) if body.source_project_id else None,
     )
     return _to_workflow_response(wf)
 
@@ -84,6 +88,8 @@ async def get_workflow(
         status=wf.status, run_count=wf.run_count,
         last_run_at=wf.last_run_at,
         created_at=wf.created_at.isoformat() if wf.created_at else None,
+        source_session_id=wf.source_session_id,
+        source_project_id=str(wf.source_project_id) if wf.source_project_id else None,
         trigger_config=tc, steps=steps,
     )
 

@@ -11,17 +11,15 @@ class TriggerConfig(BaseModel):
 
 
 class WorkflowStep(BaseModel):
-    id: str | None = None                  # 节点唯一标识（前端生成 UUID，后端创建时自动补全）
-    name: str
-    action: str
-    params: dict[str, str] | None = None  # Use str values only
-    # ── 节点级 Agent 配置（工作流编排用） ──
-    system_prompt: str | None = None       # 节点 system prompt
-    model: str | None = None               # 模型，默认继承全局
-    tools: list[str] | None = None         # 工具白名单（高级配置）
-    mcp_servers: list[str] | None = None   # MCP 服务器列表（高级配置）
-    skills: list[str] | None = None        # 技能列表（高级配置）
-    max_turns: int | None = None           # 最大推理轮次
+    """工作流指令（"步骤"保留旧字段名以兼容 JSONB 存储）。
+
+    新范式下每个 step 就是一条用户动作指令，按顺序重放。
+    """
+    id: str | None = None                # 指令唯一标识
+    order: int = 0                       # 执行顺序
+    content: str                         # 指令内容（可含 {{变量}}）
+    note: str | None = None              # 备注
+    requires_attachment: bool = False    # 是否依赖附件
 
 
 class WorkflowResponse(BaseModel):
@@ -34,6 +32,8 @@ class WorkflowResponse(BaseModel):
     run_count: int
     last_run_at: str | None
     created_at: str | None
+    source_session_id: str | None = None      # 来源对话 ID
+    source_project_id: str | None = None      # 来源项目 ID
 
 
 class WorkflowDetailResponse(WorkflowResponse):
@@ -48,6 +48,8 @@ class WorkflowCreate(BaseModel):
     trigger_type: TriggerType = TriggerType.MANUAL
     trigger_config: TriggerConfig | None = None
     steps: list[WorkflowStep] | None = None
+    source_session_id: str | None = None
+    source_project_id: str | None = None
 
 
 class WorkflowUpdate(BaseModel):
