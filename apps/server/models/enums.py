@@ -169,5 +169,6 @@ class SkillFileType(StrEnum):
 
 class McpServiceType(StrEnum):
     """MCP 服务连接类型"""
-    SSE = "sse"      # HTTP Server-Sent Events
-    STDIO = "stdio"  # 子进程标准输入输出
+    SSE = "sse"                          # HTTP Server-Sent Events（旧版传输）
+    STREAMABLE_HTTP = "streamable_http"  # MCP 2025-03-26 Streamable HTTP 传输
+    STDIO = "stdio"                      # 子进程标准输入输出

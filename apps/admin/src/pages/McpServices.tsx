@@ -32,6 +32,7 @@ const { TextArea } = Input;
 /** 类型标签颜色 */
 const TYPE_COLORS: Record<string, string> = {
   sse: "blue",
+  streamable_http: "geekblue",
   stdio: "purple",
 };
 
@@ -131,8 +132,8 @@ export default function McpServices() {
       } else {
         const res = await createMcpService(values as McpServiceCreateRequest);
         message.success("创建成功");
-        // SSE 类型创建后自动触发工具发现
-        if (values.type === "sse") {
+        // HTTP 类（SSE / Streamable HTTP）创建后自动触发工具发现
+        if (values.type === "sse" || values.type === "streamable_http") {
           try {
             const disc = await discoverMcpTools(res.data.id);
             message.success(`自动发现 ${disc.data.discovered} 个工具`);
@@ -257,7 +258,12 @@ export default function McpServices() {
       dataIndex: "is_enabled",
       width: 80,
       render: (enabled: boolean, record: McpServiceRecord) => (
-        <Switch checked={enabled} size="small" loading={togglingId === record.id} onChange={(checked) => handleToggleEnabled(record.id, checked)} />
+        <Switch
+          checked={enabled}
+          size="small"
+          loading={togglingId === record.id}
+          onChange={(checked) => handleToggleEnabled(record.id, checked)}
+        />
       ),
     },
     {
@@ -287,7 +293,12 @@ export default function McpServices() {
           <Button type="link" size="small" icon={<EditOutlined />} onClick={() => handleEdit(record)}>
             编辑
           </Button>
-          <Popconfirm title="确认删除此 MCP 服务？" okText="确认" cancelText="取消" onConfirm={() => handleDelete(record.id)}>
+          <Popconfirm
+            title="确认删除此 MCP 服务？"
+            okText="确认"
+            cancelText="取消"
+            onConfirm={() => handleDelete(record.id)}
+          >
             <Button type="link" size="small" danger icon={<DeleteOutlined />} loading={deletingId === record.id}>
               删除
             </Button>
@@ -343,7 +354,7 @@ export default function McpServices() {
               { required: true, message: "请输入标识符" },
               { pattern: /^[a-z0-9][a-z0-9-]*$/, message: "仅允许小写字母、数字和连字符" },
             ]}
-            extra="用作 Claude Code 配置中的 key，创建后不可修改"
+            extra="用作 haier engine 配置中的 key，创建后不可修改"
           >
             <Input placeholder="如：jingdata-mcp" maxLength={64} disabled={!!editingId} />
           </Form.Item>
@@ -351,6 +362,7 @@ export default function McpServices() {
           <Form.Item name="type" label="连接类型" rules={[{ required: true }]}>
             <Radio.Group onChange={(e) => setServiceType(e.target.value)}>
               <Radio value="sse">SSE</Radio>
+              <Radio value="streamable_http">Streamable HTTP</Radio>
               <Radio value="stdio">STDIO</Radio>
             </Radio.Group>
           </Form.Item>
@@ -359,11 +371,13 @@ export default function McpServices() {
             <TextArea rows={4} placeholder="服务功能描述" />
           </Form.Item>
 
-          {/* ── SSE 字段 ──────────────────────────────────────── */}
-          {serviceType === "sse" && (
+          {/* ── HTTP 类（SSE / Streamable HTTP）字段 ─────────── */}
+          {(serviceType === "sse" || serviceType === "streamable_http") && (
             <>
-              <Form.Item name="url" label="端点 URL" rules={[{ required: true, message: "请输入 SSE 端点 URL" }]}>
-                <Input placeholder="https://mcp.example.com/sse" />
+              <Form.Item name="url" label="端点 URL" rules={[{ required: true, message: "请输入端点 URL" }]}>
+                <Input
+                  placeholder={serviceType === "sse" ? "https://mcp.example.com/sse" : "https://mcp.example.com/mcp"}
+                />
               </Form.Item>
 
               <Form.Item label="请求头">

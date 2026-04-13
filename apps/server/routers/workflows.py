@@ -1,7 +1,4 @@
-"""Workflow CRUD routes.
-
-所有涉及 project_id 的接口均校验用户是否为该项目所属工作空间的成员。
-"""
+"""Workflow CRUD routes —— 列表所有人可见，编辑/删除仅创建者本人或 admin。"""
 
 from __future__ import annotations
 
@@ -21,14 +18,16 @@ from apps.server.schemas.workflow import (
 )
 from apps.server.schemas.common import MessageResponse
 from apps.server.services.workflow_service import WorkflowService
-from apps.server.dependencies.project_access import check_project_access, require_project_access
 
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 
 
-def _to_workflow_response(wf: Workflow) -> WorkflowResponse:
+def _to_workflow_response(wf: Workflow, user_name: str | None = None) -> WorkflowResponse:
     return WorkflowResponse(
-        id=str(wf.id), project_id=str(wf.project_id), name=wf.name,
+        id=str(wf.id),
+        user_id=str(wf.user_id) if wf.user_id else None,
+        user_name=user_name,
+        name=wf.name,
         description=wf.description, trigger_type=wf.trigger_type,
         status=wf.status, run_count=wf.run_count,
         last_run_at=wf.last_run_at,
@@ -40,17 +39,17 @@ def _to_workflow_response(wf: Workflow) -> WorkflowResponse:
 
 @router.get("")
 async def list_workflows(
-    project_id: UUID | None = Query(None),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
-    current_user: User = Depends(get_current_user),
+    _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowListResponse:
-    """列出工作流（指定 project_id 时校验工作空间成员身份）。"""
-    if project_id:
-        await check_project_access(db, project_id, current_user)
-    items, total = await WorkflowService.list_workflows(db, project_id, offset, limit)
-    return WorkflowListResponse(items=[_to_workflow_response(w) for w in items], total=total)
+    """列出全部工作流（登录即可访问）。"""
+    items, total = await WorkflowService.list_workflows(db, offset, limit)
+    return WorkflowListResponse(
+        items=[_to_workflow_response(wf, name) for wf, name in items],
+        total=total,
+    )
 
 
 @router.post("")
@@ -59,10 +58,9 @@ async def create_workflow(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowResponse:
-    """创建工作流（需为该项目所属工作空间的成员）。"""
-    await check_project_access(db, UUID(body.project_id), current_user)
+    """创建工作流（登录即可创建，自动归属当前用户）。"""
     wf = await WorkflowService.create_workflow(
-        db, UUID(body.project_id), body.name, body.description,
+        db, current_user.id, body.name, body.description,
         body.trigger_type, body.trigger_config, body.steps,
         source_session_id=body.source_session_id,
         source_project_id=UUID(body.source_project_id) if body.source_project_id else None,
@@ -73,17 +71,18 @@ async def create_workflow(
 @router.get("/{workflow_id}")
 async def get_workflow(
     workflow_id: UUID,
-    current_user: User = Depends(get_current_user),
+    _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowDetailResponse:
-    """获取工作流详情（需为该工作流所属工作空间的成员）。"""
-    wf = await WorkflowService.get_workflow(db, workflow_id)
-    # 复用 _check_ownership，已扩展为工作空间成员校验
-    await WorkflowService._check_ownership(db, wf, current_user)
+    """获取工作流详情。"""
+    wf, user_name = await WorkflowService.get_workflow_with_user_name(db, workflow_id)
     tc = TriggerConfig(**wf.trigger_config) if wf.trigger_config else None
     steps = [WorkflowStep(**s) for s in wf.steps] if wf.steps else None
     return WorkflowDetailResponse(
-        id=str(wf.id), project_id=str(wf.project_id), name=wf.name,
+        id=str(wf.id),
+        user_id=str(wf.user_id) if wf.user_id else None,
+        user_name=user_name,
+        name=wf.name,
         description=wf.description, trigger_type=wf.trigger_type,
         status=wf.status, run_count=wf.run_count,
         last_run_at=wf.last_run_at,
@@ -101,6 +100,7 @@ async def update_workflow(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowResponse:
+    """更新工作流（仅创建者本人或 admin）。"""
     wf = await WorkflowService.update_workflow(
         db, workflow_id, current_user,
         name=body.name, description=body.description,
@@ -116,6 +116,7 @@ async def delete_workflow(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
+    """删除工作流（仅创建者本人或 admin）。"""
     await WorkflowService.delete_workflow(db, workflow_id, current_user)
     return MessageResponse(detail="已删除")
 
@@ -123,11 +124,10 @@ async def delete_workflow(
 @router.post("/{workflow_id}/run")
 async def run_workflow(
     workflow_id: UUID,
-    current_user: User = Depends(get_current_user),
+    _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowResponse:
-    """触发工作流（需为该工作流所属工作空间的成员）。"""
-    wf = await WorkflowService.get_workflow(db, workflow_id)
-    await WorkflowService._check_ownership(db, wf, current_user)
+    """触发工作流。"""
+    await WorkflowService.get_workflow(db, workflow_id)
     wf = await WorkflowService.mark_run(db, workflow_id)
     return _to_workflow_response(wf)

@@ -22,8 +22,8 @@ CREATE TABLE IF NOT EXISTS mcp_services (
 );
 
 COMMENT ON TABLE mcp_services IS 'MCP 服务注册表 — 管理所有外部 MCP 服务的连接配置';
-COMMENT ON COLUMN mcp_services.slug IS '唯一标识，直接用作 Claude Code settings.json 中 mcpServers 的 key';
-COMMENT ON COLUMN mcp_services.type IS '连接类型: sse（HTTP SSE）或 stdio（子进程标准输入输出）';
+COMMENT ON COLUMN mcp_services.slug IS '唯一标识，直接用作 haier engine settings.json 中 mcpServers 的 key';
+COMMENT ON COLUMN mcp_services.type IS '连接类型: sse（HTTP SSE）/ streamable_http（MCP 2025-03-26 Streamable HTTP）/ stdio（子进程标准输入输出）';
 
 -- 2. MCP 服务工具表
 CREATE TABLE IF NOT EXISTS mcp_service_tools (

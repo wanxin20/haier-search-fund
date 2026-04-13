@@ -14,10 +14,11 @@ from .enums import TriggerType, WorkflowStatus
 class Workflow(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "workflows"
 
-    project_id: Mapped[uuid.UUID] = mapped_column(
+    # 工作流创建者；用户删除后置 NULL，由 admin 接管编辑权限
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("projects.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
     )
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -1,4 +1,4 @@
-"""Workflow CRUD service."""
+"""Workflow CRUD service —— 列表所有人可见，编辑仅创建者本人或 admin。"""
 
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -7,35 +7,63 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import ForbiddenError, NotFoundError
-from apps.server.models.project import Project
+from apps.server.models.enums import TriggerType, UserRole, WorkflowStatus
 from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
-from apps.server.models.enums import TriggerType, WorkflowStatus
 from apps.server.schemas.workflow import TriggerConfig, WorkflowStep
-from apps.server.dependencies.project_access import _is_admin, _is_project_member
+
+
+def _is_admin(user: User) -> bool:
+    return user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
+
+
+def _check_owner(wf: Workflow, current_user: User) -> None:
+    """编辑权限校验：admin 或工作流创建者本人。"""
+    if _is_admin(current_user):
+        return
+    if wf.user_id is None or wf.user_id != current_user.id:
+        raise ForbiddenError(code="NOT_WORKFLOW_OWNER", message="只能编辑自己创建的工作流")
 
 
 class WorkflowService:
     @staticmethod
     async def list_workflows(
         db: AsyncSession,
-        project_id: UUID | None = None,
         offset: int = 0,
         limit: int = 50,
-    ) -> tuple[list[Workflow], int]:
-        q = select(Workflow)
-        count_q = select(func.count()).select_from(Workflow)
-        if project_id:
-            q = q.where(Workflow.project_id == project_id)
-            count_q = count_q.where(Workflow.project_id == project_id)
-        total = (await db.execute(count_q)).scalar() or 0
-        result = await db.execute(q.offset(offset).limit(limit).order_by(Workflow.created_at.desc()))
-        return list(result.scalars().all()), total
+    ) -> tuple[list[tuple[Workflow, str | None]], int]:
+        """返回 [(workflow, 创建人显示名), ...]，显示名优先 display_name，回退 username。"""
+        total = (await db.execute(select(func.count()).select_from(Workflow))).scalar() or 0
+        result = await db.execute(
+            select(Workflow, User.display_name, User.username)
+            .outerjoin(User, Workflow.user_id == User.id)
+            .offset(offset).limit(limit)
+            .order_by(Workflow.created_at.desc())
+        )
+        items: list[tuple[Workflow, str | None]] = [
+            (wf, (display or username)) for wf, display, username in result.all()
+        ]
+        return items, total
+
+    @staticmethod
+    async def get_workflow_with_user_name(
+        db: AsyncSession, workflow_id: UUID
+    ) -> tuple[Workflow, str | None]:
+        result = await db.execute(
+            select(Workflow, User.display_name, User.username)
+            .outerjoin(User, Workflow.user_id == User.id)
+            .where(Workflow.id == workflow_id)
+        )
+        row = result.first()
+        if not row:
+            raise NotFoundError("工作流不存在")
+        wf, display, username = row
+        return wf, (display or username)
 
     @staticmethod
     async def create_workflow(
         db: AsyncSession,
-        project_id: UUID,
+        user_id: UUID,
         name: str,
         description: str | None = None,
         trigger_type: str = "manual",
@@ -54,7 +82,7 @@ class WorkflowService:
         # 来源项目默认等于当前项目（提炼时同项目创建，跨项目克隆时会由 caller 显式指定）
         resolved_source_project = source_project_id or (project_id if source_session_id else None)
         wf = Workflow(
-            project_id=project_id,
+            user_id=user_id,
             name=name,
             description=description,
             trigger_type=trigger_type,
@@ -76,18 +104,6 @@ class WorkflowService:
         return wf
 
     @staticmethod
-    async def _check_ownership(db: AsyncSession, wf: Workflow, current_user: User) -> None:
-        """校验当前用户是否有权限操作工作流：admin 或项目成员均可。"""
-        if _is_admin(current_user):
-            return
-        result = await db.execute(select(Project).where(Project.id == wf.project_id))
-        project = result.scalar_one_or_none()
-        if not project:
-            raise NotFoundError("工作流关联的项目不存在")
-        if not await _is_project_member(db, project.id, current_user.id):
-            raise ForbiddenError(code="NOT_PROJECT_MEMBER", message="您不是该工作流所属项目的成员")
-
-    @staticmethod
     async def update_workflow(
         db: AsyncSession,
         workflow_id: UUID,
@@ -100,7 +116,7 @@ class WorkflowService:
         status: WorkflowStatus | None = None,
     ) -> Workflow:
         wf = await WorkflowService.get_workflow(db, workflow_id)
-        await WorkflowService._check_ownership(db, wf, current_user)
+        _check_owner(wf, current_user)
         if name is not None:
             wf.name = name
         if description is not None:
@@ -125,7 +141,7 @@ class WorkflowService:
         db: AsyncSession, workflow_id: UUID, current_user: User
     ) -> None:
         wf = await WorkflowService.get_workflow(db, workflow_id)
-        await WorkflowService._check_ownership(db, wf, current_user)
+        _check_owner(wf, current_user)
         await db.delete(wf)
         await db.flush()
 

@@ -10,5 +10,9 @@ cd apps/admin
 npm run dev
 
 ## 客户端启动web服务器
+安装agent 依赖
+pip install -e .
+cd web
+npm install
 python dev.py agent web
 
