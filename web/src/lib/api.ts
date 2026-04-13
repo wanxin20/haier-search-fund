@@ -149,6 +149,7 @@ export async function deleteFile(projectId: string, path: string): Promise<void>
 
 export interface SkillInfo {
   name: string;
+  slug?: string;
   version: string;
   description: string;
   type: 'skill';
@@ -157,6 +158,13 @@ export interface SkillInfo {
 
 export async function getSkills(): Promise<SkillInfo[]> {
   return jsonGet('/agent/skills');
+}
+
+/** 读取本地已安装技能的 SKILL.md 全文 */
+export async function getLocalSkillContent(
+  slug: string,
+): Promise<{ slug: string; content: string; exists: boolean }> {
+  return jsonGet(`/agent/skills/${encodeURIComponent(slug)}/content`);
 }
 
 /** 上传技能 zip 包到本地 agent（从云端安装时使用） */

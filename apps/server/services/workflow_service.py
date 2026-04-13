@@ -79,8 +79,6 @@ class WorkflowService:
                     s.id = str(uuid4())
                 if s.order is None or s.order == 0:
                     s.order = i
-        # 来源项目默认等于当前项目（提炼时同项目创建，跨项目克隆时会由 caller 显式指定）
-        resolved_source_project = source_project_id or (project_id if source_session_id else None)
         wf = Workflow(
             user_id=user_id,
             name=name,
@@ -89,7 +87,7 @@ class WorkflowService:
             trigger_config=trigger_config.model_dump() if trigger_config else None,
             steps=[s.model_dump() for s in steps] if steps else None,
             source_session_id=source_session_id,
-            source_project_id=resolved_source_project,
+            source_project_id=source_project_id,
         )
         db.add(wf)
         await db.flush()
