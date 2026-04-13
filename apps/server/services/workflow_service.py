@@ -1,7 +1,7 @@
 """Workflow CRUD service."""
 
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +42,11 @@ class WorkflowService:
         trigger_config: TriggerConfig | None = None,
         steps: list[WorkflowStep] | None = None,
     ) -> Workflow:
+        # 自动补全节点 id（前端可能不传）
+        if steps:
+            for s in steps:
+                if not s.id:
+                    s.id = str(uuid4())
         wf = Workflow(
             project_id=project_id,
             name=name,
@@ -97,6 +102,9 @@ class WorkflowService:
         if trigger_config is not None:
             wf.trigger_config = trigger_config.model_dump()
         if steps is not None:
+            for s in steps:
+                if not s.id:
+                    s.id = str(uuid4())
             wf.steps = [s.model_dump() for s in steps]
         if status is not None:
             wf.status = status
