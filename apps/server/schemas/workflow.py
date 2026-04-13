@@ -26,6 +26,8 @@ class WorkflowStep(BaseModel):
 
 class WorkflowResponse(BaseModel):
     id: str
+    user_id: str | None
+    user_name: str | None
     name: str
     description: str | None
     trigger_type: str

@@ -1,9 +1,10 @@
 """Workflow ORM model."""
 
 from typing import Any
+import uuid
 
-from sqlalchemy import String, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, UUIDMixin, TimestampMixin
@@ -13,6 +14,12 @@ from .enums import TriggerType, WorkflowStatus
 class Workflow(UUIDMixin, TimestampMixin, Base):
     __tablename__ = "workflows"
 
+    # 工作流创建者；用户删除后置 NULL，由 admin 接管编辑权限
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     trigger_type: Mapped[str] = mapped_column(

@@ -1,4 +1,4 @@
-"""Workflow CRUD service —— 工作流已与项目解耦，所有登录用户可见。"""
+"""Workflow CRUD service —— 列表所有人可见，编辑仅创建者本人或 admin。"""
 
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
@@ -6,10 +6,23 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.server.middleware.errors import NotFoundError
+from apps.server.middleware.errors import ForbiddenError, NotFoundError
+from apps.server.models.enums import TriggerType, UserRole, WorkflowStatus
+from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
-from apps.server.models.enums import TriggerType, WorkflowStatus
 from apps.server.schemas.workflow import TriggerConfig, WorkflowStep
+
+
+def _is_admin(user: User) -> bool:
+    return user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
+
+
+def _check_owner(wf: Workflow, current_user: User) -> None:
+    """编辑权限校验：admin 或工作流创建者本人。"""
+    if _is_admin(current_user):
+        return
+    if wf.user_id is None or wf.user_id != current_user.id:
+        raise ForbiddenError(code="NOT_WORKFLOW_OWNER", message="只能编辑自己创建的工作流")
 
 
 class WorkflowService:
@@ -18,16 +31,39 @@ class WorkflowService:
         db: AsyncSession,
         offset: int = 0,
         limit: int = 50,
-    ) -> tuple[list[Workflow], int]:
+    ) -> tuple[list[tuple[Workflow, str | None]], int]:
+        """返回 [(workflow, 创建人显示名), ...]，显示名优先 display_name，回退 username。"""
         total = (await db.execute(select(func.count()).select_from(Workflow))).scalar() or 0
         result = await db.execute(
-            select(Workflow).offset(offset).limit(limit).order_by(Workflow.created_at.desc())
+            select(Workflow, User.display_name, User.username)
+            .outerjoin(User, Workflow.user_id == User.id)
+            .offset(offset).limit(limit)
+            .order_by(Workflow.created_at.desc())
         )
-        return list(result.scalars().all()), total
+        items: list[tuple[Workflow, str | None]] = [
+            (wf, (display or username)) for wf, display, username in result.all()
+        ]
+        return items, total
+
+    @staticmethod
+    async def get_workflow_with_user_name(
+        db: AsyncSession, workflow_id: UUID
+    ) -> tuple[Workflow, str | None]:
+        result = await db.execute(
+            select(Workflow, User.display_name, User.username)
+            .outerjoin(User, Workflow.user_id == User.id)
+            .where(Workflow.id == workflow_id)
+        )
+        row = result.first()
+        if not row:
+            raise NotFoundError("工作流不存在")
+        wf, display, username = row
+        return wf, (display or username)
 
     @staticmethod
     async def create_workflow(
         db: AsyncSession,
+        user_id: UUID,
         name: str,
         description: str | None = None,
         trigger_type: str = "manual",
@@ -40,6 +76,7 @@ class WorkflowService:
                 if not s.id:
                     s.id = str(uuid4())
         wf = Workflow(
+            user_id=user_id,
             name=name,
             description=description,
             trigger_type=trigger_type,
@@ -62,6 +99,7 @@ class WorkflowService:
     async def update_workflow(
         db: AsyncSession,
         workflow_id: UUID,
+        current_user: User,
         name: str | None = None,
         description: str | None = None,
         trigger_type: TriggerType | None = None,
@@ -70,6 +108,7 @@ class WorkflowService:
         status: WorkflowStatus | None = None,
     ) -> Workflow:
         wf = await WorkflowService.get_workflow(db, workflow_id)
+        _check_owner(wf, current_user)
         if name is not None:
             wf.name = name
         if description is not None:
@@ -90,8 +129,11 @@ class WorkflowService:
         return wf
 
     @staticmethod
-    async def delete_workflow(db: AsyncSession, workflow_id: UUID) -> None:
+    async def delete_workflow(
+        db: AsyncSession, workflow_id: UUID, current_user: User
+    ) -> None:
         wf = await WorkflowService.get_workflow(db, workflow_id)
+        _check_owner(wf, current_user)
         await db.delete(wf)
         await db.flush()
 

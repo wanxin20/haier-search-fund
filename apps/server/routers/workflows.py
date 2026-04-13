@@ -1,4 +1,4 @@
-"""Workflow CRUD routes —— 工作流已与项目解耦，所有登录用户可访问。"""
+"""Workflow CRUD routes —— 列表所有人可见，编辑/删除仅创建者本人或 admin。"""
 
 from __future__ import annotations
 
@@ -22,9 +22,12 @@ from apps.server.services.workflow_service import WorkflowService
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
 
 
-def _to_workflow_response(wf: Workflow) -> WorkflowResponse:
+def _to_workflow_response(wf: Workflow, user_name: str | None = None) -> WorkflowResponse:
     return WorkflowResponse(
-        id=str(wf.id), name=wf.name,
+        id=str(wf.id),
+        user_id=str(wf.user_id) if wf.user_id else None,
+        user_name=user_name,
+        name=wf.name,
         description=wf.description, trigger_type=wf.trigger_type,
         status=wf.status, run_count=wf.run_count,
         last_run_at=wf.last_run_at,
@@ -41,18 +44,21 @@ async def list_workflows(
 ) -> WorkflowListResponse:
     """列出全部工作流（登录即可访问）。"""
     items, total = await WorkflowService.list_workflows(db, offset, limit)
-    return WorkflowListResponse(items=[_to_workflow_response(w) for w in items], total=total)
+    return WorkflowListResponse(
+        items=[_to_workflow_response(wf, name) for wf, name in items],
+        total=total,
+    )
 
 
 @router.post("")
 async def create_workflow(
     body: WorkflowCreate,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowResponse:
-    """创建工作流（登录即可创建）。"""
+    """创建工作流（登录即可创建，自动归属当前用户）。"""
     wf = await WorkflowService.create_workflow(
-        db, body.name, body.description,
+        db, current_user.id, body.name, body.description,
         body.trigger_type, body.trigger_config, body.steps,
     )
     return _to_workflow_response(wf)
@@ -65,11 +71,14 @@ async def get_workflow(
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowDetailResponse:
     """获取工作流详情。"""
-    wf = await WorkflowService.get_workflow(db, workflow_id)
+    wf, user_name = await WorkflowService.get_workflow_with_user_name(db, workflow_id)
     tc = TriggerConfig(**wf.trigger_config) if wf.trigger_config else None
     steps = [WorkflowStep(**s) for s in wf.steps] if wf.steps else None
     return WorkflowDetailResponse(
-        id=str(wf.id), name=wf.name,
+        id=str(wf.id),
+        user_id=str(wf.user_id) if wf.user_id else None,
+        user_name=user_name,
+        name=wf.name,
         description=wf.description, trigger_type=wf.trigger_type,
         status=wf.status, run_count=wf.run_count,
         last_run_at=wf.last_run_at,
@@ -82,11 +91,12 @@ async def get_workflow(
 async def update_workflow(
     workflow_id: UUID,
     body: WorkflowUpdate,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowResponse:
+    """更新工作流（仅创建者本人或 admin）。"""
     wf = await WorkflowService.update_workflow(
-        db, workflow_id,
+        db, workflow_id, current_user,
         name=body.name, description=body.description,
         trigger_type=body.trigger_type, trigger_config=body.trigger_config,
         steps=body.steps, status=body.status,
@@ -97,10 +107,11 @@ async def update_workflow(
 @router.delete("/{workflow_id}")
 async def delete_workflow(
     workflow_id: UUID,
-    _user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> MessageResponse:
-    await WorkflowService.delete_workflow(db, workflow_id)
+    """删除工作流（仅创建者本人或 admin）。"""
+    await WorkflowService.delete_workflow(db, workflow_id, current_user)
     return MessageResponse(detail="已删除")
 
 
