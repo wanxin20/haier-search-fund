@@ -18,9 +18,10 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
+import yaml
 from unrar.cffi.rarfile import BadRarFile, RarFile
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import (
@@ -32,8 +33,8 @@ from apps.server.models.user import User
 
 logger = logging.getLogger(__name__)
 
-# ── slug 格式校验（Agent Skills 规范: a-z0-9 + 连字符，1-64 字符） ──
-_SLUG_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+# ── slug 格式校验（a-z0-9 + 连字符 + 下划线，1-64 字符；不能以分隔符开头或结尾） ──
+_SLUG_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$")
 
 # ── 附件路径允许的前缀 ──
 _ALLOWED_PATH_PREFIXES: tuple[str, ...] = ("scripts/", "references/", "assets/")
@@ -44,8 +45,13 @@ MAX_FILES_PER_SKILL: int = 20     # 单技能最多附件数
 MAX_TEXT_FILE_SIZE: int = 1048576  # 文本附件最大 1MB
 
 
+def _normalize_slug(slug: str) -> str:
+    """规范化技能标识：去空白 + 大写转小写。"""
+    return slug.strip().lower()
+
+
 def _validate_slug(slug: str) -> None:
-    """校验技能标识是否符合 Agent Skills 命名规范。"""
+    """校验技能标识是否符合命名规范。"""
     if not slug or len(slug) > 64:
         raise BusinessError(
             message="技能标识(slug)长度须为 1-64 字符",
@@ -56,7 +62,7 @@ def _validate_slug(slug: str) -> None:
         )
     if not _SLUG_PATTERN.match(slug):
         raise BusinessError(
-            message="技能标识(slug)仅允许小写字母、数字、连字符，不能以连字符开头或结尾",
+            message="技能标识(slug)仅允许小写字母、数字、连字符、下划线，不能以连字符或下划线开头或结尾",
         )
 
 
@@ -121,8 +127,9 @@ class SkillService:
         status: str | None = None,
         category: str | None = None,
         author_id: UUID | None = None,
+        keyword: str | None = None,
     ) -> tuple[list[Skill], int]:
-        """查询技能列表，支持状态、分类、作者过滤。"""
+        """查询技能列表，支持状态、分类、作者、名称/标识关键字过滤。"""
         q = select(Skill)
         count_q = select(func.count()).select_from(Skill)
         if status:
@@ -134,6 +141,11 @@ class SkillService:
         if author_id:
             q = q.where(Skill.author_id == author_id)
             count_q = count_q.where(Skill.author_id == author_id)
+        if keyword:
+            kw = f"%{keyword.strip()}%"
+            cond = or_(Skill.name.ilike(kw), Skill.slug.ilike(kw))
+            q = q.where(cond)
+            count_q = count_q.where(cond)
         total: int = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(
             q.offset(offset).limit(limit).order_by(Skill.created_at.desc()),
@@ -158,6 +170,7 @@ class SkillService:
         allowed_tools: str | None = None,
     ) -> Skill:
         """创建技能（草稿状态）。content 非空时标记待生成时间线。"""
+        slug = _normalize_slug(slug)
         _validate_slug(slug)
         if len(content) > MAX_CONTENT_LENGTH:
             raise BusinessError(message=f"技能内容超过最大长度 {MAX_CONTENT_LENGTH} 字符")
@@ -423,53 +436,41 @@ class SkillService:
     def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         """解析 SKILL.md 的 YAML frontmatter 和 body 内容。
 
-        仅处理已知字段，不依赖 PyYAML 库。
+        使用 PyYAML 支持完整 YAML 语法，包括 `>` 折叠、`|` 字面等多行块标量。
+        顶级 value 统一 strip 两端空白；metadata 子字段强制转为字符串，
+        以便上层 `meta.get(...)` 按字符串消费。
         返回 (frontmatter_dict, body_content)。
         """
-        text = text.lstrip("\ufeff")  # 去除 BOM
+        text = text.lstrip("\ufeff")
         if not text.startswith("---"):
             raise BusinessError(message="SKILL.md 缺少 frontmatter（需以 --- 开头）")
 
-        # 分割 frontmatter 和 body
         parts: list[str] = text.split("---", 2)
         if len(parts) < 3:
             raise BusinessError(message="SKILL.md frontmatter 格式不完整（缺少结束 ---）")
 
-        fm_text: str = parts[1].strip()
+        fm_text: str = parts[1]
         body: str = parts[2].strip()
 
-        # 逐行解析 frontmatter
+        try:
+            raw: Any = yaml.safe_load(fm_text) or {}
+        except yaml.YAMLError as exc:
+            raise BusinessError(message=f"SKILL.md frontmatter YAML 解析失败: {exc}")
+        if not isinstance(raw, dict):
+            raise BusinessError(message="SKILL.md frontmatter 必须为键值对结构")
+
         result: dict[str, Any] = {}
-        metadata: dict[str, str] = {}
-        in_metadata: bool = False
-
-        for line in fm_text.splitlines():
-            stripped: str = line.strip()
-            if not stripped:
-                continue
-
-            # 检测 metadata 子块
-            if stripped == "metadata:":
-                in_metadata = True
-                continue
-
-            if in_metadata and line.startswith("  "):
-                # metadata 子字段
-                key_val: str = stripped
-                if ":" in key_val:
-                    k, v = key_val.split(":", 1)
-                    metadata[k.strip()] = v.strip().strip('"').strip("'")
-                continue
+        for k, v in raw.items():
+            key: str = str(k).strip()
+            if key == "metadata" and isinstance(v, dict):
+                result["metadata"] = {str(mk).strip(): str(mv).strip() for mk, mv in v.items()}
+            elif isinstance(v, str):
+                result[key] = v.strip()
+            elif v is None:
+                result[key] = ""
             else:
-                in_metadata = False
+                result[key] = v
 
-            # 顶级字段
-            if ":" in stripped:
-                k, v = stripped.split(":", 1)
-                result[k.strip()] = v.strip()
-
-        if metadata:
-            result["metadata"] = metadata
         return result, body
 
     @staticmethod
@@ -639,7 +640,7 @@ class SkillService:
         fm, body = SkillService._parse_frontmatter(skill_md_text)
 
         # 从 frontmatter 提取字段
-        slug: str = fm.get("name", "").strip()
+        slug: str = _normalize_slug(fm.get("name", ""))
         if not slug:
             raise BusinessError(message="SKILL.md frontmatter 缺少 name 字段（技能标识）")
         _validate_slug(slug)
@@ -799,7 +800,7 @@ class SkillService:
         fm, body = SkillService._parse_frontmatter(skill_md_text)
 
         # 校验 slug 一致
-        slug: str = fm.get("name", "").strip()
+        slug: str = _normalize_slug(fm.get("name", ""))
         if not slug:
             raise BusinessError(message="SKILL.md frontmatter 缺少 name 字段（技能标识）")
         if slug != skill.slug:

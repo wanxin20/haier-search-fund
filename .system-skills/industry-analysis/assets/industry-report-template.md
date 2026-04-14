@@ -223,6 +223,19 @@
 
 ---
 
+### 4.4 海尔产业协同分析
+
+| 维度 | 说明 |
+|------|------|
+| **与海尔业务交集点** | {haier_intersection}（智家/卡奥斯/海尔生物/日日顺等板块与本行业的关联环节） |
+| **协同路径** | {haier_synergy_path}（供应链协同 / 渠道协同 / 技术复用 / 场景落地） |
+| **智家板块复用潜力** | {haier_smarthome_reuse}（绿色智能家电、产品碳足迹、循环经济相关性） |
+| **建议合作/投资形态** | {haier_cooperation_form}（CVC / 战投 / 联合研发 / 生态并购） |
+
+**结论：{haier_synergy_conclusion}**
+
+---
+
 ## 05 研究小结
 
 ### 5.1 行业研究小结
@@ -237,6 +250,7 @@
 | **定投资方向** | {summary_investment_direction} |
 | **定潜力标的** | {summary_target} |
 | **怎么布局** | {summary_layout} |
+| **海尔协同** | {summary_haier_synergy} |
 
 **为什么要布局这个行业？**
 我们要找空间大、格局优、商业模式好，壁垒高的赛道，面向未来趋势布局
