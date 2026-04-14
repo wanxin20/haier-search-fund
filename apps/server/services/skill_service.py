@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
+import yaml
 from unrar.cffi.rarfile import BadRarFile, RarFile
 
 from sqlalchemy import func, select
@@ -429,53 +430,41 @@ class SkillService:
     def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
         """解析 SKILL.md 的 YAML frontmatter 和 body 内容。
 
-        仅处理已知字段，不依赖 PyYAML 库。
+        使用 PyYAML 支持完整 YAML 语法，包括 `>` 折叠、`|` 字面等多行块标量。
+        顶级 value 统一 strip 两端空白；metadata 子字段强制转为字符串，
+        以便上层 `meta.get(...)` 按字符串消费。
         返回 (frontmatter_dict, body_content)。
         """
-        text = text.lstrip("\ufeff")  # 去除 BOM
+        text = text.lstrip("\ufeff")
         if not text.startswith("---"):
             raise BusinessError(message="SKILL.md 缺少 frontmatter（需以 --- 开头）")
 
-        # 分割 frontmatter 和 body
         parts: list[str] = text.split("---", 2)
         if len(parts) < 3:
             raise BusinessError(message="SKILL.md frontmatter 格式不完整（缺少结束 ---）")
 
-        fm_text: str = parts[1].strip()
+        fm_text: str = parts[1]
         body: str = parts[2].strip()
 
-        # 逐行解析 frontmatter
+        try:
+            raw: Any = yaml.safe_load(fm_text) or {}
+        except yaml.YAMLError as exc:
+            raise BusinessError(message=f"SKILL.md frontmatter YAML 解析失败: {exc}")
+        if not isinstance(raw, dict):
+            raise BusinessError(message="SKILL.md frontmatter 必须为键值对结构")
+
         result: dict[str, Any] = {}
-        metadata: dict[str, str] = {}
-        in_metadata: bool = False
-
-        for line in fm_text.splitlines():
-            stripped: str = line.strip()
-            if not stripped:
-                continue
-
-            # 检测 metadata 子块
-            if stripped == "metadata:":
-                in_metadata = True
-                continue
-
-            if in_metadata and line.startswith("  "):
-                # metadata 子字段
-                key_val: str = stripped
-                if ":" in key_val:
-                    k, v = key_val.split(":", 1)
-                    metadata[k.strip()] = v.strip().strip('"').strip("'")
-                continue
+        for k, v in raw.items():
+            key: str = str(k).strip()
+            if key == "metadata" and isinstance(v, dict):
+                result["metadata"] = {str(mk).strip(): str(mv).strip() for mk, mv in v.items()}
+            elif isinstance(v, str):
+                result[key] = v.strip()
+            elif v is None:
+                result[key] = ""
             else:
-                in_metadata = False
+                result[key] = v
 
-            # 顶级字段
-            if ":" in stripped:
-                k, v = stripped.split(":", 1)
-                result[k.strip()] = v.strip()
-
-        if metadata:
-            result["metadata"] = metadata
         return result, body
 
     @staticmethod
