@@ -24,8 +24,8 @@ export default function Login({ onSSOLogin, onSSORedirect, loading, error }: Log
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950">
-      <div className="w-full max-w-sm space-y-6 rounded-lg border border-zinc-800 p-8 shadow-sm">
+    <div className="flex min-h-screen items-center justify-center" style={{ background: 'var(--page-bg)' }}>
+      <div className="w-full max-w-sm space-y-6 rounded-2xl p-8" style={{ background: 'var(--card-bg)', boxShadow: 'var(--card-shadow)' }}>
         <div className="text-center">
           <h1 className="text-2xl font-bold tracking-tight text-zinc-50">海尔·搜索基金</h1>
           <p className="mt-2 text-sm text-zinc-400">海尔统一身份认证登录</p>
