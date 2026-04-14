@@ -20,19 +20,19 @@ export const TodoList = memo(function TodoList({ todos }: TodoListProps) {
   return (
     <div
       className="rounded-xl overflow-hidden"
-      style={{ background: 'rgba(77,108,248,0.04)', border: '1px solid rgba(77,108,248,0.12)' }}
+      style={{ background: 'rgba(0,90,170,0.04)', border: '1px solid rgba(0,90,170,0.12)' }}
     >
       <div className="flex items-center gap-2 px-3 py-2 text-xs text-zinc-500">
         <ListChecks className="w-3.5 h-3.5 text-indigo-400" />
         <span>任务清单</span>
         <span className="ml-auto text-zinc-400">{done}/{todos.length}</span>
       </div>
-      <div className="border-t" style={{ borderColor: 'rgba(77,108,248,0.08)' }}>
+      <div className="border-t" style={{ borderColor: 'rgba(0,90,170,0.08)' }}>
         {todos.map((todo) => (
           <div
             key={todo.id}
             className="flex items-center gap-3 px-3 py-2 text-sm"
-            style={{ borderBottom: '1px solid rgba(77,108,248,0.05)' }}
+            style={{ borderBottom: '1px solid rgba(0,90,170,0.05)' }}
           >
             {STATUS_ICON[todo.status]}
             <span

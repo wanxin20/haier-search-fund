@@ -200,7 +200,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
   return (
     <div className="flex-1 flex flex-col h-full bg-zinc-950 relative">
       {/* Header — z-20 确保下拉面板不被 Chat Area 遮挡 */}
-      <div className="shrink-0 bg-zinc-900/80 backdrop-blur-sm relative z-20" style={{ boxShadow: '0 1px 3px rgba(77,108,248,0.06)' }}>
+      <div className="shrink-0 bg-zinc-900/80 backdrop-blur-sm relative z-20" style={{ boxShadow: '0 1px 3px rgba(0,90,170,0.06)' }}>
         <div className="h-14 flex items-center justify-between px-3">
           <div className="flex items-center gap-2">
             {onToggleLeft && (
@@ -210,7 +210,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
             )}
             <Cpu className="w-4 h-4 text-zinc-500 shrink-0" />
             <span className="text-xs text-zinc-400 truncate max-w-[180px]">{agent.usage?.model ?? '模型加载中...'}</span>
-            <div className="w-px h-5" style={{ background: 'var(--glass-border, rgba(77,108,248,0.08))' }} />
+            <div className="w-px h-5" style={{ background: 'var(--glass-border, rgba(0,90,170,0.08))' }} />
             <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
             <span className="font-medium text-zinc-100 text-sm">对话</span>
           </div>
@@ -292,7 +292,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
           {/* Input Area */}
           <div
             className={`p-4 shrink-0 backdrop-blur-lg transition-colors ${chatDragOver ? 'ring-2 ring-indigo-500 ring-inset rounded-t-lg bg-indigo-500/5' : ''}`}
-            style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', boxShadow: '0 -1px 3px rgba(77,108,248,0.06)' }}
+            style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', boxShadow: '0 -1px 3px rgba(0,90,170,0.06)' }}
             onDragEnter={onChatDragEnter}
             onDragOver={onChatDragOver}
             onDragLeave={onChatDragLeave}
@@ -318,7 +318,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                 </div>
               )}
             <div className="max-w-3xl mx-auto relative">
-              <div className="relative rounded-2xl border bg-white shadow-[0_4px_16px_rgba(77,108,248,0.06)] focus-within:ring-1 focus-within:ring-indigo-500/40 focus-within:border-indigo-500/30 transition-all" style={{ borderColor: 'rgba(77,108,248,0.12)' }}>
+              <div className="relative rounded-2xl border bg-white shadow-[0_4px_16px_rgba(0,90,170,0.06)] focus-within:ring-1 focus-within:ring-indigo-500/40 focus-within:border-indigo-500/30 transition-all" style={{ borderColor: 'rgba(0,90,170,0.12)' }}>
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -531,7 +531,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                       onClick={handleSend}
                       disabled={!input.trim()}
                       className="h-8 w-8 text-white rounded-full transition-all disabled:opacity-50 shadow-md hover:shadow-lg"
-                      style={{ background: 'linear-gradient(135deg, #4d6cf8, #7b93ff)' }}
+                      style={{ background: 'linear-gradient(135deg, #005AAA, #0077D4)' }}
                       aria-label="发送消息"
                     >
                       <Send className="w-4 h-4" />
@@ -540,7 +540,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                 </div>
               </div>
               <div className="text-center mt-2">
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-widest">Haier Search Fund Agent</span>
+                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-widest">GOS</span>
               </div>
             </div>
           </div>

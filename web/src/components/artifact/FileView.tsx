@@ -81,7 +81,7 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
   return (
     <div className="overflow-hidden glass-card" style={{ background: '#fff' }}>
       {/* 文件头部 */}
-      <div className="flex items-center gap-2 px-3 py-2" style={{ background: 'var(--th-bg-surface, #f5f8ff)', borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.08))' }}>
+      <div className="flex items-center gap-2 px-3 py-2" style={{ background: 'var(--th-bg-surface, #f5f8ff)', borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.08))' }}>
         <button
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-2 flex-1 min-w-0 text-left hover:text-zinc-100 transition-colors"
@@ -130,7 +130,7 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
           )}
 
           {truncated && (
-            <div className="flex items-center gap-2 px-3 py-2 text-xs text-amber-500" style={{ borderTop: '1px solid var(--glass-border, rgba(77,108,248,0.08))', background: 'rgba(245,158,11,0.05)' }}>
+            <div className="flex items-center gap-2 px-3 py-2 text-xs text-amber-500" style={{ borderTop: '1px solid var(--glass-border, rgba(0,90,170,0.08))', background: 'rgba(245,158,11,0.05)' }}>
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>文件内容已截断，仅显示前 50,000 字符</span>
             </div>

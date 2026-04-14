@@ -216,7 +216,7 @@ export function ContextTab({ injectedFiles, usage, projectId, userId, currentSes
             <div className="h-1.5 bg-zinc-800 rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${contextPct > 80 ? 'bg-amber-500' : ''}`}
-                style={{ width: `${contextPct}%`, ...(contextPct <= 80 ? { background: 'linear-gradient(90deg, #4d6cf8, #7b93ff)' } : {}) }}
+                style={{ width: `${contextPct}%`, ...(contextPct <= 80 ? { background: 'linear-gradient(90deg, #005AAA, #0077D4)' } : {}) }}
               />
             </div>
           </div>

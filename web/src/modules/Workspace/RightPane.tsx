@@ -224,8 +224,8 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
               }`}
             >
               {IMAGE_RE.test(f.name)
-                ? <ImageIcon className="w-3.5 h-3.5 shrink-0" style={{ color: isSelected ? 'var(--th-accent, #4d6cf8)' : undefined }} />
-                : <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: isSelected ? 'var(--th-accent, #4d6cf8)' : undefined }} />
+                ? <ImageIcon className="w-3.5 h-3.5 shrink-0" style={{ color: isSelected ? 'var(--th-accent, #005AAA)' : undefined }} />
+                : <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: isSelected ? 'var(--th-accent, #005AAA)' : undefined }} />
               }
               <span className="truncate flex-1">{f.name}</span>
             </button>
@@ -287,7 +287,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
           {echartsOption && (
             <div
               className="shrink-0 flex items-center gap-1 px-3 py-1.5"
-              style={{ borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.06))' }}
+              style={{ borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.06))' }}
             >
               <button
                 onClick={() => setPreviewMode('rendered')}
@@ -347,7 +347,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
     <>
       <div
         className="shrink-0 px-2 py-1.5 flex items-center gap-1 text-[10px] text-zinc-500"
-        style={{ borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.06))' }}
+        style={{ borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.06))' }}
       >
         <button
           onClick={() => { setCurrentPath(''); setSearchText(''); }}
@@ -375,7 +375,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
           </span>
         ))}
       </div>
-      <div className="shrink-0 px-2 py-1.5" style={{ borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.06))' }}>
+      <div className="shrink-0 px-2 py-1.5" style={{ borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.06))' }}>
         <div className="relative">
           <Search className="absolute left-2 top-[5px] h-3 w-3 text-zinc-400" />
           <input
@@ -383,7 +383,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="搜索..."
             className="w-full pl-6 pr-2 py-1 bg-zinc-50 rounded text-[11px] text-zinc-700 placeholder:text-zinc-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-            style={{ border: '1px solid rgba(77,108,248,0.1)' }}
+            style={{ border: '1px solid rgba(0,90,170,0.1)' }}
           />
         </div>
       </div>
@@ -397,7 +397,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
       {/* 顶部 Tab 栏 */}
       <div
         className="shrink-0 flex items-center gap-0 px-2"
-        style={{ borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.08))' }}
+        style={{ borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.08))' }}
       >
         {(['results', 'workspace'] as const).map((tab) => {
           const isActive = activeTab === tab;
@@ -502,7 +502,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
               <button
                 onClick={() => setDropdownOpen(!dropdownOpen)}
                 className="w-full flex items-center justify-between px-3 py-2 text-xs text-zinc-600 hover:bg-zinc-50 transition-colors"
-                style={{ borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.08))' }}
+                style={{ borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.08))' }}
               >
                 <span className="truncate">
                   {preview?.name ?? '请选择一个文件查看详情'}
@@ -515,7 +515,7 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
                   <div className="fixed inset-0 z-40" onClick={() => setDropdownOpen(false)} />
                   <div
                     className="absolute left-0 right-0 top-full z-50 bg-white overflow-hidden"
-                    style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.1)', borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.08))' }}
+                    style={{ boxShadow: '0 4px 12px rgba(0,0,0,0.1)', borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.08))' }}
                   >
                     {fileListHeader}
                     <div className="overflow-auto" style={{ maxHeight: '50vh' }}>

@@ -12,7 +12,7 @@ export function UserBubble({ content }: { content: string }) {
       </div>
       <div className="flex-1 space-y-2">
         <div className="font-medium text-zinc-800">你</div>
-        <div className="text-zinc-700 leading-relaxed whitespace-pre-wrap rounded-2xl px-4 py-3" style={{ background: 'rgba(77, 108, 248, 0.08)', border: '1px solid rgba(77, 108, 248, 0.1)' }}>{content}</div>
+        <div className="text-zinc-700 leading-relaxed whitespace-pre-wrap rounded-2xl px-4 py-3" style={{ background: 'rgba(0, 90, 170, 0.08)', border: '1px solid rgba(0, 90, 170, 0.1)' }}>{content}</div>
       </div>
     </div>
   );
@@ -96,7 +96,7 @@ export const StreamingStatus = memo(function StreamingStatus({ msg }: { msg: Cha
 export const AssistantBubble = memo(function AssistantBubble({ msg, isStreaming }: { msg: ChatMessage; isStreaming: boolean }) {
   return (
     <div className="flex gap-4">
-      <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-sm" style={{ background: 'linear-gradient(135deg, rgba(77,108,248,0.15), rgba(77,108,248,0.05))' }}>
+      <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 shadow-sm" style={{ background: 'linear-gradient(135deg, rgba(0,90,170,0.15), rgba(0,90,170,0.05))' }}>
         <Bot className="w-4 h-4 text-indigo-400" />
       </div>
       <div className="flex-1 space-y-3 min-w-0">
@@ -109,7 +109,7 @@ export const AssistantBubble = memo(function AssistantBubble({ msg, isStreaming 
         )}
 
         {msg.content && (
-          <div className="text-zinc-700 leading-relaxed rounded-2xl px-4 py-3" style={{ background: '#f8f9fb', border: '1px solid rgba(77,108,248,0.08)', boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
+          <div className="text-zinc-700 leading-relaxed rounded-2xl px-4 py-3" style={{ background: '#f8f9fb', border: '1px solid rgba(0,90,170,0.08)', boxShadow: '0 1px 4px rgba(0,0,0,0.03)' }}>
             <MarkdownContent content={msg.content} />
           </div>
         )}
@@ -140,8 +140,8 @@ function ArtifactCard({ artifact }: { artifact: ArtifactEvent }) {
       <div
         className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs"
         style={{
-          background: isResult ? 'rgba(77,108,248,0.06)' : 'rgba(161,161,170,0.06)',
-          border: `1px solid ${isResult ? 'rgba(77,108,248,0.15)' : 'rgba(161,161,170,0.12)'}`,
+          background: isResult ? 'rgba(0,90,170,0.06)' : 'rgba(161,161,170,0.06)',
+          border: `1px solid ${isResult ? 'rgba(0,90,170,0.15)' : 'rgba(161,161,170,0.12)'}`,
         }}
       >
         <FileText className={`w-3.5 h-3.5 shrink-0 ${isResult ? 'text-indigo-400' : 'text-zinc-500'}`} />
@@ -157,7 +157,7 @@ function ArtifactCard({ artifact }: { artifact: ArtifactEvent }) {
   return (
     <div
       className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs"
-      style={{ background: 'rgba(77,108,248,0.06)', border: '1px solid rgba(77,108,248,0.15)' }}
+      style={{ background: 'rgba(0,90,170,0.06)', border: '1px solid rgba(0,90,170,0.15)' }}
     >
       {icon}
       <span className="text-indigo-300">{label}</span>

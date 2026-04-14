@@ -533,7 +533,7 @@ function SkillGuideDialog({ open, onClose }: { open: boolean; onClose: () => voi
         className="sm:max-w-3xl glass-dialog p-0"
         style={{ maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}
       >
-        <DialogHeader className="px-6 pt-5 pb-3 shrink-0" style={{ borderBottom: '1px solid var(--glass-border, rgba(77,108,248,0.08))' }}>
+        <DialogHeader className="px-6 pt-5 pb-3 shrink-0" style={{ borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.08))' }}>
           <DialogTitle className="flex items-center gap-2 text-lg">
             <HelpCircle className="w-5 h-5 text-indigo-400" />
             SKILL.md 创建指南
