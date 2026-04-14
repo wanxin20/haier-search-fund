@@ -67,7 +67,8 @@ export function useProjects() {
       toast(`项目「${name}」已创建`);
       return project;
     } catch (e) {
-      toast('创建项目失败', 'error');
+      const msg = e instanceof Error && e.message ? e.message : '创建项目失败';
+      toast(msg, 'error');
       throw e;
     }
   }, [refresh, toast]);
@@ -91,8 +92,9 @@ export function useProjects() {
       }
       refresh();
       toast('项目已删除');
-    } catch {
-      toast('删除项目失败', 'error');
+    } catch (e) {
+      const msg = e instanceof Error && e.message ? e.message : '删除项目失败';
+      toast(msg, 'error');
     }
   }, [refresh, toast]);
 

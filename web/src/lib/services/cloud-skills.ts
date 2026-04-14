@@ -1,6 +1,6 @@
 // ── Cloud Skills ──
 
-import { jsonGetList, jsonGet, jsonPost, cloudFetch, cloudHeaders, cloudToken } from '../cloud-api';
+import { jsonGetList, jsonGet, jsonPost, cloudFetch, cloudHeaders, cloudToken, throwFromResponse } from '../cloud-api';
 
 export interface CloudSkill {
   id: string;
@@ -71,7 +71,7 @@ export async function installSkill(skillId: string, projectId: string): Promise<
 
 export async function downloadSkillZip(skillId: string): Promise<Blob> {
   const res = await cloudFetch(`/api/skills/${skillId}/download`, { headers: cloudHeaders() });
-  if (!res.ok) throw new Error(`下载失败: ${res.status} ${res.statusText}`);
+  if (!res.ok) await throwFromResponse(res);
   return res.blob();
 }
 
@@ -85,10 +85,7 @@ export async function uploadSkillArchive(file: File): Promise<CloudSkill> {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: form,
   });
-  if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    throw new Error(err?.message || `上传失败: ${res.status}`);
-  }
+  if (!res.ok) await throwFromResponse(res);
   return res.json();
 }
 
