@@ -32,8 +32,8 @@ from apps.server.models.user import User
 
 logger = logging.getLogger(__name__)
 
-# ── slug 格式校验（Agent Skills 规范: a-z0-9 + 连字符，1-64 字符） ──
-_SLUG_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+# ── slug 格式校验（a-z0-9 + 连字符 + 下划线，1-64 字符；不能以分隔符开头或结尾） ──
+_SLUG_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9]([a-z0-9_-]*[a-z0-9])?$")
 
 # ── 附件路径允许的前缀 ──
 _ALLOWED_PATH_PREFIXES: tuple[str, ...] = ("scripts/", "references/", "assets/")
@@ -44,8 +44,13 @@ MAX_FILES_PER_SKILL: int = 20     # 单技能最多附件数
 MAX_TEXT_FILE_SIZE: int = 1048576  # 文本附件最大 1MB
 
 
+def _normalize_slug(slug: str) -> str:
+    """规范化技能标识：去空白 + 大写转小写。"""
+    return slug.strip().lower()
+
+
 def _validate_slug(slug: str) -> None:
-    """校验技能标识是否符合 Agent Skills 命名规范。"""
+    """校验技能标识是否符合命名规范。"""
     if not slug or len(slug) > 64:
         raise BusinessError(
             message="技能标识(slug)长度须为 1-64 字符",
@@ -56,7 +61,7 @@ def _validate_slug(slug: str) -> None:
         )
     if not _SLUG_PATTERN.match(slug):
         raise BusinessError(
-            message="技能标识(slug)仅允许小写字母、数字、连字符，不能以连字符开头或结尾",
+            message="技能标识(slug)仅允许小写字母、数字、连字符、下划线，不能以连字符或下划线开头或结尾",
         )
 
 
@@ -158,6 +163,7 @@ class SkillService:
         allowed_tools: str | None = None,
     ) -> Skill:
         """创建技能（草稿状态）。content 非空时标记待生成时间线。"""
+        slug = _normalize_slug(slug)
         _validate_slug(slug)
         if len(content) > MAX_CONTENT_LENGTH:
             raise BusinessError(message=f"技能内容超过最大长度 {MAX_CONTENT_LENGTH} 字符")
@@ -639,7 +645,7 @@ class SkillService:
         fm, body = SkillService._parse_frontmatter(skill_md_text)
 
         # 从 frontmatter 提取字段
-        slug: str = fm.get("name", "").strip()
+        slug: str = _normalize_slug(fm.get("name", ""))
         if not slug:
             raise BusinessError(message="SKILL.md frontmatter 缺少 name 字段（技能标识）")
         _validate_slug(slug)
@@ -799,7 +805,7 @@ class SkillService:
         fm, body = SkillService._parse_frontmatter(skill_md_text)
 
         # 校验 slug 一致
-        slug: str = fm.get("name", "").strip()
+        slug: str = _normalize_slug(fm.get("name", ""))
         if not slug:
             raise BusinessError(message="SKILL.md frontmatter 缺少 name 字段（技能标识）")
         if slug != skill.slug:
