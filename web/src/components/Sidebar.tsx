@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LayoutDashboard, Wrench, GitMerge, Database, Plug, Terminal, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LayoutDashboard, Wrench, GitMerge, Plug, Terminal, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ModuleType } from '../App';
 import { Avatar, AvatarFallback } from './ui/avatar';
@@ -86,11 +86,11 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
             <div className="ml-3 flex-1 flex items-center justify-between overflow-hidden">
               <div className="flex flex-col overflow-hidden">
                 <span className="text-sm font-medium text-white truncate">{user?.display_name ?? '未登录'}</span>
-                <span className="text-xs text-white/60 truncate">{user?.role ?? ''}</span>
+                <span className="text-xs text-white/70 truncate">{user?.role ?? ''}</span>
               </div>
               <button
                 onClick={logout}
-                className="p-1.5 rounded-md text-white/60 hover:text-white hover:bg-white/20 transition-colors shrink-0 ml-1"
+                className="p-1.5 rounded-md text-white/70 hover:text-white hover:bg-white/20 transition-colors shrink-0 ml-1"
                 title="退出登录"
               >
                 <LogOut className="w-4 h-4" />
