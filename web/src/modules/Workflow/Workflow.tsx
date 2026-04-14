@@ -79,9 +79,52 @@ const STATUS_ICON: Record<InstructionRunState['status'], React.ReactNode> = {
 function WorkflowExecutionView({ workflow }: { workflow: CloudWorkflowDetail }) {
   const { activeProject } = useProjectContext();
   const steps = useMemo(() => workflow.steps ?? [], [workflow.steps]);
-  const variableKeys = useMemo(() => extractVariables(steps), [steps]);
 
-  const [variables, setVariables] = useState<Record<string, string>>({});
+  // 变量合并策略：以指令内容中实际出现的 {{key}} 为准（权威），
+  // 用 workflow.variables 中的 question/default 作为元信息补充；
+  // 缺元信息的变量回退到 key 作 label、空默认值
+  const variableSpecs = useMemo(() => {
+    const keys = extractVariables(steps);
+    const metaMap = new Map(
+      (workflow.variables ?? []).map(v => [v.key, v]),
+    );
+    return keys.map(key => {
+      const meta = metaMap.get(key);
+      return {
+        key,
+        question: meta?.question?.trim() || key,
+        default: meta?.default ?? '',
+        hint: meta?.hint ?? '',
+      };
+    });
+  }, [steps, workflow.variables]);
+  const variableKeys = useMemo(() => variableSpecs.map(s => s.key), [variableSpecs]);
+
+  // 初始化用户输入：优先用默认值预填
+  const [variables, setVariables] = useState<Record<string, string>>(() =>
+    Object.fromEntries(variableSpecs.map(s => [s.key, s.default])),
+  );
+
+  // 当工作流 spec 变化（换工作流、或重新加载）时，同步变量键：
+  // - 新增的 key 填入默认值
+  // - 移除的 key 删除
+  // - 已有的 key 保留用户输入
+  useEffect(() => {
+    setVariables(prev => {
+      const next: Record<string, string> = {};
+      let changed = false;
+      for (const spec of variableSpecs) {
+        if (spec.key in prev) {
+          next[spec.key] = prev[spec.key];
+        } else {
+          next[spec.key] = spec.default;
+          changed = true;
+        }
+      }
+      if (Object.keys(prev).length !== Object.keys(next).length) changed = true;
+      return changed ? next : prev;
+    });
+  }, [variableSpecs]);
   const [runStates, setRunStates] = useState<InstructionRunState[]>(() =>
     steps.map((s, i) => ({
       instructionId: s.id ?? `ins_${i}`,
@@ -270,19 +313,26 @@ function WorkflowExecutionView({ workflow }: { workflow: CloudWorkflowDetail }) 
               </div>
             )}
 
-            {variableKeys.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs font-semibold text-zinc-300">变量填充</div>
-                {variableKeys.map(key => (
-                  <div key={key} className="space-y-1">
-                    <label className="text-[11px] text-zinc-500">{`{{${key}}}`}</label>
+            {variableSpecs.length > 0 && (
+              <div className="space-y-2.5">
+                <div>
+                  <div className="text-xs font-semibold text-zinc-300">运行参数</div>
+                  <p className="text-[10px] text-zinc-600 mt-0.5">本次运行前需确认的参数（录制时提取，可修改）</p>
+                </div>
+                {variableSpecs.map(spec => (
+                  <div key={spec.key} className="space-y-1">
+                    <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                      <span className="font-medium text-zinc-300">{spec.question}</span>
+                      <code className="text-[10px] text-indigo-400/70 bg-zinc-800/60 px-1 rounded">{`{{${spec.key}}}`}</code>
+                    </label>
                     <Input
-                      value={variables[key] ?? ''}
-                      onChange={(e) => setVariables(v => ({ ...v, [key]: e.target.value }))}
+                      value={variables[spec.key] ?? ''}
+                      onChange={(e) => setVariables(v => ({ ...v, [spec.key]: e.target.value }))}
                       disabled={isRunning}
-                      placeholder={`请填写 ${key}`}
+                      placeholder={spec.default || `请填写 ${spec.question}`}
                       className="bg-zinc-800 border-zinc-800 text-zinc-100 h-9 placeholder:text-zinc-500"
                     />
+                    {spec.hint && <p className="text-[10px] text-zinc-600">{spec.hint}</p>}
                   </div>
                 ))}
                 <div className="border-t border-zinc-800 mt-3" />

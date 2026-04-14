@@ -14,7 +14,7 @@ from apps.server.models.workflow import Workflow
 from apps.server.schemas.workflow import (
     WorkflowCreate, WorkflowUpdate,
     WorkflowResponse, WorkflowDetailResponse, WorkflowListResponse,
-    TriggerConfig, WorkflowStep,
+    TriggerConfig, WorkflowStep, WorkflowVariable,
 )
 from apps.server.schemas.common import MessageResponse
 from apps.server.services.workflow_service import WorkflowService
@@ -62,6 +62,7 @@ async def create_workflow(
     wf = await WorkflowService.create_workflow(
         db, current_user.id, body.name, body.description,
         body.trigger_type, body.trigger_config, body.steps,
+        variables=body.variables,
         source_session_id=body.source_session_id,
         source_project_id=UUID(body.source_project_id) if body.source_project_id else None,
     )
@@ -78,6 +79,7 @@ async def get_workflow(
     wf, user_name = await WorkflowService.get_workflow_with_user_name(db, workflow_id)
     tc = TriggerConfig(**wf.trigger_config) if wf.trigger_config else None
     steps = [WorkflowStep(**s) for s in wf.steps] if wf.steps else None
+    variables = [WorkflowVariable(**v) for v in wf.variables] if wf.variables else None
     return WorkflowDetailResponse(
         id=str(wf.id),
         user_id=str(wf.user_id) if wf.user_id else None,
@@ -89,7 +91,7 @@ async def get_workflow(
         created_at=wf.created_at.isoformat() if wf.created_at else None,
         source_session_id=wf.source_session_id,
         source_project_id=str(wf.source_project_id) if wf.source_project_id else None,
-        trigger_config=tc, steps=steps,
+        trigger_config=tc, steps=steps, variables=variables,
     )
 
 
@@ -105,7 +107,7 @@ async def update_workflow(
         db, workflow_id, current_user,
         name=body.name, description=body.description,
         trigger_type=body.trigger_type, trigger_config=body.trigger_config,
-        steps=body.steps, status=body.status,
+        steps=body.steps, variables=body.variables, status=body.status,
     )
     return _to_workflow_response(wf)
 
