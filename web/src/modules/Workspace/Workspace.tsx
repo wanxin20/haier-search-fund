@@ -74,7 +74,7 @@ export function Workspace() {
   }, [agent.sessionId, projectId]);
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-zinc-950 relative" style={{ background: 'var(--th-page-gradient, #fff)' }}>
+    <div className="flex-1 flex flex-col h-full overflow-hidden relative" style={{ background: 'var(--page-bg)', padding: '16px' }}>
       {/* Mobile top bar — visible only below lg breakpoint */}
       <div className="lg:hidden flex items-center gap-2 p-2 shrink-0" style={{ boxShadow: 'var(--th-divider-shadow)' }}>
         <button
@@ -84,7 +84,7 @@ export function Workspace() {
         >
           <PanelLeftOpen className="w-4 h-4" />
         </button>
-        <span className="text-xs text-zinc-500 flex-1 text-center">Haier Agent</span>
+        <span className="text-xs text-zinc-500 flex-1 text-center">GOS</span>
         <button
           onClick={toggleRight}
           className="p-2 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors"
@@ -99,7 +99,7 @@ export function Workspace() {
         {leftOpen && (
           <>
             <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm" onClick={() => setLeftOpen(false)} />
-            <div className="fixed inset-y-0 left-0 z-50 w-80 flex flex-col shrink-0" style={{ background: 'var(--glass-bg-strong, #fff)' }}>
+            <div className="fixed inset-y-0 left-0 z-50 w-80 flex flex-col shrink-0" style={{ background: 'var(--card-bg)' }}>
               <LeftPane
                 onInjectFile={handleInjectFile}
                 injectedFiles={injectedFiles}
@@ -130,7 +130,7 @@ export function Workspace() {
         {rightOpen && (
           <>
             <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm" onClick={() => setRightOpen(false)} />
-            <div className="fixed inset-y-0 right-0 z-50 w-96 flex flex-col shrink-0" style={{ background: 'var(--glass-bg-strong, #fff)' }}>
+            <div className="fixed inset-y-0 right-0 z-50 w-96 flex flex-col shrink-0" style={{ background: 'var(--card-bg)' }}>
               <RightPane messages={agent.messages} projectId={projectId} />
             </div>
           </>
@@ -143,7 +143,10 @@ export function Workspace() {
           {leftOpen && (
             <>
               <Panel id="left" defaultSize="20%" minSize="18%" maxSize="35%">
-                <div className="h-full flex flex-col overflow-hidden" style={{ background: 'var(--glass-bg-strong, #fff)' }}>
+                <div
+                  className="h-full flex flex-col overflow-hidden rounded-2xl"
+                  style={{ background: 'var(--card-bg)', boxShadow: 'var(--card-shadow)' }}
+                >
                   <LeftPane
                     onInjectFile={handleInjectFile}
                     injectedFiles={injectedFiles}
@@ -157,14 +160,17 @@ export function Workspace() {
                   />
                 </div>
               </Panel>
-              <Separator className="w-1 hover:w-1.5 bg-transparent hover:bg-[rgba(77,108,248,0.2)] transition-all cursor-col-resize group flex items-center justify-center">
-                <div className="w-px h-8 bg-[rgba(77,108,248,0.15)] group-hover:bg-[rgba(77,108,248,0.4)] rounded-full transition-colors" />
+              <Separator className="w-4 bg-transparent transition-all cursor-col-resize group flex items-center justify-center">
+                <div className="w-0.5 h-8 bg-transparent group-hover:bg-white/50 rounded-full transition-colors" />
               </Separator>
             </>
           )}
 
           <Panel id="middle" minSize="20%">
-            <div className="h-full flex flex-col min-w-0">
+            <div
+              className="h-full flex flex-col min-w-0 overflow-hidden rounded-2xl"
+              style={{ background: 'var(--card-bg)', boxShadow: 'var(--card-shadow)' }}
+            >
               <MiddlePane
                 agent={agent}
                 injectedFiles={injectedFiles}
@@ -181,11 +187,14 @@ export function Workspace() {
 
           {rightOpen && (
             <>
-              <Separator className="w-1 hover:w-1.5 bg-transparent hover:bg-[rgba(77,108,248,0.2)] transition-all cursor-col-resize group flex items-center justify-center">
-                <div className="w-px h-8 bg-[rgba(77,108,248,0.15)] group-hover:bg-[rgba(77,108,248,0.4)] rounded-full transition-colors" />
+              <Separator className="w-4 bg-transparent transition-all cursor-col-resize group flex items-center justify-center">
+                <div className="w-0.5 h-8 bg-transparent group-hover:bg-white/50 rounded-full transition-colors" />
               </Separator>
               <Panel id="right" defaultSize="20%" minSize="15%">
-                <div className="h-full flex flex-col overflow-hidden" style={{ background: 'var(--glass-bg-strong, #fff)' }}>
+                <div
+                  className="h-full flex flex-col overflow-hidden rounded-2xl"
+                  style={{ background: 'var(--card-bg)', boxShadow: 'var(--card-shadow)' }}
+                >
                   <RightPane messages={agent.messages} projectId={projectId} />
                 </div>
               </Panel>
