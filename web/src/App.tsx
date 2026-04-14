@@ -89,7 +89,7 @@ export default function App() {
           <GlobalToastProvider>
           <AuthGuard>
           <ProjectProvider>
-            <div className="flex h-screen w-full text-white overflow-hidden font-sans" style={{ background: 'var(--page-bg)' }}>
+            <div className="flex h-screen w-full overflow-hidden font-sans" style={{ background: 'var(--page-bg)' }}>
               <Sidebar activeModule={activeModule} setActiveModule={setActiveModule} />
               <ErrorBoundary>
                 <main className="flex-1 flex flex-col overflow-hidden relative">
