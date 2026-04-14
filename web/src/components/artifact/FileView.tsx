@@ -79,7 +79,7 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
   }
 
   return (
-    <div className="overflow-hidden glass-card" style={{ background: '#fff' }}>
+    <div className="h-full flex flex-col overflow-hidden glass-card" style={{ background: '#fff' }}>
       {/* 文件头部 */}
       <div className="flex items-center gap-2 px-3 py-2" style={{ background: 'var(--th-bg-surface, #f5f8ff)', borderBottom: '1px solid var(--glass-border, rgba(0,90,170,0.08))' }}>
         <button
@@ -113,7 +113,7 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
 
       {/* 文件内容 */}
       {expanded && (
-        <div className="overflow-auto">
+        <div className="flex-1 min-h-0 overflow-auto">
           {md ? (
             /* Markdown 渲染预览 — 白底适配，适应产物区宽度 */
             <div className="px-5 py-4 prose-fileview">
