@@ -65,7 +65,7 @@ def create_mcp_router() -> APIRouter:
         """安装 MCP 配置到本地文件。
 
         接收云端 /api/mcp-services/enabled 格式的配置，
-        写入 ~/.haier-agent/mcp_servers.json。
+        写入 ~/.gos-agent/mcp_servers.json。
         """
         config = {"mcpServers": body.mcpServers}
         write_mcp_config(config)

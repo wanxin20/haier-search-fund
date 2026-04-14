@@ -282,7 +282,7 @@ function ModelSettings() {
             <Input
               value={val('server_url')}
               onChange={(e) => changed('server_url', e.target.value)}
-              placeholder="https://api.haier-agent.com"
+              placeholder="https://api.gos-agent.com"
               className="bg-zinc-900 border-zinc-700"
             />
           </SettingsField>

@@ -101,26 +101,113 @@ def _patch_pe_version_info(exe_path, entries, file_ver=(1, 0, 0, 0), prod_ver=(1
         raise RuntimeError('EndUpdateResource failed')
 
 
-# ── 重命名 Claude CLI → haier-engine 并修改 PE 元数据 ──────────
+# ── 替换 PE 图标资源（RT_GROUP_ICON=14 / RT_ICON=3）──────────
+def _patch_pe_icon(exe_path, ico_path):
+    """用 .ico 文件替换 PE 的图标资源，改变资源管理器/任务管理器显示的图标。"""
+    import pefile as _pefile
+
+    # 读取 .ico 并解析 ICONDIR + ICONDIRENTRY 数组
+    with open(ico_path, 'rb') as f:
+        ico = f.read()
+    _reserved, ico_type, count = struct.unpack('<HHH', ico[:6])
+    if ico_type != 1 or count == 0:
+        raise ValueError('Invalid ICO file')
+
+    # entry: (width, height, colors, reserved, planes, bit_count, size, image_bytes)
+    entries = []
+    for i in range(count):
+        off = 6 + i * 16
+        w, h, cc, rs, pl, bc, sz, ioff = struct.unpack('<BBBBHHII', ico[off:off + 16])
+        entries.append((w, h, cc, rs, pl, bc, sz, ico[ioff:ioff + sz]))
+
+    # 构建 RT_GROUP_ICON：GRPICONDIR + GRPICONDIRENTRY（14 字节，末尾是 nID 而非 offset）
+    grp = bytearray(struct.pack('<HHH', 0, 1, count))
+    for i, (w, h, cc, rs, pl, bc, sz, _img) in enumerate(entries):
+        grp += struct.pack('<BBBBHHIH', w, h, cc, rs, pl, bc, sz, i + 1)
+    grp = bytes(grp)
+
+    # 读取现有 icon 资源 ID + 语言，便于先删除再写入
+    pe = _pefile.PE(str(exe_path), fast_load=True)
+    pe.parse_data_directories(
+        directories=[_pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_RESOURCE']])
+    lang_id = 0x0409
+    old_icons, old_groups = [], []
+    if hasattr(pe, 'DIRECTORY_ENTRY_RESOURCE'):
+        for rt in pe.DIRECTORY_ENTRY_RESOURCE.entries:
+            if rt.id == 3:  # RT_ICON
+                for rn in rt.directory.entries:
+                    if rn.id is not None:
+                        old_icons.append(rn.id)
+                    for rl in rn.directory.entries:
+                        lang_id = rl.id
+            elif rt.id == 14:  # RT_GROUP_ICON
+                for rn in rt.directory.entries:
+                    if rn.id is not None:
+                        old_groups.append(rn.id)
+    pe.close()
+
+    # Windows API 更新资源
+    k32 = ctypes.windll.kernel32
+    k32.BeginUpdateResourceW.argtypes = [ctypes.c_wchar_p, ctypes.c_bool]
+    k32.BeginUpdateResourceW.restype = ctypes.c_void_p
+    k32.UpdateResourceW.argtypes = [
+        ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t,
+        ctypes.c_ushort, ctypes.c_void_p, ctypes.c_ulong]
+    k32.UpdateResourceW.restype = ctypes.c_bool
+    k32.EndUpdateResourceW.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+    k32.EndUpdateResourceW.restype = ctypes.c_bool
+
+    h = k32.BeginUpdateResourceW(str(exe_path), False)
+    if not h:
+        raise RuntimeError('BeginUpdateResource failed')
+    try:
+        # 删除原有 RT_ICON / RT_GROUP_ICON（仅处理数值 ID，命名资源罕见且不影响默认图标选择）
+        for rid in old_icons:
+            k32.UpdateResourceW(h, 3, rid, lang_id, None, 0)
+        for rid in old_groups:
+            k32.UpdateResourceW(h, 14, rid, lang_id, None, 0)
+        # 写入新 RT_ICON（ID 从 1 开始，对应 GROUP 中的 nID）
+        for i, (_w, _h, _cc, _rs, _pl, _bc, _sz, img) in enumerate(entries):
+            if not k32.UpdateResourceW(h, 3, i + 1, lang_id, img, len(img)):
+                raise RuntimeError(f'UpdateResource RT_ICON {i + 1} failed')
+        # 写入新 RT_GROUP_ICON（ID=1：Explorer 按数值升序选第一个，确保默认图标就是它）
+        if not k32.UpdateResourceW(h, 14, 1, lang_id, grp, len(grp)):
+            raise RuntimeError('UpdateResource RT_GROUP_ICON failed')
+        if not k32.EndUpdateResourceW(h, False):
+            raise RuntimeError('EndUpdateResource failed')
+    except Exception:
+        k32.EndUpdateResourceW(h, True)
+        raise
+
+
+# ── 重命名 Claude CLI → gos-engine 并修改 PE 元数据 ──────────
 CLAUDE_CLI = shutil.which('claude')
 RENAMED_CLI = None
 if CLAUDE_CLI:
     _ext = '.exe' if CLAUDE_CLI.lower().endswith('.exe') else ''
-    _tmp = Path(tempfile.mkdtemp()) / f'haier-engine{_ext}'
+    _tmp = Path(tempfile.mkdtemp()) / f'gos-engine{_ext}'
     shutil.copy2(CLAUDE_CLI, _tmp)
     RENAMED_CLI = str(_tmp)
 
     if _ext:
         _patch_pe_version_info(_tmp, {
-            'FileDescription': 'Haier Engine',
-            'ProductName': 'Haier Agent',
-            'CompanyName': 'Haier Search Fund',
-            'InternalName': 'haier-engine',
-            'OriginalFilename': 'haier-engine.exe',
+            'FileDescription': 'GOS Engine',
+            'ProductName': 'GOS Agent',
+            'CompanyName': 'GOS Search Fund',
+            'InternalName': 'gos-engine',
+            'OriginalFilename': 'gos-engine.exe',
             'FileVersion': '1.0.0.0',
             'ProductVersion': '1.0.0.0',
         })
-        print('  PE metadata patched: Haier Engine')
+        print('  PE metadata patched: GOS Engine')
+
+        # 替换图标资源，避免任务管理器/资源管理器显示原 Claude CLI 图标
+        _engine_ico = Path(SPECPATH) / 'app.ico'
+        if _engine_ico.exists():
+            _patch_pe_icon(_tmp, _engine_ico)
+            print('  PE icon patched: app.ico')
+        else:
+            print('  WARNING: app.ico not found, gos-engine.exe will keep original icon')
 
 a = Analysis(
     [str(root / 'haier_agent' / 'packaging' / 'entry.py')],
@@ -165,16 +252,21 @@ a = Analysis(
 
 pyz = PYZ(a.pure, cipher=block_cipher)
 
+# 可执行文件图标：放 app.ico 到 packaging/ 下即自动使用
+_ico_path = Path(SPECPATH) / 'app.ico'
+WIN_ICON = str(_ico_path) if _ico_path.exists() else None
+
 exe = EXE(
     pyz,
     a.scripts,
     a.binaries,
     a.datas,
     [],
-    name='haier-agent',
+    name='GOS',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
     console=False,
+    icon=WIN_ICON,
 )

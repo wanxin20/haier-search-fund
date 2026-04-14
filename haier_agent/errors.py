@@ -1,4 +1,4 @@
-"""Unified exception hierarchy for the Haier Agent."""
+"""Unified exception hierarchy for the GOS Agent."""
 
 
 class AgentError(Exception):

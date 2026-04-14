@@ -284,10 +284,11 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
     dispatch({ type: 'LOAD_SESSION', sessionId });
   }, []);
 
-  /** 切换到指定会话，加载其历史消息。可选传入 usage 恢复上下文面板数据。 */
+  /** 切换到指定会话，加载其历史消息。可选传入 usage 恢复上下文面板数据。
+   *  加载期间保留旧对话 UI，就绪后通过单次 LOAD_SESSION 原子替换 —— 避免闪现空"新对话"。
+   */
   const switchSession = useCallback(async (targetSessionId: string, sessionUsage?: SessionUsage | null) => {
     abortRef.current?.abort();
-    dispatch({ type: 'CLEAR' });
     saveSessionId(projectId, targetSessionId);
     const restoredUsage = mapUsage(sessionUsage);
     try {

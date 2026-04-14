@@ -1,4 +1,4 @@
-"""Scan SKILL.md instruction skills from ~/.haier-agent/engine/skills/."""
+"""Scan SKILL.md instruction skills from ~/.gos-agent/engine/skills/."""
 
 from __future__ import annotations
 

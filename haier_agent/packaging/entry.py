@@ -2,7 +2,7 @@
 
 在任何 haier_agent 模块 import 之前完成：
 1. sys.stdout / sys.stderr 安全重定向（console=False 时为 None，logging 会崩）
-2. 统一 SDK 配置目录（CLAUDE_CONFIG_DIR → .haier-agent/engine/）
+2. 统一 SDK 配置目录（CLAUDE_CONFIG_DIR → .gos-agent/engine/）
 3. 桌面快捷方式创建（首次运行）
 4. 全局异常兜底（失败时弹 MessageBox）
 """
@@ -35,7 +35,7 @@ os.environ.setdefault("CLAUDE_CODE_DISABLE_TERMINAL_TITLE", "1")
 # logging.StreamHandler(sys.stderr) 尝试 .write() 会抛 AttributeError。
 # 必须在任何 import haier_agent 之前完成重定向。
 
-_base_dir = Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent"))
+_base_dir = Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".gos-agent"))
 _base_dir.mkdir(parents=True, exist_ok=True)
 
 # ── 2. 统一 SDK 配置目录 ──
@@ -64,7 +64,7 @@ if sys.stderr is None:
 
 # 写入启动分隔符，方便定位每次启动的日志
 _log_fp.write(f"\n{'='*60}\n")
-_log_fp.write(f"  Haier Agent 启动  {datetime.now().isoformat()}\n")
+_log_fp.write(f"  GOS Agent 启动  {datetime.now().isoformat()}\n")
 _log_fp.write(f"{'='*60}\n")
 _log_fp.flush()
 
@@ -72,12 +72,16 @@ _log_fp.flush()
 # ── 3. 桌面快捷方式（首次运行）─────────────────────────────────
 
 def _create_desktop_shortcut() -> None:
-    """首次运行时在桌面创建快捷方式（仅 Windows）。
+    """首次运行时在桌面创建快捷方式。
+
+    Windows: .lnk 快捷方式（PowerShell + WScript.Shell）
+    macOS:   Finder alias 指向 .app（osascript + Finder）
+    Linux:   暂不处理
 
     使用 .shortcut_created 标记文件避免重复创建。
     用户删除快捷方式后不会再自动创建，需手动删除标记文件重置。
     """
-    if sys.platform != "win32":
+    if sys.platform not in ("win32", "darwin"):
         return
 
     marker = _base_dir / ".shortcut_created"
@@ -86,56 +90,112 @@ def _create_desktop_shortcut() -> None:
 
     import subprocess
 
-    exe_path = Path(sys.executable).resolve()
+    if sys.platform == "win32":
+        exe_path = Path(sys.executable).resolve()
 
-    # 获取桌面路径（兼容中文系统和自定义桌面位置）
-    desktop = Path.home() / "Desktop"
-    if not desktop.exists():
-        # 尝试中文路径
-        desktop = Path.home() / "桌面"
-    if not desktop.exists():
-        return
+        # 获取桌面路径（兼容中文系统和自定义桌面位置）
+        desktop = Path.home() / "Desktop"
+        if not desktop.exists():
+            # 尝试中文路径
+            desktop = Path.home() / "桌面"
+        if not desktop.exists():
+            return
 
-    shortcut_path = desktop / "海尔智搜.lnk"
-    if shortcut_path.exists():
-        # 快捷方式已存在（可能是手动创建的），标记并跳过
-        marker.touch()
-        return
+        shortcut_path = desktop / "GOS.lnk"
+        if shortcut_path.exists():
+            # 快捷方式已存在（可能是手动创建的），标记并跳过
+            marker.touch()
+            return
 
-    # PowerShell 创建 .lnk 快捷方式
-    # -ExecutionPolicy Bypass 防止企业环境下被执行策略拦截
-    ps_script = (
-        "$ws = New-Object -ComObject WScript.Shell; "
-        f"$sc = $ws.CreateShortcut('{shortcut_path}'); "
-        f"$sc.TargetPath = '{exe_path}'; "
-        f"$sc.WorkingDirectory = '{exe_path.parent}'; "
-        "$sc.Description = '海尔智搜基金'; "
-        "$sc.Save()"
-    )
-
-    try:
-        subprocess.run(
-            ["powershell", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
-            capture_output=True,
-            timeout=10,
+        # PowerShell 创建 .lnk 快捷方式
+        # -ExecutionPolicy Bypass 防止企业环境下被执行策略拦截
+        ps_script = (
+            "$ws = New-Object -ComObject WScript.Shell; "
+            f"$sc = $ws.CreateShortcut('{shortcut_path}'); "
+            f"$sc.TargetPath = '{exe_path}'; "
+            f"$sc.WorkingDirectory = '{exe_path.parent}'; "
+            "$sc.Description = 'GOS Agent'; "
+            "$sc.Save()"
         )
-        marker.touch()
-    except Exception:
-        pass  # 快捷方式创建失败不影响正常启动
+
+        try:
+            subprocess.run(
+                ["powershell", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
+                capture_output=True,
+                timeout=10,
+            )
+            marker.touch()
+        except Exception:
+            pass  # 快捷方式创建失败不影响正常启动
+
+    elif sys.platform == "darwin":
+        # .app bundle 内运行时 sys.executable 位于 <App>.app/Contents/MacOS/
+        # 向上查找 .app 根；若在开发环境/裸二进制运行则跳过
+        exe_path = Path(sys.executable).resolve()
+        app_path = None
+        for parent in [exe_path, *exe_path.parents]:
+            if parent.suffix == ".app":
+                app_path = parent
+                break
+        if app_path is None:
+            return
+
+        desktop = Path.home() / "Desktop"
+        if not desktop.exists():
+            return
+
+        # Finder alias 文件名（与 Windows .lnk 快捷方式保持一致）
+        alias_path = desktop / "GOS"
+        if alias_path.exists():
+            marker.touch()
+            return
+
+        # AppleScript 创建标准 Finder alias（保留 .app 图标和元数据，非 symlink）
+        script = (
+            f'tell application "Finder" to make alias file '
+            f'to POSIX file "{app_path}" at POSIX file "{desktop}"'
+        )
+        try:
+            subprocess.run(
+                ["osascript", "-e", script],
+                capture_output=True,
+                timeout=10,
+            )
+            marker.touch()
+        except Exception:
+            pass
 
 
 # ── 4. 失败时弹窗提示 ──────────────────────────────────────────
 
 def _show_error(title: str, message: str) -> None:
-    """通过 Windows MessageBox 显示错误信息（仅 Windows）。"""
-    if sys.platform != "win32":
-        return
+    """弹窗显示错误信息。
+
+    Windows: ctypes 调 MessageBoxW（置顶错误对话框）
+    macOS:   osascript display dialog（stop 图标）
+    Linux:   不处理（仅日志记录，启动脚本已写入 agent.log）
+    """
     try:
-        import ctypes
-        # MB_OK | MB_ICONERROR | MB_TOPMOST
-        ctypes.windll.user32.MessageBoxW(0, message, title, 0x10 | 0x40000)
+        if sys.platform == "win32":
+            import ctypes
+            # MB_OK | MB_ICONERROR | MB_TOPMOST
+            ctypes.windll.user32.MessageBoxW(0, message, title, 0x10 | 0x40000)
+        elif sys.platform == "darwin":
+            import subprocess
+            # osascript 字符串内需转义反斜杠和双引号
+            safe_msg = message.replace("\\", "\\\\").replace('"', '\\"')
+            safe_title = title.replace("\\", "\\\\").replace('"', '\\"')
+            subprocess.run(
+                [
+                    "osascript", "-e",
+                    f'display dialog "{safe_msg}" with title "{safe_title}" '
+                    f'buttons {{"OK"}} default button 1 with icon stop',
+                ],
+                capture_output=True,
+                timeout=10,
+            )
     except Exception:
-        pass
+        pass  # 弹窗失败不应中断错误处理流程
 
 
 # ── 5. 入口 ────────────────────────────────────────────────────
@@ -157,7 +217,7 @@ if __name__ == "__main__":
             pass
 
         _show_error(
-            "海尔智搜 — 启动失败",
+            "GOS — 启动失败",
             f"程序启动时发生错误：\n\n{exc}\n\n详细日志：{_log_file}",
         )
         sys.exit(1)

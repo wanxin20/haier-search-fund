@@ -1,4 +1,4 @@
-"""Skill registry — scans SKILL.md skills from ~/.haier-agent/engine/skills/."""
+"""Skill registry — scans SKILL.md skills from ~/.gos-agent/engine/skills/."""
 
 from __future__ import annotations
 

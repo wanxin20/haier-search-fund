@@ -18,7 +18,7 @@ info:
     email: dev@haier-agent.com
 
 servers:
-  - url: https://api.haier-agent.com
+  - url: https://api.gos-agent.com
     description: 生产环境
   - url: http://localhost:8000
     description: 本地开发

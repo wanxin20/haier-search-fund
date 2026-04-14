@@ -1,7 +1,7 @@
-"""提示词配置加载 — 从 ~/.haier-agent/prompts/ 读取智能体提示词。
+"""提示词配置加载 — 从 ~/.gos-agent/prompts/ 读取智能体提示词。
 
 目录结构：
-  ~/.haier-agent/prompts/
+  ~/.gos-agent/prompts/
   ├── main.md                        # 主智能体系统提示词
   └── agents/                        # 子智能体定义（每个 .md 一个）
       ├── financial-analyst.md

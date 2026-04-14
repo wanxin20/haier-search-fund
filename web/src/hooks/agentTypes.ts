@@ -33,13 +33,14 @@ export interface ToolResultEvent {
 
 export interface ArtifactEvent {
   type: 'artifact';
-  artifact_type: 'echarts' | 'mermaid' | 'table' | 'file';
+  artifact_type: 'echarts' | 'mermaid' | 'mindmap' | 'table' | 'file';
   data: Record<string, unknown>;
 }
 
 export const ARTIFACT_LABELS: Record<string, string> = {
   echarts: '图表',
   mermaid: '流程图',
+  mindmap: '思维导图',
   table: '表格',
   file: '文件',
 };

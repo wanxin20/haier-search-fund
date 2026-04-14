@@ -14,7 +14,7 @@ logger = get_logger(__name__)
 
 
 class CloudClient:
-    """Async HTTP client for the Haier Agent cloud API.
+    """Async HTTP client for the GOS Agent cloud API.
 
     Uses a persistent httpx.AsyncClient for connection pooling.
     Call close() on shutdown to release resources.

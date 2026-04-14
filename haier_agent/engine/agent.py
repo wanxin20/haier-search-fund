@@ -41,6 +41,20 @@ logger = get_logger(__name__)
 # 记忆提取使用的轻量模型
 _MEMORY_EXTRACTION_MODEL = "claude-haiku-4-5-20251001"
 
+# 仅在 Anthropic 官方后端生效的 server-side 工具。
+# WebSearch 通过嵌套对话带 web_search_20250305 schema 调用 Anthropic 服务端实现，
+# 第三方网关（MiniMax、DeepSeek 等）不识别此 schema，会返回
+# "invalid params, function name or parameters is empty"，陷入重试死循环。
+# WebFetch 是纯客户端实现（fetch URL + 普通摘要对话），在第三方网关上可用，不在此列。
+_ANTHROPIC_ONLY_TOOLS = ("WebSearch",)
+
+
+def _is_anthropic_backend(base_url: str) -> bool:
+    """判断 base_url 是否为 Anthropic 官方后端（留空视为官方默认）。"""
+    if not base_url:
+        return True
+    return "anthropic.com" in base_url.lower()
+
 # 会话级已注入文件跟踪：session_id → set[file_id]
 # 同一会话中重复引用的文件只注入一次完整内容，后续返回 "already_read" 提示
 _session_injected_files: dict[str, set[str]] = {}
@@ -84,17 +98,17 @@ class AgentEngine:
         self._event_converter = SSEEventConverter()
 
     def _resolve_cli_path(self) -> str | None:
-        """查找 Claude Code CLI 路径。优先级：配置 > 内嵌(haier-engine) > exe 同目录 > 系统 PATH。
+        """查找 Claude Code CLI 路径。优先级：配置 > 内嵌(gos-engine) > exe 同目录 > 系统 PATH。
 
-        打包后查找 haier-engine.exe（重命名后的 CLI）；
+        打包后查找 gos-engine.exe（重命名后的 CLI）；
         开发环境回退到原始 claude.exe，确保开发/生产都能正常运行。
         """
         if self.settings.sdk_cli_path:
             return self.settings.sdk_cli_path
         if getattr(sys, 'frozen', False):
-            # 打包环境：优先找重命名后的 haier-engine，回退到 claude
+            # 打包环境：优先找重命名后的 gos-engine，回退到 claude
             ext = ".exe" if sys.platform == "win32" else ""
-            candidates = [f"haier-engine{ext}", f"claude{ext}"]
+            candidates = [f"gos-engine{ext}", f"claude{ext}"]
             meipass = Path(getattr(sys, '_MEIPASS', ''))
             for name in candidates:
                 bundled = meipass / name
@@ -108,27 +122,82 @@ class AgentEngine:
 
     @staticmethod
     def _setup_git_bash_env() -> None:
-        """Windows 上自动设置 CLAUDE_CODE_GIT_BASH_PATH（如未设置）。"""
+        """Windows 上自动设置 CLAUDE_CODE_GIT_BASH_PATH（如未设置）。
+
+        查找优先级：
+        1. PyInstaller 内嵌的 gitbash —— 仅在 bundle 完整（bash.exe + git.exe 同时存在）时采用
+        2. 系统 PATH 中的 bash（覆盖 Chocolatey / Scoop / 自定义安装）
+        3. 常见默认安装路径
+        4. Windows 注册表 HKLM/HKCU\\SOFTWARE\\GitForWindows\\InstallPath
+        """
         if sys.platform != "win32":
             return
         if os.environ.get("CLAUDE_CODE_GIT_BASH_PATH"):
             return
-        # 1. PyInstaller 内嵌的 gitbash
-        meipass = Path(getattr(sys, '_MEIPASS', ''))
-        bundled = meipass / "gitbash" / "bin" / "bash.exe"
-        if bundled.exists():
-            os.environ["CLAUDE_CODE_GIT_BASH_PATH"] = str(bundled)
-            return
-        # 2. 常见安装路径
-        for git_dir in [
-            Path("C:/Program Files/Git"),
-            Path("D:/Git"),
-            Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "Git",
-        ]:
-            bash = git_dir / "bin" / "bash.exe"
-            if bash.exists():
-                os.environ["CLAUDE_CODE_GIT_BASH_PATH"] = str(bash)
+
+        import shutil
+
+        def _is_valid(bash_path: Path) -> bool:
+            """校验 bash.exe 所在目录是否为完整 Git 安装。
+
+            Git for Windows 的 bash 可能出现在：
+            - <root>/bin/bash.exe       → parent.parent == <root>
+            - <root>/usr/bin/bash.exe   → parent.parent.parent == <root>
+            任一 <root> 下存在 cmd/git.exe 或 bin/git.exe 即视为完整安装。
+            """
+            if not bash_path.is_file():
+                return False
+            for ancestor in (bash_path.parent.parent, bash_path.parent.parent.parent):
+                if (ancestor / "cmd" / "git.exe").exists() or (ancestor / "bin" / "git.exe").exists():
+                    return True
+            return False
+
+        candidates: list[Path] = []
+
+        # 1. PyInstaller 内嵌的 gitbash（需 bundle 完整才采用）
+        meipass_raw = getattr(sys, '_MEIPASS', '')
+        if meipass_raw:
+            candidates.append(Path(meipass_raw) / "gitbash" / "bin" / "bash.exe")
+
+        # 2. 系统 PATH
+        if (found := shutil.which("bash")):
+            candidates.append(Path(found))
+
+        # 3. 常见默认安装路径
+        program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
+        program_files_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+        candidates += [
+            Path(program_files) / "Git" / "bin" / "bash.exe",
+            Path(program_files_x86) / "Git" / "bin" / "bash.exe",
+            Path(r"C:\Program Files\Git\bin\bash.exe"),
+            Path(r"C:\Program Files (x86)\Git\bin\bash.exe"),
+            Path(r"D:\Git\bin\bash.exe"),
+        ]
+
+        # 4. Windows 注册表查找 Git for Windows 安装路径
+        try:
+            import winreg
+            for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+                try:
+                    with winreg.OpenKey(hive, r"SOFTWARE\GitForWindows") as key:
+                        install_path, _ = winreg.QueryValueEx(key, "InstallPath")
+                        candidates.append(Path(install_path) / "bin" / "bash.exe")
+                except OSError:
+                    continue
+        except ImportError:
+            pass
+
+        for cand in candidates:
+            if _is_valid(cand):
+                os.environ["CLAUDE_CODE_GIT_BASH_PATH"] = str(cand)
+                logger.info("git_bash_resolved", path=str(cand))
                 return
+
+        logger.warning(
+            "git_bash_not_found",
+            checked=[str(c) for c in candidates],
+            hint="请安装 Git for Windows 或手动设置 CLAUDE_CODE_GIT_BASH_PATH",
+        )
 
     # ------------------------------------------------------------------
     # Public API
@@ -190,7 +259,7 @@ class AgentEngine:
         cli_path = self._resolve_cli_path()
 
         # 显式传递 CLAUDE_CONFIG_DIR：SDK 的 subprocess 合并 env 时会覆盖继承值，
-        # 确保即使 SDK 内部 env 处理逻辑变化，session 文件仍写入 .haier-agent/engine/。
+        # 确保即使 SDK 内部 env 处理逻辑变化，session 文件仍写入 .gos-agent/engine/。
         sdk_env: dict[str, str] = {
             k: v for k, v in {
                 "ANTHROPIC_API_KEY": self.settings.anthropic_api_key,
@@ -199,6 +268,16 @@ class AgentEngine:
                 "CLAUDE_CONFIG_DIR": os.environ.get("CLAUDE_CONFIG_DIR", ""),
             }.items() if v
         }
+
+        # 非 Anthropic 后端禁用 server-side 工具，避免陷入 "invalid params" 重试死循环
+        disallowed_tools = (
+            [] if _is_anthropic_backend(self.settings.anthropic_base_url)
+            else list(_ANTHROPIC_ONLY_TOOLS)
+        )
+        if disallowed_tools:
+            logger.info("disable_server_side_tools",
+                        tools=disallowed_tools,
+                        base_url=self.settings.anthropic_base_url)
 
         options = ClaudeAgentOptions(
             model=model,
@@ -224,6 +303,7 @@ class AgentEngine:
             # ── 工具拦截 + MCP 工具 ──
             hooks=build_hooks(),
             # agents=agents,  # 暂不使用子 Agent
+            **({"disallowed_tools": disallowed_tools} if disallowed_tools else {}),
             **({"mcp_servers": mcp} if mcp else {}),
         )
 

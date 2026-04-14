@@ -74,15 +74,51 @@ def bundle_claude_cli() -> None:
     if not cli_path:
         print("  Warning: 未找到 claude CLI，跳过捆绑。用户需自行安装 Claude Code。")
         return
-    dest = ROOT / "dist" / ("haier-engine.exe" if sys.platform == "win32" else "haier-engine")
+    dest = ROOT / "dist" / ("gos-engine.exe" if sys.platform == "win32" else "gos-engine")
     _shutil.copy2(cli_path, dest)
     size_mb = dest.stat().st_size / 1024 / 1024
-    print(f"  已捆绑 Claude CLI: {dest} ({size_mb:.0f} MB)")
+    print(f"  已捆绑 GOS Engine: {dest} ({size_mb:.0f} MB)")
+
+
+def check_bundled_gitbash() -> None:
+    """校验打包前 packaging/gitbash/ 的完整性。
+
+    spec 文件以 if .exists() 条件打包该目录，但仅 bash.exe 不足以支撑
+    Claude CLI 的 Bash 工具运行。检测到残缺 bundle 时直接报错，避免
+    产出"能启动不能干活"的 bash，误导 _setup_git_bash_env 的查找逻辑。
+    """
+    gitbash_dir = ROOT / "haier_agent" / "packaging" / "gitbash"
+    if not gitbash_dir.exists():
+        print("  Info: 未内嵌 gitbash，客户端将依赖用户系统 Git 安装。")
+        return
+
+    # Git for Windows 完整安装的最低必需文件
+    required = [
+        "bin/bash.exe",
+        "cmd/git.exe",
+        "usr/bin/sh.exe",
+        "mingw64/bin/git.exe",
+    ]
+    missing = [r for r in required if not (gitbash_dir / r).exists()]
+    if missing:
+        print(f"\n  Error: {gitbash_dir} 中 gitbash 内嵌不完整，缺失文件:")
+        for m in missing:
+            print(f"    - {m}")
+        print("\n  处理方式二选一:")
+        print(f"    1. 从 https://git-scm.com/download/win 下载 PortableGit，")
+        print(f"       解压到 {gitbash_dir}（约 250MB）")
+        print(f"    2. 删除 {gitbash_dir} 目录，让客户端依赖用户系统 Git")
+        sys.exit(1)
+
+    file_count = sum(1 for _ in gitbash_dir.rglob("*") if _.is_file())
+    print(f"  bundled gitbash 校验通过 ({file_count} 个文件)")
 
 
 def build_exe() -> None:
     """使用 PyInstaller 打包为可执行文件。"""
     step("3/3  PyInstaller 打包")
+
+    check_bundled_gitbash()
 
     if not SPEC_FILE.exists():
         print(f"Error: {SPEC_FILE} not found")
@@ -101,12 +137,12 @@ def build_exe() -> None:
     if result.returncode != 0:
         sys.exit(result.returncode)
 
-    exe_path = ROOT / "dist" / "haier-agent.exe"
+    exe_path = ROOT / "dist" / "GOS.exe"
     if exe_path.exists():
         size_mb = exe_path.stat().st_size / 1024 / 1024
         print(f"\n  打包完成: {exe_path} ({size_mb:.1f} MB)")
     else:
-        print(f"\n  打包完成: {ROOT / 'dist' / 'haier-agent'}")
+        print(f"\n  打包完成: {ROOT / 'dist' / 'GOS'}")
 
 
 def main() -> None:

@@ -14,7 +14,6 @@ export function WorkflowList({
 }) {
   const [workflows, setWorkflows] = useState<CloudWorkflow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadingDetail, setLoadingDetail] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadWorkflows = useCallback(() => {
@@ -29,14 +28,11 @@ export function WorkflowList({
   useEffect(() => { loadWorkflows(); }, [loadWorkflows]);
 
   const handleSelect = useCallback(async (wf: CloudWorkflow) => {
-    setLoadingDetail(true);
     try {
       const detail = await getCloudWorkflow(wf.id);
       onSelect(detail);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '加载工作流详情失败');
-    } finally {
-      setLoadingDetail(false);
     }
   }, [onSelect]);
 
@@ -60,11 +56,6 @@ export function WorkflowList({
 
   return (
     <ScrollArea className="h-full">
-      {loadingDetail && (
-        <div className="absolute inset-0 z-10 bg-zinc-950/60 flex items-center justify-center">
-          <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
-        </div>
-      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-20 p-8">
         {filtered.map(wf => (
           <div

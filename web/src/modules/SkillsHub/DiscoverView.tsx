@@ -378,7 +378,7 @@ function SkillDetailView({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="text-xs text-gray-400 truncate">
-                      本地路径：~/.haier-agent/engine/skills/{skill.slug}/SKILL.md
+                      本地路径：~/.gos-agent/engine/skills/{skill.slug}/SKILL.md
                       {dirty && <span className="ml-2 text-amber-500">● 未保存</span>}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">

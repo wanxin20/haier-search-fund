@@ -1,7 +1,7 @@
 """应用配置 — 统一目录管理。
 
-所有产物统一存储在 ~/.haier-agent/ 下（可通过 HAIER_DATA_DIR 覆盖）：
-  .haier-agent/
+所有产物统一存储在 ~/.gos-agent/ 下（可通过 GOS_DATA_DIR 或兼容的 HAIER_DATA_DIR 覆盖）：
+  .gos-agent/
   ├── .env                          # 用户持久化配置
   ├── local.db                      # SQLite（会话映射 + usage）
   ├── engine/                       # SDK 内部文件（CLAUDE_CONFIG_DIR 指向此处）
@@ -11,6 +11,8 @@
       ├── .index.json               # project_id → 目录名 映射
       └── 新能源汽车/
           └── ...                   # Agent 产物（cwd 指向此处）
+
+兼容性：老版本使用 ~/.haier-agent/，首次启动时自动迁移（rename）到 ~/.gos-agent/。
 """
 
 import json
@@ -32,18 +34,39 @@ _base_dir_cache: Path | None = None
 
 
 def get_base_dir() -> Path:
-    """获取数据根目录：~/.haier-agent（可通过 HAIER_DATA_DIR 覆盖）。运行期间不变，结果缓存。"""
+    """获取数据根目录：~/.gos-agent（可通过 GOS_DATA_DIR 或旧版 HAIER_DATA_DIR 覆盖）。
+
+    自动迁移：若环境变量未设置，且 ~/.gos-agent 不存在但 ~/.haier-agent 存在，
+    则将旧目录 rename 到新目录（老用户升级后数据不丢失）。运行期间不变，结果缓存。
+    """
     global _base_dir_cache
     if _base_dir_cache is None:
-        _base_dir_cache = Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent"))
+        # 新旧环境变量兼容：GOS_DATA_DIR 优先，HAIER_DATA_DIR 作为 fallback
+        override = os.environ.get("GOS_DATA_DIR") or os.environ.get("HAIER_DATA_DIR")
+        if override:
+            _base_dir_cache = Path(override)
+        else:
+            new_dir = Path.home() / ".gos-agent"
+            old_dir = Path.home() / ".haier-agent"
+            # 老用户自动迁移：新目录不存在但老目录有数据时 rename 过来
+            if not new_dir.exists() and old_dir.exists():
+                try:
+                    old_dir.rename(new_dir)
+                    _log.info("migrated legacy data dir: %s -> %s", old_dir, new_dir)
+                except OSError as exc:
+                    # 迁移失败（权限/跨盘等）时回退到老目录继续运行
+                    _log.warning("failed to migrate %s -> %s: %s", old_dir, new_dir, exc)
+                    _base_dir_cache = old_dir
+                    return _base_dir_cache
+            _base_dir_cache = new_dir
     return _base_dir_cache
 
 
 def get_engine_dir() -> Path:
-    """获取 SDK 内部文件目录：~/.haier-agent/engine/。
+    """获取 SDK 内部文件目录：~/.gos-agent/engine/。
 
     CLAUDE_CONFIG_DIR 环境变量指向此处，确保 SDK 子进程的
-    session 文件、skills 等全部在 .haier-agent 内部，
+    session 文件、skills 等全部在 .gos-agent 内部，
     用户磁盘上不会出现独立的 ~/.claude/ 目录。
     """
     return get_base_dir() / "engine"
@@ -169,13 +192,13 @@ def get_project_data_dir(project_id: str, *, create: bool = False) -> Path:
 
 
 def _get_env_file() -> str:
-    """获取用户级持久化配置文件路径：~/.haier-agent/.env。"""
+    """获取用户级持久化配置文件路径：~/.gos-agent/.env。"""
     return str(get_base_dir() / ".env")
 
 
 # ── 首次启动时写入的默认配置模板 ─────────────────────────────────
 _DEFAULT_ENV_TEMPLATE = """\
-# Haier Agent 配置文件 — 首次启动自动生成
+# GOS Agent 配置文件 — 首次启动自动生成
 # 修改后重启生效，也可通过 Web 界面的"设置"页面修改（即时生效）
 # 取消注释并修改值即可覆盖内置默认值
 

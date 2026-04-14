@@ -189,7 +189,7 @@ class SessionMapper:
         """尝试删除 SDK 存储的会话文件。
 
         路径规则: <CLAUDE_CONFIG_DIR>/projects/<sanitize(realpath(cwd))>/<session_id>.jsonl
-        CLAUDE_CONFIG_DIR 由 config.py 统一设置为 ~/.haier-agent/engine/。
+        CLAUDE_CONFIG_DIR 由 config.py 统一设置为 ~/.gos-agent/engine/。
         """
         try:
             cwd = cwd_override or self.sdk_cwd

@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from . import error_response
 from ..server.security import verify_local_token
 from ..config import get_settings
+from ..engine.agent import _ANTHROPIC_ONLY_TOOLS, _is_anthropic_backend
 from ..engine.session import SessionMapper
 from ..engine.workflow_runner import WorkflowRunner
 from ..utils.content import blocks_to_text
@@ -154,6 +155,10 @@ async def _extract_instructions_via_llm(
     from claude_agent_sdk.types import AssistantMessage, ClaudeAgentOptions, ResultMessage
 
     settings = get_settings()
+    disallowed = (
+        [] if _is_anthropic_backend(settings.anthropic_base_url)
+        else list(_ANTHROPIC_ONLY_TOOLS)
+    )
     options = ClaudeAgentOptions(
         model=model,
         system_prompt=_EXTRACTION_SYSTEM_PROMPT,
@@ -163,6 +168,7 @@ async def _extract_instructions_via_llm(
             "ANTHROPIC_API_KEY": settings.anthropic_api_key,
             "ANTHROPIC_BASE_URL": settings.anthropic_base_url,
         },
+        **({"disallowed_tools": disallowed} if disallowed else {}),
     )
 
     client = ClaudeSDKClient(options=options)

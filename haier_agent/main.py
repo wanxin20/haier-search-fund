@@ -1,24 +1,32 @@
-"""Haier Agent — startup entry point.
+"""GOS Agent — startup entry point.
 
 Usage::
 
     python -m haier_agent.main
     # or
-    haier-agent  (if installed as console_script)
+    gos-agent  (if installed as console_script)
 """
 
 from __future__ import annotations
 
 import asyncio
+import socket
+import threading
+import time
+import urllib.request
 import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
 
 from dotenv import load_dotenv
-# 优先加载用户持久化配置（打包后也能读到 ~/.haier-agent/.env）
+# 优先加载用户持久化配置（打包后也能读到 ~/.gos-agent/.env；兼容旧 ~/.haier-agent/.env）
 import os as _os
-_user_env = Path(_os.environ.get("HAIER_DATA_DIR", Path.home() / ".haier-agent")) / ".env"
+_override = _os.environ.get("GOS_DATA_DIR") or _os.environ.get("HAIER_DATA_DIR")
+_user_data_dir = Path(_override) if _override else (Path.home() / ".gos-agent")
+if not _user_data_dir.exists() and (Path.home() / ".haier-agent").exists():
+    _user_data_dir = Path.home() / ".haier-agent"
+_user_env = _user_data_dir / ".env"
 load_dotenv(_user_env, override=False)
 # 开发模式下兼容项目根目录的 .env
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
@@ -57,7 +65,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         port=settings.port,
         model=settings.default_model,
     )
-    print(f"\n  Haier Agent is running at  http://localhost:{settings.port}")
+    print(f"\n  GOS is running at  http://localhost:{settings.port}")
     print(f"  Local token: {token}\n")
     yield
     await pool.shutdown()  # 优雅关闭所有池中 CLI 进程
@@ -71,17 +79,58 @@ def create_application() -> FastAPI:
     return app
 
 
+def _is_already_running(port: int) -> bool:
+    """检测目标端口是否已有 gos-agent 实例在跑。
+
+    探测 /health 端点：连接失败 / 超时 / 非 2xx 一律视为"没在跑"。
+    用 /health 而非仅端口探测，可以区分同端口的其他服务（拒绝接管）。
+    """
+    try:
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/health", timeout=1
+        ) as r:
+            return 200 <= r.status < 300
+    except Exception:
+        return False
+
+
+def _open_browser_when_ready(url: str, port: int, timeout_s: int = 15) -> None:
+    """后台线程轮询端口就绪后再打开浏览器，避免 404 错觉。"""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            with socket.socket() as s:
+                s.settimeout(0.2)
+                if s.connect_ex(("127.0.0.1", port)) == 0:
+                    webbrowser.open(url)
+                    return
+        except Exception:
+            pass
+        time.sleep(0.1)
+
+
 def start() -> None:
     """CLI entry point — start the uvicorn server."""
     settings = get_settings()
+    url = f"http://localhost:{settings.port}"
+
+    # 单实例检测：已有实例在跑，直接把浏览器切过去并退出
+    if _is_already_running(settings.port):
+        logger.info("already_running_reuse_instance", port=settings.port)
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+        return
+
     app = create_application()
 
-    # Optionally open the browser
-    url = f"http://localhost:{settings.port}"
-    try:
-        webbrowser.open(url)
-    except Exception:
-        pass
+    # 后台等端口就绪再开浏览器，避免用户看到"无法访问"以为没启动
+    threading.Thread(
+        target=_open_browser_when_ready,
+        args=(url, settings.port),
+        daemon=True,
+    ).start()
 
     uvicorn.run(
         app,

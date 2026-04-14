@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://haier-agent.com/schemas/skill.schema.json",
-  "title": "HaierAgent 技能包规范",
+  "title": "GOSAgent 技能包规范",
   "description": "技能包根目录下 skill.json 的完整 JSON Schema。甲负责本地解析与沙箱执行，乙负责云端存储、AST 扫描与审核分发。任何修改须双方确认。",
   "type": "object",
   "required": ["name", "version", "type", "description", "entry"],

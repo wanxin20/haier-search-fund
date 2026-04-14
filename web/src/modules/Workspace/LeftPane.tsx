@@ -183,8 +183,11 @@ function MembersPanel({ projectId, userId }: { projectId: string; userId: string
                   onClick={() => handleAdd(u.id)}
                   className="w-full flex items-center justify-between px-2 py-1.5 rounded text-sm hover:bg-zinc-800 transition-colors"
                 >
-                  <span className="text-zinc-300">{u.display_name || u.username}</span>
-                  <Plus className="w-3.5 h-3.5 text-indigo-400" />
+                  <div className="flex flex-col items-start min-w-0">
+                    <span className="text-zinc-300 truncate">{u.display_name || u.username}</span>
+                    <span className="text-[10px] text-zinc-500">工号 {u.username}</span>
+                  </div>
+                  <Plus className="w-3.5 h-3.5 text-indigo-400 shrink-0 ml-2" />
                 </button>
               ))}
             </div>
@@ -211,7 +214,9 @@ function MembersPanel({ projectId, userId }: { projectId: string; userId: string
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm text-zinc-300 truncate">{m.display_name || m.username}</div>
-                    <div className="text-[10px] text-zinc-600">{m.role === 'owner' ? '组长' : '成员'}</div>
+                    <div className="text-[10px] text-zinc-600 truncate">
+                      工号 {m.username} · {m.role === 'owner' ? '组长' : '成员'}
+                    </div>
                   </div>
                 </div>
                 {isOwner && m.role !== 'owner' && (

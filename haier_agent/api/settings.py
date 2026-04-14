@@ -1,6 +1,6 @@
 """设置管理 API — 查看和修改 Agent 运行时配置。
 
-配置持久化到 ~/.haier-agent/.env，修改后热重载（端口除外）。
+配置持久化到 ~/.gos-agent/.env，修改后热重载（端口除外）。
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ def _mask_key(key: str) -> str:
 
 
 def _env_file_path() -> Path:
-    """用户级配置文件路径：~/.haier-agent/.env"""
+    """用户级配置文件路径：~/.gos-agent/.env"""
     return get_base_dir() / ".env"
 
 
@@ -136,7 +136,7 @@ def create_settings_router() -> APIRouter:
         body: SettingsUpdate,
         _=Depends(verify_local_token),
     ) -> SettingsResponse:
-        """更新设置并持久化到 ~/.haier-agent/.env。
+        """更新设置并持久化到 ~/.gos-agent/.env。
 
         API Key 如果传入的是脱敏值（含 *），则不更新。
         """
