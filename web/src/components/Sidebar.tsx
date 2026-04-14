@@ -26,16 +26,17 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
   const CollapseIcon = expanded ? PanelLeftClose : PanelLeftOpen;
 
   return (
-    <div className={`${expanded ? 'w-48' : 'w-16'} transition-all duration-300 ease-in-out flex flex-col items-center py-4 z-50 overflow-hidden shrink-0 backdrop-blur-[20px]`} style={{ background: 'var(--glass-bg, rgba(255,255,255,0.6))', boxShadow: '1px 0 0 var(--glass-border, rgba(77,108,248,0.08))' }}>
+    <div
+      className={`${expanded ? 'w-48' : 'w-16'} transition-all duration-300 ease-in-out flex flex-col items-center py-4 z-50 overflow-hidden shrink-0`}
+      style={{ background: 'var(--brand-blue)' }}
+    >
       <div className="mb-8 flex items-center justify-center w-full px-2">
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 shadow-md" style={{ background: 'linear-gradient(135deg, #4d6cf8, #7b93ff)' }}>
-          <span className="font-bold text-white text-sm">H</span>
-        </div>
-        {expanded && (
-          <span className="ml-3 font-semibold text-zinc-100 whitespace-nowrap flex-1">
-            Haier Agent
-          </span>
-        )}
+        <img
+          src="/logo-white.png"
+          alt="海尔集团"
+          className={`${expanded ? 'h-7' : 'h-6'} w-auto select-none`}
+          draggable={false}
+        />
       </div>
 
       <nav className="flex-1 w-full flex flex-col gap-2 px-2" aria-label="主导航">
@@ -49,9 +50,10 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
               aria-current={isActive ? 'page' : undefined}
               className={`flex items-center w-full p-2 rounded-lg transition-all ${
                 isActive
-                  ? 'bg-indigo-600/20 text-indigo-400 border-l-[3px] border-indigo-500 pl-[5px]'
-                  : 'text-zinc-400 hover:bg-white/40 hover:text-zinc-100 border-l-[3px] border-transparent pl-[5px]'
+                  ? 'text-white border-l-[3px] border-white pl-[5px]'
+                  : 'text-white/70 hover:text-white hover:bg-white/10 border-l-[3px] border-transparent pl-[5px]'
               }`}
+              style={isActive ? { background: 'rgba(255,255,255,0.15)' } : undefined}
             >
               <item.icon className="w-5 h-5 shrink-0 mx-1" />
               {expanded && (
@@ -67,7 +69,7 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
       <div className="w-full px-2 mb-2">
         <button
           onClick={() => setExpanded(prev => !prev)}
-          className="flex items-center w-full p-2 rounded-lg text-zinc-400 hover:bg-white/40 hover:text-zinc-100 transition-colors"
+          className="flex items-center w-full p-2 rounded-lg text-white/70 hover:bg-white/10 hover:text-white transition-colors"
           title={expanded ? '收起侧栏' : '展开侧栏'}
         >
           <CollapseIcon className="w-5 h-5 shrink-0 mx-1" />
@@ -76,19 +78,19 @@ export function Sidebar({ activeModule, setActiveModule }: SidebarProps) {
       </div>
 
       <div className="mt-auto w-full px-2">
-        <div className="flex items-center w-full p-2 pt-4" style={{ boxShadow: '0 -1px 0 var(--glass-border, rgba(77,108,248,0.08))' }}>
+        <div className="flex items-center w-full p-2 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.15)' }}>
           <Avatar className="w-8 h-8 shrink-0 mx-1">
             <AvatarFallback>{user?.display_name?.[0] ?? 'U'}</AvatarFallback>
           </Avatar>
           {expanded && (
             <div className="ml-3 flex-1 flex items-center justify-between overflow-hidden">
               <div className="flex flex-col overflow-hidden">
-                <span className="text-sm font-medium text-zinc-200 truncate">{user?.display_name ?? '未登录'}</span>
-                <span className="text-xs text-zinc-400 truncate">{user?.role ?? ''}</span>
+                <span className="text-sm font-medium text-white truncate">{user?.display_name ?? '未登录'}</span>
+                <span className="text-xs text-white/60 truncate">{user?.role ?? ''}</span>
               </div>
               <button
                 onClick={logout}
-                className="p-1.5 rounded-md text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0 ml-1"
+                className="p-1.5 rounded-md text-white/60 hover:text-white hover:bg-white/20 transition-colors shrink-0 ml-1"
                 title="退出登录"
               >
                 <LogOut className="w-4 h-4" />
