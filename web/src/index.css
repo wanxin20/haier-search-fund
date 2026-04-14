@@ -132,13 +132,25 @@
 
 /* ── 海尔蓝主题 — 集团蓝鲸设计规范：白底 + 蓝灰配色 ── */
 [data-theme="haier"] {
+  /* ── 海尔品牌蓝 token（本次新增，作为全局单一来源）── */
+  --brand-blue: #005AAA;
+  --brand-blue-hover: #004A8F;
+  --brand-blue-deep: #004088;
+  --page-bg: linear-gradient(135deg, #005AAA 0%, #004088 100%);
+  --card-bg: #ffffff;
+  --card-border: rgba(0, 90, 170, 0.08);
+  --card-shadow: 0 4px 16px rgba(0, 40, 90, 0.12);
+  --text-on-blue: #ffffff;
+  --text-on-blue-dim: rgba(255, 255, 255, 0.7);
+  --text-primary: #1e2d6b;
+
   --th-bg-deep: #ffffff;
   --th-bg-surface: #f5f8ff;
   --th-bg-elevated: #edf1fc;
-  --th-border: rgba(77, 108, 248, 0.15);
-  --th-accent: #4d6cf8;
-  --th-accent-dim: rgba(77, 108, 248, 0.1);
-  --th-accent-border: rgba(77, 108, 248, 0.3);
+  --th-border: rgba(0, 90, 170, 0.15);
+  --th-accent: #005AAA;
+  --th-accent-dim: rgba(0, 90, 170, 0.1);
+  --th-accent-border: rgba(0, 90, 170, 0.3);
   --th-text-primary: #1e2d6b;
   --th-text-secondary: #4a5a8a;
   --th-text-muted: #5c6ea8;
@@ -210,10 +222,10 @@
   --th-page-gradient: linear-gradient(135deg, #f0f4ff 0%, #e8eeff 40%, #f5f8ff 100%);
   --glass-bg: rgba(255, 255, 255, 0.6);
   --glass-bg-strong: rgba(255, 255, 255, 0.85);
-  --glass-border: rgba(77, 108, 248, 0.08);
-  --glass-shadow: 0 8px 32px rgba(77, 108, 248, 0.08);
-  --glass-shadow-sm: 0 2px 8px rgba(77, 108, 248, 0.06);
-  --th-divider-shadow: 0 1px 0 rgba(77, 108, 248, 0.06);
+  --glass-border: rgba(0, 90, 170, 0.08);
+  --glass-shadow: 0 8px 32px rgba(0, 90, 170, 0.08);
+  --glass-shadow-sm: 0 2px 8px rgba(0, 90, 170, 0.06);
+  --th-divider-shadow: 0 1px 0 rgba(0, 90, 170, 0.06);
   --radius: 0.75rem;
 
   /* ── shadcn 基础变量覆盖 ── */
@@ -223,16 +235,16 @@
   --card-foreground: #1e2d6b;
   --popover: #ffffff;
   --popover-foreground: #1e2d6b;
-  --border: rgba(77, 108, 248, 0.12);
-  --input: rgba(77, 108, 248, 0.12);
-  --ring: #4d6cf8;
+  --border: rgba(0, 90, 170, 0.12);
+  --input: rgba(0, 90, 170, 0.12);
+  --ring: #005AAA;
   --muted: #f5f8ff;
   --muted-foreground: #5c6ea8;
   --accent: #edf1fc;
   --accent-foreground: #1e2d6b;
   --secondary: #f0f4ff;
   --secondary-foreground: #1e2d6b;
-  --primary: #4d6cf8;
+  --primary: #005AAA;
   --primary-foreground: #ffffff;
 
   /* ── 缺失覆盖补全 ── */
@@ -268,19 +280,19 @@
 
 /* ── Glassmorphism 复用工具类 ── */
 [data-theme="haier"] .glass-card {
-  border: 1px solid var(--glass-border, rgba(77,108,248,0.08));
-  box-shadow: var(--glass-shadow-sm, 0 2px 8px rgba(77,108,248,0.06));
+  border: 1px solid var(--glass-border, rgba(0,90,170,0.08));
+  box-shadow: var(--glass-shadow-sm, 0 2px 8px rgba(0,90,170,0.06));
   border-radius: var(--radius, 0.75rem);
 }
 [data-theme="haier"] .glass-dialog {
   background: #fff;
-  border: 1px solid var(--border, rgba(77,108,248,0.12));
+  border: 1px solid var(--border, rgba(0,90,170,0.12));
   box-shadow: 0 20px 60px rgba(30,45,107,0.15);
   border-radius: 1rem;
 }
 [data-theme="haier"] .glass-popover {
-  border: 1px solid var(--border, rgba(77,108,248,0.12));
-  box-shadow: 0 12px 40px rgba(77,108,248,0.12);
+  border: 1px solid var(--border, rgba(0,90,170,0.12));
+  box-shadow: 0 12px 40px rgba(0,90,170,0.12);
 }
 
 /* ── Markdown prose theme overrides ── */
