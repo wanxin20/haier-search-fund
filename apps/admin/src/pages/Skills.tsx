@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Badge, Table, Tag, Button, Space, Tabs, Select, Popconfirm, Upload, message } from "antd";
+import { Badge, Table, Tag, Button, Space, Tabs, Select, Popconfirm, Upload, Input, message } from "antd";
 import { PlusOutlined, SettingOutlined, UploadOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
@@ -43,6 +43,7 @@ export default function Skills() {
   const [pageSize, setPageSize] = useState(10);
   const [tab, setTab] = useState<string | undefined>(undefined);
   const [category, setCategory] = useState<string | undefined>(undefined);
+  const [keyword, setKeyword] = useState<string>("");
   const [categories, setCategories] = useState<SkillCategoryItem[]>([]);
   const [pendingVersions, setPendingVersions] = useState<PendingVersionSkillRecord[]>([]);
   const [pendingLoading, setPendingLoading] = useState(false);
@@ -53,9 +54,9 @@ export default function Skills() {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
 
   /** 加载技能列表 */
-  const fetchSkills = (status?: string, cat?: string, p = page, size = pageSize) => {
+  const fetchSkills = (status?: string, cat?: string, p = page, size = pageSize, kw = keyword) => {
     setLoading(true);
-    listSkills({ status, category: cat, offset: (p - 1) * size, limit: size })
+    listSkills({ status, category: cat, keyword: kw?.trim() || undefined, offset: (p - 1) * size, limit: size })
       .then((res) => {
         setData(res.data.items);
         setTotal(res.data.total);
@@ -91,7 +92,7 @@ export default function Skills() {
     if (tab !== "pending_versions") {
       fetchSkills(tab, category);
     }
-  }, [tab, category, page, pageSize]);
+  }, [tab, category, page, pageSize, keyword]);
 
   /** 提交审核 */
   const handleSubmit = async (id: string) => {
@@ -316,6 +317,13 @@ export default function Skills() {
             { key: "archived", label: "已下架" },
           ]}
           style={{ flex: 1 }}
+        />
+        <Input.Search
+          placeholder="搜索名称或标识"
+          allowClear
+          style={{ width: 220 }}
+          onSearch={(v) => { setKeyword(v); setPage(1); }}
+          onChange={(e) => { if (!e.target.value) { setKeyword(""); setPage(1); } }}
         />
         <Select
           placeholder="分类筛选"

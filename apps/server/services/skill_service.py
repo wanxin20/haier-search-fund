@@ -21,7 +21,7 @@ from uuid import UUID
 import yaml
 from unrar.cffi.rarfile import BadRarFile, RarFile
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import (
@@ -127,8 +127,9 @@ class SkillService:
         status: str | None = None,
         category: str | None = None,
         author_id: UUID | None = None,
+        keyword: str | None = None,
     ) -> tuple[list[Skill], int]:
-        """查询技能列表，支持状态、分类、作者过滤。"""
+        """查询技能列表，支持状态、分类、作者、名称/标识关键字过滤。"""
         q = select(Skill)
         count_q = select(func.count()).select_from(Skill)
         if status:
@@ -140,6 +141,11 @@ class SkillService:
         if author_id:
             q = q.where(Skill.author_id == author_id)
             count_q = count_q.where(Skill.author_id == author_id)
+        if keyword:
+            kw = f"%{keyword.strip()}%"
+            cond = or_(Skill.name.ilike(kw), Skill.slug.ilike(kw))
+            q = q.where(cond)
+            count_q = count_q.where(cond)
         total: int = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(
             q.offset(offset).limit(limit).order_by(Skill.created_at.desc()),

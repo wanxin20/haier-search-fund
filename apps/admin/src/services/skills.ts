@@ -23,6 +23,7 @@ import type {
 export function listSkills(params: {
   status?: string;
   category?: string;
+  keyword?: string;
   offset?: number;
   limit?: number;
 }): Promise<AxiosResponse<PaginatedResponse<SkillRecord>>> {

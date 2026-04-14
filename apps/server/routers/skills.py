@@ -403,16 +403,18 @@ async def list_skills(
     limit: int = Query(50, ge=1, le=200),
     status: SkillStatus | None = None,
     category: str | None = None,
+    keyword: str | None = Query(None, description="按名称或标识模糊搜索"),
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SkillListResponse:
-    """技能列表（支持状态和分类过滤）"""
+    """技能列表（支持状态、分类、名称/标识关键字过滤）"""
     items, total = await SkillService.list_skills(
         db,
         offset=offset,
         limit=limit,
         status=status,
         category=category,
+        keyword=keyword,
     )
     return SkillListResponse(items=[_to_skill_response(s) for s in items], total=total)
 

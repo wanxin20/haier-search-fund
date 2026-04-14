@@ -1,4 +1,4 @@
-"""细分产业健康度量化评分工具 — 六维度打分、加权计算、五级分级。
+"""细分产业健康度量化评分工具 — 六维度打分、加权计算、四级分级。
 
 使用方式：
     python health_scorer.py --data dimensions.json --output scorecard.json
@@ -48,48 +48,41 @@ DIMENSION_NAMES: dict[str, str] = {
 
 # ── 预警阈值 ──────────────────────────────────────────────────
 
-HIGH_RISK_THRESHOLD = 40
-CONCERN_THRESHOLD = 55
+HIGH_RISK_THRESHOLD = 50
+CONCERN_THRESHOLD = 70
 DUAL_LOW_THRESHOLD = 50
 ESG_VETO_THRESHOLD = 30
 
 
-# ── 五级分级标准 ──────────────────────────────────────────────
+# ── 四级分级标准 ──────────────────────────────────────────────
 
 HEALTH_LEVELS: list[dict[str, Any]] = [
     {
         "level": 1,
-        "name": "优秀",
-        "min_score": 85,
-        "description": "产业基本面优异，六维度均衡发展，投资价值高",
+        "name": "优质健康",
+        "min_score": 90,
+        "description": "各维度表现优异，无明显风险，投资价值高",
         "action": "重点关注，积极布局",
     },
     {
         "level": 2,
-        "name": "良好",
+        "name": "良好健康",
         "min_score": 70,
-        "description": "整体健康，存在 1-2 个维度的改善空间",
-        "action": "选择性布局，关注弱项改善进展",
+        "description": "核心维度表现良好，少量维度存在小幅短板，风险较低",
+        "action": "选择性布局，关注弱项改善",
     },
     {
         "level": 3,
-        "name": "一般",
-        "min_score": 55,
-        "description": "存在明显短板，部分维度风险偏高",
-        "action": "深入调研后决策，需关注风险对冲",
+        "name": "亚健康",
+        "min_score": 50,
+        "description": "多个维度表现不佳，存在明显短板，风险较高",
+        "action": "深入调研后决策，需风险对冲",
     },
     {
         "level": 4,
-        "name": "需关注",
-        "min_score": 40,
-        "description": "多维度风险叠加，产业面临较大不确定性",
-        "action": "持续监控，暂缓新增投资",
-    },
-    {
-        "level": 5,
-        "name": "高风险",
+        "name": "不健康",
         "min_score": 0,
-        "description": "产业面临重大结构性风险或系统性危机",
+        "description": "核心维度表现恶化，存在重大风险，投资需谨慎",
         "action": "规避或退出，已有持仓制定退出计划",
     },
 ]
@@ -166,7 +159,7 @@ def generate_warnings(dimension_scores: dict[str, float]) -> list[dict[str, Any]
             "alert_level": "🔴",
             "dimension": "ESG 合规",
             "score": esg_score,
-            "message": f"ESG 一票否决：ESG 得分 {esg_score}（< {ESG_VETO_THRESHOLD}），整体等级直接降为四级或五级",
+            "message": f"ESG 一票否决：ESG 得分 {esg_score}（< {ESG_VETO_THRESHOLD}），整体等级直接降为「不健康」（四级）",
         })
 
     return warnings
@@ -220,8 +213,8 @@ def generate_scorecard(data: dict[str, Any]) -> dict[str, Any]:
 
     # 双低预警：等级下调一级（复用 warnings 中已计算的 low_dims 结果）
     low_count = sum(1 for s in dimension_scores.values() if s < DUAL_LOW_THRESHOLD)
-    if low_count >= 2 and adjusted_level["level"] < 5:
-        idx = min(adjusted_level["level"], 4)  # 下调一级，最低五级
+    if low_count >= 2 and adjusted_level["level"] < 4:
+        idx = min(adjusted_level["level"], 3)  # 下调一级，最低四级（不健康）
         adjusted_level = HEALTH_LEVELS[idx]
 
     scorecard: dict[str, Any] = {
