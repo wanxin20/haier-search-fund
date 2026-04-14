@@ -1,6 +1,6 @@
 // ── VFS (Virtual File System) ──
 
-import { cloudFetch, cloudHeaders, cloudToken, cloudBaseUrl, jsonGet, jsonPost, jsonPut, jsonDelete } from '../cloud-api';
+import { cloudFetch, cloudHeaders, cloudToken, cloudBaseUrl, jsonGet, jsonPost, jsonPut, jsonDelete, throwFromResponse } from '../cloud-api';
 
 export interface VFSNode {
   type: 'directory' | 'file';
@@ -82,7 +82,7 @@ export function getFileDownloadUrl(fileId: string): string {
 /** 下载文件 */
 export async function downloadFileVFS(fileId: string): Promise<Blob> {
   const res = await cloudFetch(`/api/files/${fileId}/download`, { headers: cloudHeaders() });
-  if (!res.ok) throw new Error(`下载失败: ${res.status}`);
+  if (!res.ok) await throwFromResponse(res);
   return res.blob();
 }
 
@@ -114,6 +114,6 @@ export async function indexFileVFS(fileId: string, projectId: string): Promise<{
     method: 'POST',
     headers: cloudHeaders(),
   });
-  if (!res.ok) throw new Error(`索引失败: ${res.status}`);
+  if (!res.ok) await throwFromResponse(res);
   return res.json();
 }

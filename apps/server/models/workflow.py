@@ -27,6 +27,8 @@ class Workflow(UUIDMixin, TimestampMixin, Base):
     )
     trigger_config: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     steps: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    # 变量元信息：list[{key, question, default, hint}]，运行前用户填表依据此
+    variables: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     status: Mapped[str] = mapped_column(
         String(32), nullable=False, default=WorkflowStatus.DRAFT
     )

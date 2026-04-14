@@ -1,6 +1,7 @@
 import React, { useState, useCallback, memo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkBreaks from 'remark-breaks';
 import rehypeHighlight from 'rehype-highlight';
 import { Check, Copy } from 'lucide-react';
 
@@ -29,7 +30,8 @@ function CopyButton({ text }: { text: string }) {
 }
 
 // Hoisted to module level to avoid re-parse on every render
-const remarkPluginsConfig = [remarkGfm];
+// remarkBreaks：将单 \n 渲染为 <br>，匹配聊天场景下 LLM 的直觉换行
+const remarkPluginsConfig = [remarkGfm, remarkBreaks];
 const rehypePluginsConfig = [rehypeHighlight];
 
 const markdownComponents = {

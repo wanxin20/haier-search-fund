@@ -44,22 +44,14 @@ export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, us
         />
       </div>
 
-      <Tabs defaultValue="files" className="flex-1 flex flex-col overflow-hidden">
+      <Tabs defaultValue="context" className="flex-1 flex flex-col overflow-hidden">
         <div className="px-4 pt-4 shrink-0">
           <TabsList className="w-full grid grid-cols-3 bg-zinc-900 border border-zinc-800">
+            <TabsTrigger value="context" className="text-xs text-zinc-400 hover:text-white transition-colors">上下文</TabsTrigger>
             <TabsTrigger value="files" className="text-xs text-zinc-400 hover:text-white transition-colors">文件</TabsTrigger>
             <TabsTrigger value="members" className="text-xs text-zinc-400 hover:text-white transition-colors">成员</TabsTrigger>
-            <TabsTrigger value="context" className="text-xs text-zinc-400 hover:text-white transition-colors">上下文</TabsTrigger>
           </TabsList>
         </div>
-
-        <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 px-4 py-3">
-          <FilesTab onInjectFile={onInjectFile} />
-        </TabsContent>
-
-        <TabsContent value="members" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
-          <MembersPanel projectId={projectId} userId={userId} />
-        </TabsContent>
 
         <TabsContent value="context" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
           <ContextTab
@@ -72,6 +64,14 @@ export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, us
             onSwitchSession={onSwitchSession}
             onNewSession={onNewSession}
           />
+        </TabsContent>
+
+        <TabsContent value="files" className="flex-1 overflow-hidden flex flex-col mt-0 px-4 py-3">
+          <FilesTab onInjectFile={onInjectFile} />
+        </TabsContent>
+
+        <TabsContent value="members" className="flex-1 overflow-hidden flex flex-col mt-0 p-4">
+          <MembersPanel projectId={projectId} userId={userId} />
         </TabsContent>
       </Tabs>
     </div>

@@ -11,15 +11,25 @@ class TriggerConfig(BaseModel):
 
 
 class WorkflowStep(BaseModel):
-    """工作流指令（"步骤"保留旧字段名以兼容 JSONB 存储）。
-
-    新范式下每个 step 就是一条用户动作指令，按顺序重放。
-    """
+    """工作流指令（"步骤"保留旧字段名以兼容 JSONB 存储）。"""
     id: str | None = None                # 指令唯一标识
     order: int = 0                       # 执行顺序
     content: str                         # 指令内容（可含 {{变量}}）
     note: str | None = None              # 备注
     requires_attachment: bool = False    # 是否依赖附件
+
+
+class WorkflowVariable(BaseModel):
+    """工作流变量的元信息 —— 供运行前填表界面使用。
+
+    可能来自两类场景：
+    1. 实体替换（公司名、日期等）
+    2. 对话中的用户决策/确认（"用 2024 年数据"、"改成柱状图"）
+    """
+    key: str                              # 对应指令中的 {{key}} 占位符
+    question: str                         # 面向用户的提问文案，如"使用哪一年的数据？"
+    default: str | None = None            # 原对话中用户选择的值，作为默认值预填
+    hint: str | None = None               # 可选提示说明
 
 
 class WorkflowResponse(BaseModel):
@@ -33,13 +43,14 @@ class WorkflowResponse(BaseModel):
     run_count: int
     last_run_at: str | None
     created_at: str | None
-    source_session_id: str | None = None      # 来源对话 ID
-    source_project_id: str | None = None      # 来源项目 ID
+    source_session_id: str | None = None
+    source_project_id: str | None = None
 
 
 class WorkflowDetailResponse(WorkflowResponse):
     trigger_config: TriggerConfig | None
     steps: list[WorkflowStep] | None
+    variables: list[WorkflowVariable] | None = None
 
 
 class WorkflowCreate(BaseModel):
@@ -48,6 +59,7 @@ class WorkflowCreate(BaseModel):
     trigger_type: TriggerType = TriggerType.MANUAL
     trigger_config: TriggerConfig | None = None
     steps: list[WorkflowStep] | None = None
+    variables: list[WorkflowVariable] | None = None
     source_session_id: str | None = None
     source_project_id: str | None = None
 
@@ -58,6 +70,7 @@ class WorkflowUpdate(BaseModel):
     trigger_type: TriggerType | None = None
     trigger_config: TriggerConfig | None = None
     steps: list[WorkflowStep] | None = None
+    variables: list[WorkflowVariable] | None = None
     status: WorkflowStatus | None = None
 
 

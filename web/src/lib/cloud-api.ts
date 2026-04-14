@@ -95,15 +95,49 @@ export async function cloudFetch(path: string, init?: RequestInit): Promise<Resp
   return res;
 }
 
+/** 云端 API 错误 —— 携带后端返回的 code/message/detail，调用方可用 e.message 显示原文 */
+export class CloudApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly detail?: Record<string, unknown>;
+
+  constructor(status: number, code: string, message: string, detail?: Record<string, unknown>) {
+    super(message);
+    this.name = 'CloudApiError';
+    this.status = status;
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+/** 统一从失败响应中解析后端标准错误体：{code, message, detail}。
+ *  供 cloudFetch 的非 jsonXxx 使用者（如 Blob 下载、FormData 上传）复用。 */
+export async function throwFromResponse(res: Response): Promise<never> {
+  let code = `HTTP_${res.status}`;
+  let message = `${res.status} ${res.statusText}`;
+  let detail: Record<string, unknown> | undefined;
+  try {
+    const body = await res.json();
+    if (body && typeof body === 'object') {
+      if (typeof body.message === 'string' && body.message) message = body.message;
+      if (typeof body.code === 'string' && body.code) code = body.code;
+      if (body.detail && typeof body.detail === 'object') detail = body.detail;
+    }
+  } catch {
+    // body 不是 JSON 或为空 — 沿用 statusText
+  }
+  throw new CloudApiError(res.status, code, message, detail);
+}
+
 export async function jsonPost<T>(path: string, body: unknown): Promise<T> {
   const res = await cloudFetch(path, { method: 'POST', headers: cloudHeaders(), body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) await throwFromResponse(res);
   return res.json();
 }
 
 export async function jsonGet<T>(path: string): Promise<T> {
   const res = await cloudFetch(path, { headers: cloudHeaders() });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) await throwFromResponse(res);
   return res.json();
 }
 
@@ -115,19 +149,19 @@ export async function jsonGetList<T>(path: string): Promise<T[]> {
 
 export async function jsonPut<T>(path: string, body: unknown): Promise<T> {
   const res = await cloudFetch(path, { method: 'PUT', headers: cloudHeaders(), body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) await throwFromResponse(res);
   return res.json();
 }
 
 export async function jsonPatch<T>(path: string, body: unknown): Promise<T> {
   const res = await cloudFetch(path, { method: 'PATCH', headers: cloudHeaders(), body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) await throwFromResponse(res);
   return res.json();
 }
 
 export async function jsonDelete<T>(path: string): Promise<T> {
   const res = await cloudFetch(path, { method: 'DELETE', headers: cloudHeaders() });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.ok) await throwFromResponse(res);
   return res.json();
 }
 

@@ -206,11 +206,22 @@ export interface ExtractedInstruction {
   requires_attachment?: boolean;
 }
 
-/** 从对话提炼指令序列 */
+export interface ExtractedVariable {
+  key: string;
+  question: string;
+  default?: string | null;
+  hint?: string | null;
+}
+
+/** 从对话提炼指令序列 + 参数化变量 */
 export async function extractInstructionsFromSession(
   sessionId: string,
   userId: string = '',
-): Promise<{ session_id: string; instructions: ExtractedInstruction[] }> {
+): Promise<{
+  session_id: string;
+  instructions: ExtractedInstruction[];
+  variables: ExtractedVariable[];
+}> {
   const params = userId ? `?user_id=${encodeURIComponent(userId)}` : '';
   const res = await apiFetch(`/agent/sessions/${sessionId}/extract-instructions${params}`, {
     method: 'POST',

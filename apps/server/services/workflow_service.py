@@ -10,7 +10,7 @@ from apps.server.middleware.errors import ForbiddenError, NotFoundError
 from apps.server.models.enums import TriggerType, UserRole, WorkflowStatus
 from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
-from apps.server.schemas.workflow import TriggerConfig, WorkflowStep
+from apps.server.schemas.workflow import TriggerConfig, WorkflowStep, WorkflowVariable
 
 
 def _is_admin(user: User) -> bool:
@@ -69,6 +69,7 @@ class WorkflowService:
         trigger_type: str = "manual",
         trigger_config: TriggerConfig | None = None,
         steps: list[WorkflowStep] | None = None,
+        variables: list[WorkflowVariable] | None = None,
         source_session_id: str | None = None,
         source_project_id: UUID | None = None,
     ) -> Workflow:
@@ -86,6 +87,7 @@ class WorkflowService:
             trigger_type=trigger_type,
             trigger_config=trigger_config.model_dump() if trigger_config else None,
             steps=[s.model_dump() for s in steps] if steps else None,
+            variables=[v.model_dump() for v in variables] if variables else None,
             source_session_id=source_session_id,
             source_project_id=source_project_id,
         )
@@ -111,6 +113,7 @@ class WorkflowService:
         trigger_type: TriggerType | None = None,
         trigger_config: TriggerConfig | None = None,
         steps: list[WorkflowStep] | None = None,
+        variables: list[WorkflowVariable] | None = None,
         status: WorkflowStatus | None = None,
     ) -> Workflow:
         wf = await WorkflowService.get_workflow(db, workflow_id)
@@ -128,6 +131,8 @@ class WorkflowService:
                 if not s.id:
                     s.id = str(uuid4())
             wf.steps = [s.model_dump() for s in steps]
+        if variables is not None:
+            wf.variables = [v.model_dump() for v in variables]
         if status is not None:
             wf.status = status
         await db.flush()

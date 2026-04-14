@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useDeferredValue, useMemo } from 'react';
 import {
   Loader2, CheckCircle2, AlertCircle, Terminal, Check,
   FileText, Shield, Wrench, Tag, Clock, Download, ArrowLeft, ArrowUp,
+  Eye, Edit3, DownloadCloud,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -26,6 +27,16 @@ function strHash(s: string) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = s.charCodeAt(i) + ((h << 5) - h);
   return Math.abs(h);
+}
+
+/**
+ * 剥离 Markdown 开头的 YAML frontmatter（--- ... --- 块）。
+ * 仅用于渲染侧，editBuffer 里仍保留完整内容以便保存。
+ */
+function stripFrontmatter(md: string): string {
+  if (!md || !md.startsWith('---')) return md;
+  const m = md.match(/^---\s*\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/);
+  return m ? md.slice(m[0].length) : md;
 }
 
 /* ── 技能图标（Squircle 风格） ────────────────────── */
@@ -123,6 +134,13 @@ function SkillDetailView({
   const [localContent, setLocalContent] = useState<string | null>(null);
   const [editBuffer, setEditBuffer] = useState<string>('');
   const [saving, setSaving] = useState(false);
+  // 内容 Tab 的展示模式：preview=纯预览（默认），split=左预览+右源码同步编辑
+  const [contentMode, setContentMode] = useState<'preview' | 'split'>('preview');
+  // 分屏连续打字时延迟渲染左侧预览，避免长文档逐字重渲导致输入卡顿
+  const deferredBuffer = useDeferredValue(editBuffer);
+  // 渲染用：去掉 YAML frontmatter，避免 "name: xxx description: ..." 被当成纯文本显示
+  const previewSource = useMemo(() => stripFrontmatter(deferredBuffer), [deferredBuffer]);
+  const remoteContentPreview = useMemo(() => stripFrontmatter(detail?.content || ''), [detail?.content]);
   const toast = useToast();
 
   useEffect(() => {
@@ -258,7 +276,7 @@ function SkillDetailView({
         </div>
       ) : (
         <ScrollArea className="flex-1">
-          <div className="px-8 py-6 max-w-4xl">
+          <div className={`px-8 py-6 ${activeTab === 'content' && installed && contentMode === 'split' ? '' : 'max-w-5xl mx-auto'}`}>
 
             {/* ── 概览 Tab ── */}
             {activeTab === 'overview' && (
@@ -358,12 +376,37 @@ function SkillDetailView({
             {activeTab === 'content' && (
               installed ? (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="text-xs text-gray-400">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-xs text-gray-400 truncate">
                       本地路径：~/.haier-agent/engine/skills/{skill.slug}/SKILL.md
                       {dirty && <span className="ml-2 text-amber-500">● 未保存</span>}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
+                      {/* 模式切换：预览 / 编辑（分屏） */}
+                      <div className="flex items-center rounded-md border border-gray-200 overflow-hidden h-8">
+                        <button
+                          onClick={() => setContentMode('preview')}
+                          className={`px-2.5 h-full text-xs flex items-center gap-1 transition-colors ${
+                            contentMode === 'preview'
+                              ? 'bg-gray-900 text-white'
+                              : 'bg-white text-gray-600 hover:bg-gray-50'
+                          }`}
+                          title="仅预览"
+                        >
+                          <Eye className="w-3 h-3" /> 预览
+                        </button>
+                        <button
+                          onClick={() => setContentMode('split')}
+                          className={`px-2.5 h-full text-xs flex items-center gap-1 border-l border-gray-200 transition-colors ${
+                            contentMode === 'split'
+                              ? 'bg-gray-900 text-white'
+                              : 'bg-white text-gray-600 hover:bg-gray-50'
+                          }`}
+                          title="编辑（左预览 + 右源码）"
+                        >
+                          <Edit3 className="w-3 h-3" /> 编辑
+                        </button>
+                      </div>
                       <Button
                         variant="outline"
                         className="h-8 px-3 text-xs"
@@ -383,16 +426,29 @@ function SkillDetailView({
                       </Button>
                     </div>
                   </div>
-                  <textarea
-                    value={editBuffer}
-                    onChange={(e) => setEditBuffer(e.target.value)}
-                    spellCheck={false}
-                    className="w-full min-h-[60vh] p-4 rounded-lg border border-gray-200 bg-gray-50 font-mono text-[13px] leading-relaxed text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 resize-y"
-                  />
+                  {contentMode === 'preview' ? (
+                    /* 预览模式：和未安装状态一致的纯文章渲染，无盒子/无强制高度 */
+                    <div className="prose prose-sm prose-gray max-w-none">
+                      <MarkdownContent content={previewSource} />
+                    </div>
+                  ) : (
+                    /* 分屏模式：左侧 deferred 渲染 + 右源码（连续打字时左侧暂缓重渲，输入丝滑） */
+                    <div className="grid grid-cols-2 gap-3 h-[70vh]">
+                      <div className="prose prose-sm prose-gray max-w-none p-4 rounded-lg border border-gray-200 bg-white overflow-auto">
+                        <MarkdownContent content={previewSource} />
+                      </div>
+                      <textarea
+                        value={editBuffer}
+                        onChange={(e) => setEditBuffer(e.target.value)}
+                        spellCheck={false}
+                        className="w-full h-full p-4 rounded-lg border border-gray-200 bg-gray-50 font-mono text-[13px] leading-relaxed text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300 resize-none"
+                      />
+                    </div>
+                  )}
                 </div>
               ) : detail?.content ? (
                 <div className="prose prose-sm prose-gray max-w-none">
-                  <MarkdownContent content={detail.content} />
+                  <MarkdownContent content={remoteContentPreview} />
                 </div>
               ) : null
             )}
@@ -436,6 +492,7 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
   const [error, setError] = useState<string | null>(null);
   const [installingId, setInstallingId] = useState<string | null>(null);
   const [installedVersionById, setInstalledVersionById] = useState<Map<string, string>>(new Map());
+  const [bulkProgress, setBulkProgress] = useState<{ current: number; total: number } | null>(null);
 
   const toast = useToast();
 
@@ -474,18 +531,50 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
   useEffect(() => { fetchSkills(); }, [fetchSkills]);
 
   /* ── 安装 / 更新 ── */
-  const handleInstall = async (skill: CloudSkill) => {
+  // 纯安装逻辑：不弹 toast，仅返回结果，供单装与批装复用
+  const installOne = async (skill: CloudSkill): Promise<{ ok: boolean; updated: boolean; message?: string }> => {
     const wasInstalled = installedVersionById.has(skill.id);
-    setInstallingId(skill.id);
     try {
       const r = await installSkillLocal(skill.id);
-      if (!r.ok) { toast.show(r.message || (wasInstalled ? '更新失败' : '安装失败')); return; }
+      if (!r.ok) return { ok: false, updated: wasInstalled, message: r.message };
       setInstalledVersionById(prev => new Map(prev).set(skill.id, skill.version));
-      toast.show(wasInstalled ? `技能「${skill.name}」已更新到 v${skill.version}` : `技能「${skill.name}」已安装`);
+      return { ok: true, updated: wasInstalled };
     } catch {
-      toast.show(wasInstalled ? '更新失败，请重试' : '安装失败，请重试');
-    } finally {
-      setInstallingId(null);
+      return { ok: false, updated: wasInstalled };
+    }
+  };
+
+  const handleInstall = async (skill: CloudSkill) => {
+    setInstallingId(skill.id);
+    const r = await installOne(skill);
+    setInstallingId(null);
+    if (r.ok) {
+      toast.show(r.updated ? `技能「${skill.name}」已更新到 v${skill.version}` : `技能「${skill.name}」已安装`);
+    } else {
+      toast.show(r.message || (r.updated ? '更新失败，请重试' : '安装失败，请重试'));
+    }
+  };
+
+  // 一键安装：把当前筛选下"未安装 + 可更新"的技能串行安装，进度可见，失败继续
+  const handleBulkInstall = async (pending: CloudSkill[]) => {
+    if (pending.length === 0 || bulkProgress) return;
+    setBulkProgress({ current: 0, total: pending.length });
+    let okCount = 0;
+    let failCount = 0;
+    for (let i = 0; i < pending.length; i++) {
+      const s = pending[i];
+      setInstallingId(s.id);
+      const r = await installOne(s);
+      if (r.ok) okCount++;
+      else failCount++;
+      setBulkProgress({ current: i + 1, total: pending.length });
+    }
+    setInstallingId(null);
+    setBulkProgress(null);
+    if (failCount === 0) {
+      toast.show(`已成功安装/更新 ${okCount} 个技能`);
+    } else {
+      toast.show(`完成 ${okCount}/${pending.length}，${failCount} 个失败`);
     }
   };
 
@@ -520,6 +609,12 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
       ...categories.map(c => ({ code: c.code as string | null, label: c.label })),
     ],
     [categories],
+  );
+
+  // 当前筛选下"未安装 + 可更新"技能 — 一键安装的目标集合
+  const pendingInstall = useMemo(
+    () => filtered.filter(s => !installedVersionById.has(s.id) || updatableIds.has(s.id)),
+    [filtered, installedVersionById, updatableIds],
   );
 
   /* ── 状态页 ── */
@@ -595,9 +690,31 @@ export function DiscoverView({ searchQuery, categories }: { searchQuery: string;
                   </button>
                 );
               })}
-              <span className="text-xs text-gray-400 ml-auto pb-2.5">
-                {filtered.length} 个技能
-              </span>
+              <div className="ml-auto pb-2.5 flex items-center gap-3">
+                <span className="text-xs text-gray-400">
+                  {filtered.length} 个技能
+                </span>
+                {pendingInstall.length > 0 && (
+                  <button
+                    onClick={() => handleBulkInstall(pendingInstall)}
+                    disabled={bulkProgress !== null}
+                    className="flex items-center gap-1.5 h-7 px-3 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={`一键安装当前分类下 ${pendingInstall.length} 个待装/可更新技能`}
+                  >
+                    {bulkProgress ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        安装中 {bulkProgress.current}/{bulkProgress.total}
+                      </>
+                    ) : (
+                      <>
+                        <DownloadCloud className="w-3 h-3" />
+                        一键安装 ({pendingInstall.length})
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
             <div className={GRID}>
               {filtered.map(s => (

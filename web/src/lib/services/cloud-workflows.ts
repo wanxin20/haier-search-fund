@@ -28,10 +28,19 @@ export interface WorkflowInstruction {
   requires_attachment?: boolean;
 }
 
-/** 云端工作流详情（含指令列表） */
+/** 工作流变量元信息（运行前填表用） */
+export interface WorkflowVariable {
+  key: string;
+  question: string;
+  default?: string | null;
+  hint?: string | null;
+}
+
+/** 云端工作流详情（含指令列表 + 变量） */
 export interface CloudWorkflowDetail extends CloudWorkflow {
   trigger_config: { cron?: string; event_type?: string } | null;
   steps: WorkflowInstruction[] | null;
+  variables: WorkflowVariable[] | null;
 }
 
 /** 获取全部工作流（所有登录用户可见，后端按 created_at 倒序返回） */
@@ -49,6 +58,7 @@ export async function createCloudWorkflow(data: {
   name: string;
   description?: string;
   steps: WorkflowInstruction[];
+  variables?: WorkflowVariable[];
   source_session_id?: string;
   source_project_id?: string;
 }): Promise<CloudWorkflow> {
@@ -63,6 +73,12 @@ export async function createCloudWorkflow(data: {
       note: s.note ?? null,
       requires_attachment: s.requires_attachment ?? false,
     })),
+    variables: data.variables?.map(v => ({
+      key: v.key,
+      question: v.question,
+      default: v.default ?? null,
+      hint: v.hint ?? null,
+    })) ?? null,
     source_session_id: data.source_session_id ?? null,
     source_project_id: data.source_project_id ?? null,
   });
