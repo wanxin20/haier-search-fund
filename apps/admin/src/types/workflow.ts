@@ -9,12 +9,20 @@ export interface WfRecord {
   run_count: number;
   last_run_at?: string | null;
   created_at: string | null;
+  step_count?: number;
+  trigger_summary?: string | null;
+  source_session_id?: string | null;
+  source_project_id?: string | null;
 }
 
 export interface WfStep {
   id?: string | null;
-  name: string;
-  action: string;
+  order?: number;
+  name?: string;
+  action?: string;
+  content?: string | null;
+  note?: string | null;
+  requires_attachment?: boolean;
   params?: Record<string, string> | null;
   system_prompt?: string | null;
   model?: string | null;

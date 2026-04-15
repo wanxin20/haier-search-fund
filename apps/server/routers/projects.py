@@ -55,12 +55,13 @@ def _to_project_response(p: Project) -> ProjectResponse:
 async def list_projects(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
+    keyword: str | None = Query(None, description="关键字搜索：名称/描述"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ProjectListResponse:
     """列出项目。admin 查看全部；其他用户查看自己是成员的项目。"""
     items, total = await ProjectService.list_projects(
-        db, offset=offset, limit=limit, current_user=current_user
+        db, offset=offset, limit=limit, current_user=current_user, keyword=keyword
     )
     return ProjectListResponse(
         items=[_to_project_response(p) for p in items],

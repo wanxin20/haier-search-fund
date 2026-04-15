@@ -12,6 +12,7 @@ import type {
 /** 列出 MCP 服务 */
 export function listMcpServices(params?: {
   is_enabled?: boolean;
+  keyword?: string;
 }): Promise<AxiosResponse<{ items: McpServiceRecord[]; total: number }>> {
   return api.get("/mcp-services", { params });
 }

@@ -45,6 +45,8 @@ class WorkflowResponse(BaseModel):
     created_at: str | None
     source_session_id: str | None = None
     source_project_id: str | None = None
+    step_count: int = 0
+    trigger_summary: str | None = None  # 如 cron 表达式或 event_type，供列表页直接展示
 
 
 class WorkflowDetailResponse(WorkflowResponse):

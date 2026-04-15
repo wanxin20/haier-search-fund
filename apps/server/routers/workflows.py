@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.db.session import get_db
 from apps.server.middleware.auth import get_current_user
+from apps.server.models.enums import TriggerType
 from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
 from apps.server.schemas.workflow import (
@@ -20,6 +21,17 @@ from apps.server.schemas.common import MessageResponse
 from apps.server.services.workflow_service import WorkflowService
 
 router = APIRouter(prefix="/api/workflows", tags=["workflows"])
+
+
+def _summarize_trigger(trigger_type: str, trigger_config: dict | None) -> str | None:
+    """将 trigger_config 压缩为列表页可直接展示的简短摘要。"""
+    if not trigger_config:
+        return None
+    if trigger_type == TriggerType.SCHEDULE:
+        return trigger_config.get("cron")
+    if trigger_type == TriggerType.EVENT:
+        return trigger_config.get("event_type")
+    return None
 
 
 def _to_workflow_response(wf: Workflow, user_name: str | None = None) -> WorkflowResponse:
@@ -34,6 +46,8 @@ def _to_workflow_response(wf: Workflow, user_name: str | None = None) -> Workflo
         created_at=wf.created_at.isoformat() if wf.created_at else None,
         source_session_id=wf.source_session_id,
         source_project_id=str(wf.source_project_id) if wf.source_project_id else None,
+        step_count=len(wf.steps) if wf.steps else 0,
+        trigger_summary=_summarize_trigger(wf.trigger_type, wf.trigger_config),
     )
 
 
@@ -41,11 +55,12 @@ def _to_workflow_response(wf: Workflow, user_name: str | None = None) -> Workflo
 async def list_workflows(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
+    keyword: str | None = Query(None, description="关键字搜索：名称/描述/创建人"),
     _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkflowListResponse:
     """列出全部工作流（登录即可访问）。"""
-    items, total = await WorkflowService.list_workflows(db, offset, limit)
+    items, total = await WorkflowService.list_workflows(db, offset, limit, keyword=keyword)
     return WorkflowListResponse(
         items=[_to_workflow_response(wf, name) for wf, name in items],
         total=total,

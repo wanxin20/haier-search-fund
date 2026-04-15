@@ -93,11 +93,14 @@ async def get_enabled_services(
 @router.get("", response_model=McpServiceListResponse)
 async def list_services(
     is_enabled: bool | None = Query(None, description="按启用状态过滤"),
+    keyword: str | None = Query(None, description="关键字搜索：名称/标识/描述"),
     _user: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
     db: AsyncSession = Depends(get_db),
 ) -> McpServiceListResponse:
     """列出 MCP 服务（含 tool_count）。"""
-    items, total = await McpServiceService.list_services(db, is_enabled=is_enabled)
+    items, total = await McpServiceService.list_services(
+        db, is_enabled=is_enabled, keyword=keyword
+    )
     return McpServiceListResponse(items=items, total=total)
 
 

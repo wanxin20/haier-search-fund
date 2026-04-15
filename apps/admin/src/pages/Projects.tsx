@@ -4,7 +4,7 @@ import {
   Table, Tag, Select, Button, Space, Modal, Form, Input, Popconfirm, message,
   Drawer, List, Avatar,
 } from "antd";
-import { PlusOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
+import { PlusOutlined, SearchOutlined, TeamOutlined, UserOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
 import type {
@@ -44,6 +44,7 @@ export default function Projects() {
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [keyword, setKeyword] = useState("");
 
   // 创建/编辑模态框
   const [modalOpen, setModalOpen] = useState(false);
@@ -62,15 +63,23 @@ export default function Projects() {
   const [addMemberSaving, setAddMemberSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const fetchProjects = (p = page, size = pageSize) => {
+  const fetchProjects = (p = page, size = pageSize, kw = keyword) => {
     setLoading(true);
-    listProjects({ offset: (p - 1) * size, limit: size })
+    const params: { offset: number; limit: number; keyword?: string } = {
+      offset: (p - 1) * size, limit: size,
+    };
+    if (kw.trim()) params.keyword = kw.trim();
+    listProjects(params)
       .then((res) => { setData(res.data.items); setTotal(res.data.total); })
       .catch(() => message.error("加载项目列表失败"))
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchProjects(); }, [page, pageSize]);
+  useEffect(() => {
+    const t = setTimeout(() => fetchProjects(page, pageSize, keyword), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, pageSize, keyword]);
 
   // ── 阶段切换 ────────────────────────────────────────────────
 
@@ -267,11 +276,21 @@ export default function Projects() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>项目管理</h2>
-        {canWrite && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
-            创建项目
-          </Button>
-        )}
+        <Space>
+          <Input
+            placeholder="搜索项目名称 / 描述"
+            allowClear
+            prefix={<SearchOutlined />}
+            style={{ width: 280 }}
+            value={keyword}
+            onChange={(e) => { setKeyword(e.target.value); setPage(1); }}
+          />
+          {canWrite && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+              创建项目
+            </Button>
+          )}
+        </Space>
       </div>
 
       <Table

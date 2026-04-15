@@ -48,13 +48,16 @@ export default function McpServices() {
   const [submitSaving, setSubmitSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [keyword, setKeyword] = useState("");
 
   // ── 数据加载 ────────────────────────────────────────────────
 
-  const fetchData = async () => {
+  const fetchData = async (kw = keyword) => {
     setLoading(true);
     try {
-      const res = await listMcpServices();
+      const params: { keyword?: string } = {};
+      if (kw.trim()) params.keyword = kw.trim();
+      const res = await listMcpServices(params);
       setData(res.data.items);
       setTotal(res.data.total);
     } catch {
@@ -65,8 +68,10 @@ export default function McpServices() {
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    const t = setTimeout(() => fetchData(keyword), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyword]);
 
   // ── 操作处理 ────────────────────────────────────────────────
 
@@ -314,9 +319,19 @@ export default function McpServices() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>MCP 服务管理</h2>
-        <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-          新增 MCP 服务
-        </Button>
+        <Space>
+          <Input
+            placeholder="搜索服务名称 / 标识符 / 描述"
+            allowClear
+            prefix={<SearchOutlined />}
+            style={{ width: 280 }}
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
+            新增 MCP 服务
+          </Button>
+        </Space>
       </div>
 
       <Table

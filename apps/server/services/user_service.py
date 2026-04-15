@@ -8,18 +8,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.server.middleware.errors import AppError, ConflictError, NotFoundError
 from apps.server.models.user import User
 from apps.server.models.enums import UserRole
+from apps.server.utils.search import keyword_ilike_clause
 
 
 class UserService:
     @staticmethod
     async def list_users(
-        db: AsyncSession, offset: int = 0, limit: int = 50, role: str | None = None
+        db: AsyncSession,
+        offset: int = 0,
+        limit: int = 50,
+        role: str | None = None,
+        keyword: str | None = None,
     ) -> tuple[list[User], int]:
         q = select(User)
         count_q = select(func.count()).select_from(User)
         if role:
             q = q.where(User.role == role)
             count_q = count_q.where(User.role == role)
+        kw_clause = keyword_ilike_clause(
+            keyword, User.username, User.email, User.display_name
+        )
+        if kw_clause is not None:
+            q = q.where(kw_clause)
+            count_q = count_q.where(kw_clause)
         total = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(q.offset(offset).limit(limit).order_by(User.created_at.desc()))
         return list(result.scalars().all()), total

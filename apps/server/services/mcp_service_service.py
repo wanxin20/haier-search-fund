@@ -17,6 +17,7 @@ from apps.server.middleware.errors import BusinessError, ConflictError, NotFound
 from apps.server.models.enums import McpServiceType
 from apps.server.models.mcp_service import McpService, McpServiceTool
 from apps.server.schemas.mcp_service import McpServiceResponse
+from apps.server.utils.search import keyword_ilike_clause
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,10 @@ class McpServiceService:
 
     @staticmethod
     async def list_services(
-        db: AsyncSession, *, is_enabled: bool | None = None
+        db: AsyncSession,
+        *,
+        is_enabled: bool | None = None,
+        keyword: str | None = None,
     ) -> tuple[list[McpServiceResponse], int]:
         """列表查询，附带 tool_count。返回 (items, total)。"""
         stmt = select(McpService).order_by(
@@ -47,6 +51,13 @@ class McpServiceService:
         if is_enabled is not None:
             stmt = stmt.where(McpService.is_enabled == is_enabled)
             count_stmt = count_stmt.where(McpService.is_enabled == is_enabled)
+
+        kw_clause = keyword_ilike_clause(
+            keyword, McpService.name, McpService.slug, McpService.description
+        )
+        if kw_clause is not None:
+            stmt = stmt.where(kw_clause)
+            count_stmt = count_stmt.where(kw_clause)
 
         result = await db.execute(stmt)
         services = result.scalars().all()
