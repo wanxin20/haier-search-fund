@@ -32,6 +32,7 @@ class SkillCreate(BaseModel):
     license: str | None = None             # 许可证
     compatibility: str | None = None       # 环境要求
     allowed_tools: str | None = None       # 预授权工具列表
+    sort_order: int | None = None          # 排序权重（留空则按分类规则自动计算）
 
 
 class SkillUpdate(BaseModel):
@@ -45,6 +46,7 @@ class SkillUpdate(BaseModel):
     license: str | None = None
     compatibility: str | None = None
     allowed_tools: str | None = None
+    sort_order: int | None = None          # 手动调整排序
     workflow_timeline: list[WorkflowTimelineStep] | None = None  # 手动编辑时间线
 
 
@@ -74,6 +76,7 @@ class SkillResponse(BaseModel):
     tags: list[str] | None = None
     downloads: int
     is_public: bool
+    sort_order: int
     created_at: str | None = None
 
 

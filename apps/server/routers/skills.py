@@ -103,6 +103,7 @@ def _to_skill_response(s: Skill) -> SkillResponse:
         tags=s.tags,
         downloads=s.downloads,
         is_public=s.is_public,
+        sort_order=s.sort_order,
         created_at=s.created_at.isoformat() if s.created_at else None,
     )
 
@@ -121,6 +122,7 @@ def _to_detail_response(s: Skill) -> SkillDetailResponse:
         tags=s.tags,
         downloads=s.downloads,
         is_public=s.is_public,
+        sort_order=s.sort_order,
         created_at=s.created_at.isoformat() if s.created_at else None,
         content=s.content,
         license=s.license,
@@ -441,6 +443,7 @@ async def create_skill(
         license_=body.license,
         compatibility=body.compatibility,
         allowed_tools=body.allowed_tools,
+        sort_order=body.sort_order,
     )
     await _enqueue_timeline_if_needed(s, db)
     return _to_skill_response(s)
@@ -478,6 +481,7 @@ async def update_skill(
         license_=body.license,
         compatibility=body.compatibility,
         allowed_tools=body.allowed_tools,
+        sort_order=body.sort_order,
         workflow_timeline=(
             [s.model_dump() for s in body.workflow_timeline]
             if body.workflow_timeline is not None

@@ -28,7 +28,7 @@ from apps.server.middleware.errors import (
     BusinessError, ConflictError, ForbiddenError, NotFoundError,
 )
 from apps.server.models.enums import ReviewStatus, SkillFileType, SkillStatus, SkillVersionStatus, UserRole
-from apps.server.models.skill import Skill, SkillFile, SkillInstallation, SkillReview, SkillVersion, SkillVersionFile
+from apps.server.models.skill import Skill, SkillCategory, SkillFile, SkillInstallation, SkillReview, SkillVersion, SkillVersionFile
 from apps.server.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -43,6 +43,7 @@ _ALLOWED_PATH_PREFIXES: tuple[str, ...] = ("scripts/", "references/", "assets/")
 MAX_CONTENT_LENGTH: int = 50000    # SKILL.md body 最大字符数
 MAX_FILES_PER_SKILL: int = 20     # 单技能最多附件数
 MAX_TEXT_FILE_SIZE: int = 1048576  # 文本附件最大 1MB
+DEFAULT_CATEGORY_SORT_BASE: int = 99  # 分类缺失时用作 sort_order 基数（对齐 other 分类）
 
 
 def _normalize_slug(slug: str) -> str:
@@ -148,9 +149,41 @@ class SkillService:
             count_q = count_q.where(cond)
         total: int = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(
-            q.offset(offset).limit(limit).order_by(Skill.created_at.desc()),
+            q.offset(offset).limit(limit).order_by(
+                Skill.sort_order.asc(), Skill.created_at.desc(),
+            ),
         )
         return list(result.scalars().all()), total
+
+    # ── 排序权重计算 ──────────────────────────────────────────
+
+    @staticmethod
+    async def _calc_default_sort_order(
+        db: AsyncSession, category: str | None, exclude_skill_id: UUID | None = None,
+    ) -> int:
+        """计算新建/切换分类时的默认 sort_order。
+
+        规则：
+          - 若该分类下已有（其它）技能 → MAX(sort_order) + 1
+          - 否则 → skill_categories.sort_order * 10000 + 1（分类不存在时按 DEFAULT_CATEGORY_SORT_BASE 计）
+
+        update_skill 切换分类时须传入 exclude_skill_id 排除自身，
+        否则 autoflush 可能让当前（已被 Python 侧改到新分类但旧 sort_order）的行影响 MAX。
+        """
+        max_q = select(func.max(Skill.sort_order)).where(Skill.category == category)
+        if exclude_skill_id is not None:
+            max_q = max_q.where(Skill.id != exclude_skill_id)
+        max_sort: int | None = (await db.execute(max_q)).scalar()
+        if max_sort is not None:
+            return int(max_sort) + 1
+
+        cat_sort: int | None = None
+        if category:
+            cat_sort = (await db.execute(
+                select(SkillCategory.sort_order).where(SkillCategory.code == category),
+            )).scalar()
+        base: int = int(cat_sort) if cat_sort is not None else DEFAULT_CATEGORY_SORT_BASE
+        return base * 10000 + 1
 
     # ── CRUD ──────────────────────────────────────────────────
 
@@ -168,12 +201,19 @@ class SkillService:
         license_: str | None = None,
         compatibility: str | None = None,
         allowed_tools: str | None = None,
+        sort_order: int | None = None,
     ) -> Skill:
-        """创建技能（草稿状态）。content 非空时标记待生成时间线。"""
+        """创建技能（草稿状态）。content 非空时标记待生成时间线。
+
+        sort_order 未显式传入时按分类规则自动计算。
+        """
         slug = _normalize_slug(slug)
         _validate_slug(slug)
         if len(content) > MAX_CONTENT_LENGTH:
             raise BusinessError(message=f"技能内容超过最大长度 {MAX_CONTENT_LENGTH} 字符")
+
+        if sort_order is None:
+            sort_order = await SkillService._calc_default_sort_order(db, category)
 
         skill: Skill = Skill(
             name=name,
@@ -187,6 +227,7 @@ class SkillService:
             license=license_,
             compatibility=compatibility,
             allowed_tools=allowed_tools,
+            sort_order=sort_order,
         )
         db.add(skill)
         await db.flush()
@@ -217,17 +258,20 @@ class SkillService:
         license_: str | None = None,
         compatibility: str | None = None,
         allowed_tools: str | None = None,
+        sort_order: int | None = None,
         workflow_timeline: list[dict[str, Any]] | None = None,
     ) -> Skill:
         """更新技能字段（仅作者或管理员可操作）。
 
         当 content 变更时标记需要后台重新生成时间线；
         当显式传入 workflow_timeline 时直接覆盖（手动编辑场景）。
+        切换 category 时若未显式传 sort_order，会按新分类规则重算，避免技能停留在旧分类排序区间。
         """
         skill: Skill = await SkillService.get_skill(db, skill_id)
         _check_owner_or_admin(skill, current_user)
 
         content_changed: bool = False
+        category_changed: bool = False
         if name is not None:
             skill.name = name
         if description is not None:
@@ -238,6 +282,7 @@ class SkillService:
             content_changed = content != skill.content
             skill.content = content
         if category is not None:
+            category_changed = category != skill.category
             skill.category = category
         if tags is not None:
             skill.tags = tags
@@ -249,6 +294,12 @@ class SkillService:
             skill.compatibility = compatibility
         if allowed_tools is not None:
             skill.allowed_tools = allowed_tools
+        if sort_order is not None:
+            skill.sort_order = sort_order
+        elif category_changed:
+            skill.sort_order = await SkillService._calc_default_sort_order(
+                db, skill.category, exclude_skill_id=skill.id,
+            )
         # 手动编辑时间线：直接写入，不触发 AI 重新生成
         if workflow_timeline is not None:
             skill.workflow_timeline = workflow_timeline
@@ -666,6 +717,7 @@ class SkillService:
             raise BusinessError(message=f"技能内容超过最大长度 {MAX_CONTENT_LENGTH} 字符")
 
         # ── 用 slug 作为展示名（用户可后续修改） ──
+        sort_order: int = await SkillService._calc_default_sort_order(db, category)
         skill: Skill = Skill(
             name=slug,
             slug=slug,
@@ -678,6 +730,7 @@ class SkillService:
             license=license_,
             compatibility=compatibility,
             allowed_tools=allowed_tools,
+            sort_order=sort_order,
         )
         db.add(skill)
         await db.flush()

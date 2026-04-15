@@ -201,6 +201,7 @@ export default function Skills() {
         <Tag color={STATUS_COLORS[s]}>{STATUS_LABELS[s] || s}</Tag>
       ),
     },
+    { title: "排序", dataIndex: "sort_order", key: "sort_order", width: 80 },
     { title: "下载量", dataIndex: "downloads", key: "downloads", width: 80 },
     {
       title: "操作",

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Button, Card, Col, Collapse, Form, Input, Popconfirm, Row, Select, Space,
+  Button, Card, Col, Collapse, Form, Input, InputNumber, Popconfirm, Row, Select, Space,
   Tag, Tabs, Upload, message,
 } from "antd";
 import {
@@ -85,6 +85,7 @@ export default function SkillCreate() {
         license: s.license,
         compatibility: s.compatibility,
         allowed_tools: s.allowed_tools,
+        sort_order: s.sort_order,
       });
       setFiles(s.files || []);
       setTimelineSteps(withKeys(s.workflow_timeline || []));
@@ -335,6 +336,21 @@ export default function SkillCreate() {
             <Col span={8}>
               <Form.Item name="tags" label="标签">
                 <Select mode="tags" placeholder="输入标签后回车" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={8}>
+              <Form.Item
+                name="sort_order"
+                label="排序"
+                extra="留空按分类规则自动生成，越小越靠前"
+              >
+                <InputNumber
+                  style={{ width: "100%" }}
+                  min={0}
+                  placeholder="留空自动生成"
+                />
               </Form.Item>
             </Col>
           </Row>
