@@ -43,11 +43,28 @@ export default function Login() {
   };
 
   return (
-    <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh", background: "linear-gradient(135deg, #e8edf8 0%, #f0f2f5 50%, #dce3f4 100%)" }}>
-      <Card style={{ width: 400 }}>
-        <Title level={3} style={{ textAlign: "center", marginBottom: 32 }}>
-          海尔搜索基金 · 管理后台
-        </Title>
+    <div style={{
+      display: "flex",
+      justifyContent: "center",
+      alignItems: "center",
+      minHeight: "100vh",
+      background: "linear-gradient(135deg, #005AAA 0%, #004088 100%)",
+    }}>
+      <Card
+        style={{
+          width: 400,
+          borderRadius: 16,
+          border: "1px solid rgba(0, 90, 170, 0.08)",
+          boxShadow: "0 4px 16px rgba(0, 40, 90, 0.12)",
+        }}
+        styles={{ body: { padding: 32 } }}
+      >
+        <div style={{ textAlign: "center", marginBottom: 28 }}>
+          <Title level={3} style={{ margin: 0, color: "#1e2d6b" }}>
+            海尔·搜索基金
+          </Title>
+          <div style={{ marginTop: 8, fontSize: 13, color: "#6b7897" }}>管理后台登录</div>
+        </div>
         <Form onFinish={onFinish} size="large">
           <Form.Item name="username" rules={[{ required: true, message: "请输入用户名" }]}>
             <Input prefix={<UserOutlined />} placeholder="用户名" />
