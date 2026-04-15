@@ -11,6 +11,7 @@ from apps.server.models.enums import TriggerType, UserRole, WorkflowStatus
 from apps.server.models.user import User
 from apps.server.models.workflow import Workflow
 from apps.server.schemas.workflow import TriggerConfig, WorkflowStep, WorkflowVariable
+from apps.server.utils.search import keyword_ilike_clause
 
 
 def _is_admin(user: User) -> bool:
@@ -31,14 +32,28 @@ class WorkflowService:
         db: AsyncSession,
         offset: int = 0,
         limit: int = 50,
+        keyword: str | None = None,
     ) -> tuple[list[tuple[Workflow, str | None]], int]:
         """返回 [(workflow, 创建人显示名), ...]，显示名优先 display_name，回退 username。"""
-        total = (await db.execute(select(func.count()).select_from(Workflow))).scalar() or 0
-        result = await db.execute(
+        count_q = select(func.count()).select_from(Workflow)
+        stmt = (
             select(Workflow, User.display_name, User.username)
             .outerjoin(User, Workflow.user_id == User.id)
-            .offset(offset).limit(limit)
-            .order_by(Workflow.created_at.desc())
+        )
+        kw_clause = keyword_ilike_clause(
+            keyword, Workflow.name, Workflow.description, User.display_name, User.username
+        )
+        if kw_clause is not None:
+            stmt = stmt.where(kw_clause)
+            count_q = (
+                select(func.count())
+                .select_from(Workflow)
+                .outerjoin(User, Workflow.user_id == User.id)
+                .where(kw_clause)
+            )
+        total = (await db.execute(count_q)).scalar() or 0
+        result = await db.execute(
+            stmt.offset(offset).limit(limit).order_by(Workflow.created_at.desc())
         )
         items: list[tuple[Workflow, str | None]] = [
             (wf, (display or username)) for wf, display, username in result.all()

@@ -14,6 +14,7 @@ from apps.server.models.project import Conversation, Project, ProjectMember
 from apps.server.models.user import User
 from apps.server.models.enums import ProjectStage, UserRole, UserStatus, ProjectMemberRole
 from apps.server.schemas.project import ProjectSettings
+from apps.server.utils.search import keyword_ilike_clause
 from apps.server.dependencies.project_access import (
     _is_admin, _is_project_member, _is_project_owner, _get_project_member,
 )
@@ -129,6 +130,7 @@ class ProjectService:
         offset: int = 0,
         limit: int = 50,
         current_user: User | None = None,
+        keyword: str | None = None,
     ) -> tuple[list[Project], int]:
         """列出项目。
 
@@ -147,6 +149,11 @@ class ProjectService:
             )
             q = q.where(Project.id.in_(member_proj_ids))
             count_q = count_q.where(Project.id.in_(member_proj_ids))
+
+        kw_clause = keyword_ilike_clause(keyword, Project.name, Project.description)
+        if kw_clause is not None:
+            q = q.where(kw_clause)
+            count_q = count_q.where(kw_clause)
 
         total = (await db.execute(count_q)).scalar() or 0
         result = await db.execute(

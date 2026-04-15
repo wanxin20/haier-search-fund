@@ -7,6 +7,7 @@ import type {
 export function listUsers(params: {
   offset: number;
   limit: number;
+  keyword?: string;
 }): Promise<AxiosResponse<PaginatedResponse<UserRecord>>> {
   return api.get("/users", { params });
 }

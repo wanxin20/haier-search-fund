@@ -9,6 +9,7 @@ import type {
 export function listProjects(params: {
   offset: number;
   limit: number;
+  keyword?: string;
 }): Promise<AxiosResponse<PaginatedResponse<ProjectRecord>>> {
   return api.get("/projects", { params });
 }

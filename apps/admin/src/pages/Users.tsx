@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Table, Button, Space, Tag, Modal, Form, Input, Select, message } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import type { AxiosError } from "axios";
 import type { UserRecord, CreateUserRequest, UpdateUserRequest, ApiErrorResponse } from "../types";
@@ -41,6 +41,7 @@ export default function Users() {
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [keyword, setKeyword] = useState("");
 
   // 创建用户
   const [createOpen, setCreateOpen] = useState(false);
@@ -62,9 +63,14 @@ export default function Users() {
   const [resetSaving, setResetSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
-  const fetchUsers = (p = page, size = pageSize) => {
+  const fetchUsers = (p = page, size = pageSize, kw = keyword) => {
     setLoading(true);
-    listUsers({ offset: (p - 1) * size, limit: size })
+    const params: { offset: number; limit: number; keyword?: string } = {
+      offset: (p - 1) * size,
+      limit: size,
+    };
+    if (kw.trim()) params.keyword = kw.trim();
+    listUsers(params)
       .then((res) => {
         setData(res.data.items);
         setTotal(res.data.total);
@@ -74,8 +80,10 @@ export default function Users() {
   };
 
   useEffect(() => {
-    fetchUsers();
-  }, [page, pageSize]);
+    const t = setTimeout(() => fetchUsers(page, pageSize, keyword), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, pageSize, keyword]);
 
   // ── 创建 ────────────────────────────────────────────────────
 
@@ -215,10 +223,20 @@ export default function Users() {
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-        <h2>用户管理</h2>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
-          创建用户
-        </Button>
+        <h2 style={{ margin: 0 }}>用户管理</h2>
+        <Space>
+          <Input
+            placeholder="搜索用户名 / 邮箱 / 显示名"
+            allowClear
+            prefix={<SearchOutlined />}
+            style={{ width: 280 }}
+            value={keyword}
+            onChange={(e) => { setKeyword(e.target.value); setPage(1); }}
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+            创建用户
+          </Button>
+        </Space>
       </div>
 
       <Table

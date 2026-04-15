@@ -40,13 +40,14 @@ async def list_users(
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     role: str | None = None,
+    keyword: str | None = Query(None, description="关键字搜索：用户名/邮箱/显示名"),
     _admin: User = Depends(
         require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.GROUP_LEADER)
     ),
     db: AsyncSession = Depends(get_db),
 ) -> UserListResponse:
     users, total = await UserService.list_users(
-        db, offset=offset, limit=limit, role=role
+        db, offset=offset, limit=limit, role=role, keyword=keyword
     )
     return UserListResponse(
         items=[
