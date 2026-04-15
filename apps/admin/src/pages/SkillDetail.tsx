@@ -490,7 +490,11 @@ export default function SkillDetail() {
                   <Descriptions.Item label="版本">{skill.version}</Descriptions.Item>
                   <Descriptions.Item label="分类">{skill.category ? (categories.find((c) => c.code === skill.category)?.label || skill.category) : "—"}</Descriptions.Item>
                   <Descriptions.Item label="标签">
-                    {skill.tags?.map((t) => <Tag key={t}>{t}</Tag>) || "—"}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4, rowGap: 6 }}>
+                      {skill.tags?.length
+                        ? skill.tags.map((t) => <Tag key={t} style={{ marginInlineEnd: 0 }}>{t}</Tag>)
+                        : "—"}
+                    </div>
                   </Descriptions.Item>
                   <Descriptions.Item label="下载量">{skill.downloads}</Descriptions.Item>
                   <Descriptions.Item label="排序">{skill.sort_order}</Descriptions.Item>
