@@ -56,7 +56,7 @@ export default function ProjectSelector({
   };
 
   return (
-    <div className="relative" ref={containerRef}>
+    <div className="relative w-full" ref={containerRef}>
       <Button variant="ghost" size="sm" onClick={() => setOpen(!open)} className="flex items-center gap-2 max-w-[220px]">
         <FolderOpen className="h-5 w-5 text-indigo-400 shrink-0" />
         <span className="truncate text-lg font-semibold text-zinc-100">{activeProject ? activeProject.name : '选择项目'}</span>
@@ -68,8 +68,9 @@ export default function ProjectSelector({
         <ChevronDown className="h-3 w-3 shrink-0" />
       </Button>
 
+      {/* 弹出层宽度跟随 LeftPane：w-full 占满 relative 父容器；max-w-72 保持原 288px 上限；min-w 保证窄时仍可用 */}
       {open && (
-        <div className="absolute top-full left-0 z-50 mt-1 w-72 rounded-md border bg-popover shadow-md">
+        <div className="absolute top-full left-0 z-50 mt-1 w-full max-w-72 min-w-[200px] rounded-md border bg-popover shadow-md">
           <div className="max-h-72 overflow-y-auto p-1">
             {projects.length === 0 && !canManage && (
               <div className="px-3 py-6 text-sm text-muted-foreground text-center">

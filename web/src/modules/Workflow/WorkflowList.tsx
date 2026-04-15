@@ -3,8 +3,10 @@ import { Play, GitMerge, ArrowRight, Loader2, XCircle, Wand2, Clock, Trash2, Use
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { ScrollArea } from '../../components/ui/scroll-area';
-import { getCloudWorkflows, getCloudWorkflow, deleteCloudWorkflow } from '../../lib/cloud-api';
+import { getCloudWorkflows, getCloudWorkflow, deleteCloudWorkflow, updateCloudWorkflow } from '../../lib/cloud-api';
 import type { CloudWorkflow, CloudWorkflowDetail } from '../../lib/cloud-api';
+import { useAuthContext } from '../../contexts/AuthContext';
+import { EditableStepCard } from './EditableStepCard';
 
 export function WorkflowList({
   onSelect, searchQuery,
@@ -135,11 +137,19 @@ export function WorkflowList({
 }
 
 export function WorkflowDetail({
-  workflow, onRun,
+  workflow, onRun, onWorkflowUpdate,
 }: {
   workflow: CloudWorkflowDetail | null;
   onRun: () => void;
+  /** 步骤保存成功后通知父层刷新 selected */
+  onWorkflowUpdate?: (updated: CloudWorkflowDetail) => void;
 }) {
+  const { user } = useAuthContext();
+  // 仅创建者或管理员可编辑（后端同权限，避免普通用户点了再 403）
+  const canEdit = !!workflow && !!user && (
+    workflow.user_id === user.id || user.role === 'admin' || user.role === 'super_admin'
+  );
+
   if (!workflow) {
     return (
       <div className="flex flex-col h-full items-center justify-center text-zinc-500">
@@ -150,6 +160,12 @@ export function WorkflowDetail({
   }
 
   const steps = workflow.steps ?? [];
+
+  const handleSaveStep = async (index: number, newContent: string) => {
+    const newSteps = steps.map((s, j) => j === index ? { ...s, content: newContent } : s);
+    await updateCloudWorkflow(workflow.id, { steps: newSteps });
+    onWorkflowUpdate?.({ ...workflow, steps: newSteps });
+  };
 
   return (
     <div className="flex flex-col h-full">
@@ -192,24 +208,22 @@ export function WorkflowDetail({
           <h3 className="text-lg font-semibold text-zinc-200 mb-6">指令序列</h3>
           <div className="space-y-3">
             {steps.map((step, i) => (
-              <div key={step.id ?? i} className="flex gap-4 p-4 rounded-xl border border-zinc-800 bg-zinc-900/30">
-                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 flex items-center justify-center text-xs font-bold shrink-0">
-                  {i + 1}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm text-zinc-200 whitespace-pre-wrap break-words">
-                    {step.content}
-                  </div>
-                  {step.note && (
-                    <div className="text-xs text-zinc-500 mt-2 italic">{step.note}</div>
-                  )}
-                  {step.requires_attachment && (
-                    <Badge className="mt-2 bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px]">
-                      需要附件
-                    </Badge>
-                  )}
-                </div>
-              </div>
+              <EditableStepCard
+                key={step.id ?? i}
+                index={i}
+                content={step.content}
+                canEdit={canEdit}
+                onSave={(newContent) => handleSaveStep(i, newContent)}
+                rightBadge={step.requires_attachment ? (
+                  <Badge className="bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] shrink-0">
+                    需要附件
+                  </Badge>
+                ) : undefined}
+              >
+                {step.note && (
+                  <div className="text-xs text-zinc-500 mt-2 italic">{step.note}</div>
+                )}
+              </EditableStepCard>
             ))}
           </div>
         </div>

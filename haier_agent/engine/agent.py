@@ -375,11 +375,17 @@ class AgentEngine:
                         )
                     for event in sse_events:
                         event_type = event.get("type")
+                        # 流式模式下 AssistantMessage 里的完整 TextBlock / ThinkingBlock
+                        # 与 StreamEvent 的 text_delta / thinking_delta 是同一份内容的两次投递：
+                        # 前端已按 delta 拼接完毕，再收到整块会导致正文/推理原样翻倍。
+                        # 因此只要本轮已出现过 StreamEvent，非 StreamEvent 来源的 text/thinking 一律丢弃。
+                        if (
+                            event_type in ("text", "thinking")
+                            and streamed_text
+                            and not isinstance(message, StreamEvent)
+                        ):
+                            continue
                         if event_type == "text":
-                            # 流式模式下 AssistantMessage 的完整文本是重复内容：
-                            # 跳过 yield（前端已通过 StreamEvent 收到），但也不追加到 response_parts
-                            if streamed_text and not isinstance(message, StreamEvent):
-                                continue
                             response_parts.append(event.get("content", ""))
                         yield event
 

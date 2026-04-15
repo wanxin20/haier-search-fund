@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useCallback, useMemo } from 'react';
-import { Users, Plus, Trash2, Loader2, UserPlus } from 'lucide-react';
+import { Users, Plus, Trash2, Loader2, UserPlus, PanelLeft } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -26,22 +26,35 @@ interface LeftPaneProps {
   isRunning: boolean;
   onSwitchSession: (sessionId: string, usage?: SessionUsage | null) => Promise<void>;
   onNewSession: () => void;
+  /** 收起左侧面板；折叠后展开入口由 MiddlePane 承接 */
+  onToggleLeft?: () => void;
 }
 
-export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, usage, projectId, userId, currentSessionId, isRunning, onSwitchSession, onNewSession }: LeftPaneProps) {
+export const LeftPane = memo(function LeftPane({ onInjectFile, injectedFiles, usage, projectId, userId, currentSessionId, isRunning, onSwitchSession, onNewSession, onToggleLeft }: LeftPaneProps) {
   const { projects, activeProject, selectProject, addProject, removeProject } = useProjectContext();
   const { user } = useAuthContext();
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
-      <div className="px-3 border-b border-zinc-800 shrink-0 h-14 flex items-center">
-        <ProjectSelector
-          projects={projects}
-          activeProject={activeProject}
-          userRole={user?.role ?? 'user'}
-          onSelect={selectProject}
-          onAdd={addProject}
-          onDeleteProject={removeProject}
-        />
+      <div className="px-3 border-b border-zinc-800 shrink-0 h-14 flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <ProjectSelector
+            projects={projects}
+            activeProject={activeProject}
+            userRole={user?.role ?? 'user'}
+            onSelect={selectProject}
+            onAdd={addProject}
+            onDeleteProject={removeProject}
+          />
+        </div>
+        {onToggleLeft && (
+          <button
+            onClick={onToggleLeft}
+            className="shrink-0 p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
+            title="收起左侧面板"
+          >
+            <PanelLeft className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       <Tabs defaultValue="context" className="flex-1 flex flex-col overflow-hidden">

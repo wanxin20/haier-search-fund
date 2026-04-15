@@ -5,8 +5,8 @@
  *   thinking, text, tool_call, tool_result, artifact, error, session, usage, done
  */
 
-import { useCallback, useEffect, useReducer, useRef } from 'react';
-import { postChat, postInterrupt, getProjectSession, getSessionMessages } from '../lib/api';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { postChat, postInterrupt, getProjectSession, getSessionMessages, getAgentSettings } from '../lib/api';
 import type { SessionMessage, SessionUsage } from '../lib/api';
 import { readSSEStream } from '../lib/sse';
 import type { AgentEvent, ChatMessage, TokenUsage } from './agentTypes';
@@ -69,6 +69,9 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
     statusText: '',
     todos: [],
   });
+  // configuredModel 是 hook 生命周期常量（/agent/settings 的 default_model），
+  // 不随会话切换变化，独立于 reducer state。
+  const [configuredModel, setConfiguredModel] = useState<string | null>(null);
 
   const abortRef = useRef<AbortController>(undefined);
   // Use a ref for sessionId so send/stop always see the latest value
@@ -82,6 +85,15 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
     return () => {
       abortRef.current?.abort();
     };
+  }, []);
+
+  // 挂载时拉一次后端配置的默认模型，作为 usage.model 尚未到达前的兜底显示
+  useEffect(() => {
+    let cancelled = false;
+    getAgentSettings()
+      .then((s) => { if (!cancelled) setConfiguredModel(s.default_model || null); })
+      .catch(() => { /* 静默失败：usage 事件仍可兜底 */ });
+    return () => { cancelled = true; };
   }, []);
 
   // 切换项目/用户时自动加载会话：优先恢复 localStorage 记住的会话，回退到后端最新会话
@@ -307,5 +319,5 @@ export function useAgent(projectId: string = 'default', userId: string = '') {
     dispatch({ type: 'CLEAR' });
   }, [projectId]);
 
-  return { ...state, send, stop, clear, setContext, loadSession, switchSession, newSession };
+  return { ...state, configuredModel, send, stop, clear, setContext, loadSession, switchSession, newSession };
 }

@@ -12,13 +12,16 @@
       └── 新能源汽车/
           └── ...                   # Agent 产物（cwd 指向此处）
 
-兼容性：老版本使用 ~/.haier-agent/，首次启动时自动迁移（rename）到 ~/.gos-agent/。
+兼容性：老版本使用 ~/.haier-agent/，首次启动时自动迁移到 ~/.gos-agent/。
+  迁移优先 rename（原子快速），Windows 下若文件被占用会降级为 copytree（慢但
+  能绕开读锁）；copy 成功后老目录保留不删，用户可在确认新目录正常后手动清理。
 """
 
 import json
 import logging
 import os
 import re
+import shutil
 from pathlib import Path
 from functools import lru_cache
 
@@ -33,11 +36,52 @@ _log = logging.getLogger("haier_agent.config")
 _base_dir_cache: Path | None = None
 
 
+def _migrate_legacy_dir(old_dir: Path, new_dir: Path) -> Path:
+    """迁移老目录到新目录，返回实际应使用的目录。
+
+    策略：
+    1. 优先 `rename`（原子、瞬时）——适用于没有进程占用的正常场景
+    2. rename 失败（典型：Windows WinError 5，文件被其他进程读锁）时降级到
+       `shutil.copytree`——能绕开共享读锁，代价是慢且非原子
+    3. copy 成功后老目录**保留不删**，留给用户确认新目录正常后手动清理
+    4. copy 失败时清理部分拷贝的新目录并回退到老目录，保证程序仍能启动
+    """
+    # 快速路径：原子 rename
+    try:
+        old_dir.rename(new_dir)
+        _log.info("migrated legacy data dir (rename): %s -> %s", old_dir, new_dir)
+        return new_dir
+    except OSError as rename_exc:
+        _log.warning(
+            "rename failed, falling back to copy: %s -> %s (%s)",
+            old_dir, new_dir, rename_exc,
+        )
+
+    # 降级路径：整目录 copy
+    try:
+        shutil.copytree(old_dir, new_dir)
+        _log.info(
+            "migrated legacy data dir (copy): %s -> %s; 旧目录保留，确认无误后可手动删除",
+            old_dir, new_dir,
+        )
+        return new_dir
+    except Exception as copy_exc:
+        _log.warning(
+            "copy also failed, continuing on legacy dir: %s (%s)",
+            old_dir, copy_exc,
+        )
+        # 清理部分拷贝，避免下次启动误判为"新目录已存在"导致跳过迁移
+        if new_dir.exists():
+            shutil.rmtree(new_dir, ignore_errors=True)
+        return old_dir
+
+
 def get_base_dir() -> Path:
     """获取数据根目录：~/.gos-agent（可通过 GOS_DATA_DIR 或旧版 HAIER_DATA_DIR 覆盖）。
 
     自动迁移：若环境变量未设置，且 ~/.gos-agent 不存在但 ~/.haier-agent 存在，
-    则将旧目录 rename 到新目录（老用户升级后数据不丢失）。运行期间不变，结果缓存。
+    则先尝试 rename，失败降级到 copytree（见 `_migrate_legacy_dir`）。
+    运行期间不变，结果缓存。
     """
     global _base_dir_cache
     if _base_dir_cache is None:
@@ -48,17 +92,10 @@ def get_base_dir() -> Path:
         else:
             new_dir = Path.home() / ".gos-agent"
             old_dir = Path.home() / ".haier-agent"
-            # 老用户自动迁移：新目录不存在但老目录有数据时 rename 过来
             if not new_dir.exists() and old_dir.exists():
-                try:
-                    old_dir.rename(new_dir)
-                    _log.info("migrated legacy data dir: %s -> %s", old_dir, new_dir)
-                except OSError as exc:
-                    # 迁移失败（权限/跨盘等）时回退到老目录继续运行
-                    _log.warning("failed to migrate %s -> %s: %s", old_dir, new_dir, exc)
-                    _base_dir_cache = old_dir
-                    return _base_dir_cache
-            _base_dir_cache = new_dir
+                _base_dir_cache = _migrate_legacy_dir(old_dir, new_dir)
+            else:
+                _base_dir_cache = new_dir
     return _base_dir_cache
 
 

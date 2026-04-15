@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo, useRef } from 'react';
-import { Send, Bot, Square, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, WifiOff, FolderOpen, Zap, FileText, Search, Loader2, HardDrive, Cloud, Cpu, Folder, ChevronLeft, Wand2 } from 'lucide-react';
+import { Send, Bot, Square, PanelLeftOpen, PanelRightOpen, WifiOff, FolderOpen, Zap, FileText, Search, Loader2, HardDrive, Cloud, Cpu, Folder, ChevronLeft, Wand2 } from 'lucide-react';
 import type { InjectedFile } from './Workspace';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { Button } from '../../components/ui/button';
@@ -10,10 +10,15 @@ import { useScrollAreaAutoScroll } from '../../hooks/useAutoScroll';
 import { getFileTree, type VFSNode, getFileDownloadUrl } from '../../lib/cloud-api';
 import { VFS_DRAG_TYPE, parseVfsDrag } from './FileTreeNode';
 import { getSkills, getFiles, type SkillInfo, type FileInfo } from '../../lib/api';
+import { getCloudSkills } from '../../lib/services/cloud-skills';
 import { useProjectContext } from '../../contexts/ProjectContext';
 import { UserBubble, AssistantBubble, StreamingStatus } from './MessageBubbles';
 import { TodoList } from '../../components/TodoList';
 import { SaveAsWorkflowDialog } from '../Workflow/SaveAsWorkflowDialog';
+
+// 对话区技能选择器展示用类型：保留本地 SkillInfo.name（slash command 用的英文 slug），
+// 新增 displayName 存放云端中文显示名，让列表标题与 SkillsHub 页面一致。
+type DisplaySkill = SkillInfo & { displayName: string };
 
 // ── Main Component ──
 
@@ -41,12 +46,32 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     const tree = await getFileTree(activeProject.id);
     return tree.filter((n: VFSNode) => n.type === 'file');
   }, [activeProject]);
-  const fetchSkills = useCallback(() => getSkills(), []);
+  // 合并本地已安装技能与云端元数据：显示名取云端 CloudSkill.name（通常为中文），
+  // slash command 仍用本地 SkillInfo.name（SKILL.md 的英文 slug）。
+  // 云端未登录 / 请求失败时静默降级为纯本地列表，displayName 回落到英文 name。
+  const fetchSkills = useCallback(async (): Promise<DisplaySkill[]> => {
+    const [localResult, cloudResult] = await Promise.allSettled([getSkills(), getCloudSkills()]);
+    const local = localResult.status === 'fulfilled' ? localResult.value : [];
+    // 双键映射：slug 为主，name 兜底（兼容本地 SKILL.md 没填 slug 的旧技能）
+    const cloudName = new Map<string, string>();
+    if (cloudResult.status === 'fulfilled') {
+      for (const c of cloudResult.value) {
+        if (c.slug) cloudName.set(c.slug, c.name);
+        cloudName.set(c.name, c.name);
+      }
+    }
+    return local.map(s => ({
+      ...s,
+      displayName: (s.slug && cloudName.get(s.slug)) || cloudName.get(s.name) || s.name,
+    }));
+  }, []);
   const fileNameOf = useCallback((f: VFSNode) => f.name, []);
-  const skillNameOf = useCallback((s: SkillInfo) => s.name, []);
+  // 搜索同时覆盖中文显示名与英文 slug，"公司" 与 "company" 均可命中
+  const skillNameOf = useCallback((s: DisplaySkill) => `${s.displayName} ${s.name}`, []);
 
   // 两个选择器互斥：打开一个时关闭另一个
-  const skillPicker = usePopoverPicker(fetchSkills, skillNameOf);
+  // 技能列表在 MiddlePane 挂载（切换到对话页）时预取，点击按钮仅打开面板、不重复请求
+  const skillPicker = usePopoverPicker(fetchSkills, skillNameOf, undefined, { preload: true });
   const filePicker = usePopoverPicker(fetchFiles, fileNameOf, skillPicker.close);
   // 重新绑定 skillPicker 的 onOtherClose（因为初始化时 filePicker 还不存在）
   const openSkillPicker = useCallback(() => { filePicker.close(); skillPicker.open(); }, [filePicker.close, skillPicker.open]);
@@ -113,7 +138,8 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
     return localFiles.filter(f => f.name.toLowerCase().includes(q));
   }, [localFiles, localSearch]);
 
-  const handlePickSkill = useCallback((skill: SkillInfo) => {
+  const handlePickSkill = useCallback((skill: DisplaySkill) => {
+    // slash command 必须是 SKILL.md 的英文 slug，不能用 displayName，否则后端无法路由
     setInput(prev => `${prev}/${skill.name} `.trimStart());
     skillPicker.close();
   }, [skillPicker.close]);
@@ -203,13 +229,14 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
       <div className="shrink-0 bg-zinc-900/80 backdrop-blur-sm relative z-20" style={{ boxShadow: '0 1px 3px rgba(0,90,170,0.06)' }}>
         <div className="h-14 flex items-center justify-between px-3">
           <div className="flex items-center gap-2">
-            {onToggleLeft && (
-              <button onClick={onToggleLeft} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title={leftOpen ? '收起左侧面板' : '展开左侧面板'}>
-                {leftOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
+            {/* 左侧面板折叠时作为展开入口；展开态下收起按钮已迁移到 LeftPane header 右上角 */}
+            {!leftOpen && onToggleLeft && (
+              <button onClick={onToggleLeft} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title="展开左侧面板">
+                <PanelLeftOpen className="w-4 h-4" />
               </button>
             )}
             <Cpu className="w-4 h-4 text-zinc-500 shrink-0" />
-            <span className="text-xs text-zinc-400 truncate max-w-[180px]">{agent.usage?.model ?? '模型加载中...'}</span>
+            <span className="text-xs text-zinc-400 truncate max-w-[180px]">{agent.usage?.model ?? agent.configuredModel ?? '模型加载中...'}</span>
             <div className="w-px h-5" style={{ background: 'var(--glass-border, rgba(0,90,170,0.08))' }} />
             <div className={`w-2 h-2 rounded-full ${isRunning ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-600'}`} />
             <span className="font-medium text-zinc-100 text-sm">对话</span>
@@ -222,9 +249,10 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
             </span>
           )}
           {error && <span className="text-sm text-red-400">{error}</span>}
-          {onToggleRight && (
-            <button onClick={onToggleRight} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title={rightOpen ? '收起右侧面板' : '展开右侧面板'}>
-              {rightOpen ? <PanelRightClose className="w-4 h-4" /> : <PanelRightOpen className="w-4 h-4" />}
+          {/* 右侧面板折叠时作为展开入口；展开态下收起按钮已迁移到 RightPane Tab 栏右上角 */}
+          {!rightOpen && onToggleRight && (
+            <button onClick={onToggleRight} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors" title="展开右侧面板">
+              <PanelRightOpen className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -440,7 +468,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                               >
                                 <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                                 <div className="flex-1 min-w-0">
-                                  <div className="text-xs text-zinc-300 font-medium truncate">{s.name}</div>
+                                  <div className="text-xs text-zinc-300 font-medium truncate">{s.displayName}</div>
                                   {s.description && <div className="text-[10px] text-zinc-500 truncate">{s.description}</div>}
                                 </div>
                               </button>

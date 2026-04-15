@@ -197,8 +197,8 @@
 
     "ArtifactType": {
       "type": "string",
-      "enum": ["echarts", "mermaid", "table", "file"],
-      "description": "产物类型枚举。echarts: ECharts 图表配置; mermaid: Mermaid 流程图; table: 表格数据; file: 文件引用"
+      "enum": ["echarts", "mermaid", "mindmap", "table", "file"],
+      "description": "产物类型枚举。echarts: ECharts 图表配置; mermaid: Mermaid 流程图; mindmap: Markmap 思维导图; table: 表格数据; file: 文件引用"
     }
   },
 
@@ -243,6 +243,19 @@
           "code": {
             "type": "string",
             "description": "Mermaid DSL 源码"
+          }
+        }
+      }
+    },
+    "mindmap": {
+      "description": "Markmap 思维导图",
+      "schema": {
+        "type": "object",
+        "required": ["markdown"],
+        "properties": {
+          "markdown": {
+            "type": "string",
+            "description": "嵌套的 Markdown 列表/标题，由 markmap-lib 解析为树。示例：\"# 根\\n## 一级\\n- 二级\""
           }
         }
       }

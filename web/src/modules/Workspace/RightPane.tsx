@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
 import {
   BarChart3, FolderOpen, ExternalLink, ChevronLeft, ChevronRight, ChevronDown,
-  Folder, FileText, Image as ImageIcon, Loader2, Search, Eye, Code,
+  Folder, FileText, Image as ImageIcon, Loader2, Search, Eye, Code, PanelRight,
 } from 'lucide-react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { ScrollArea } from '../../components/ui/scroll-area';
@@ -40,9 +40,11 @@ type FilePreview = TextPreview | BinaryPreview;
 interface RightPaneProps {
   messages: ChatMessage[];
   projectId: string;
+  /** 收起右侧面板；折叠后展开入口由 MiddlePane 承接 */
+  onToggleRight?: () => void;
 }
 
-export const RightPane = memo(function RightPane({ messages, projectId }: RightPaneProps) {
+export const RightPane = memo(function RightPane({ messages, projectId, onToggleRight }: RightPaneProps) {
   const [activeTab, setActiveTab] = useState<TabKey>('results');
   const containerRef = useRef<HTMLDivElement>(null);
   const [isCompact, setIsCompact] = useState(false);
@@ -423,6 +425,17 @@ export const RightPane = memo(function RightPane({ messages, projectId }: RightP
             </button>
           );
         })}
+        {/* Tab 栏右上角：收起右侧面板 */}
+        <div className="flex-1" />
+        {onToggleRight && (
+          <button
+            onClick={onToggleRight}
+            className="shrink-0 p-1.5 mr-1 rounded-md text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors"
+            title="收起右侧面板"
+          >
+            <PanelRight className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {/* ── 结果 Tab ── */}

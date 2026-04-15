@@ -8,14 +8,17 @@ import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { replayWorkflow } from '../../lib/api';
+import { updateCloudWorkflow } from '../../lib/cloud-api';
 import { WorkflowCanvas } from './WorkflowCanvas';
 import { useElementAutoScroll } from '../../hooks/useAutoScroll';
 import { readSSEStream } from '../../lib/sse';
 import { extractVariables } from '../../lib/workflow-variables';
 import type { InstructionRunState } from './types';
 import { WorkflowList, WorkflowDetail } from './WorkflowList';
+import { EditableStepCard } from './EditableStepCard';
 import type { CloudWorkflowDetail } from '../../lib/cloud-api';
 import { useProjectContext } from '../../contexts/ProjectContext';
+import { useAuthContext } from '../../contexts/AuthContext';
 
 export function Workflow() {
   const [view, setView] = useState<'list' | 'detail' | 'execution'>('list');
@@ -60,9 +63,9 @@ export function Workflow() {
             onSelect={(wf) => { setSelected(wf); setView('detail'); }}
           />
         )}
-        {view === 'detail' && <WorkflowDetail workflow={selected} onRun={() => setView('execution')} />}
+        {view === 'detail' && <WorkflowDetail workflow={selected} onRun={() => setView('execution')} onWorkflowUpdate={setSelected} />}
         {view === 'execution' && selected && (
-          <WorkflowExecutionView workflow={selected} />
+          <WorkflowExecutionView workflow={selected} onWorkflowUpdate={setSelected} />
         )}
       </div>
     </div>
@@ -76,9 +79,16 @@ const STATUS_ICON: Record<InstructionRunState['status'], React.ReactNode> = {
   failed: <XCircle className="w-3.5 h-3.5 text-red-400" />,
 };
 
-function WorkflowExecutionView({ workflow }: { workflow: CloudWorkflowDetail }) {
+function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
+  workflow: CloudWorkflowDetail;
+  onWorkflowUpdate?: (updated: CloudWorkflowDetail) => void;
+}) {
   const { activeProject } = useProjectContext();
+  const { user } = useAuthContext();
   const steps = useMemo(() => workflow.steps ?? [], [workflow.steps]);
+  const canEdit = !!user && (
+    workflow.user_id === user.id || user.role === 'admin' || user.role === 'super_admin'
+  );
 
   // 变量合并策略：以指令内容中实际出现的 {{key}} 为准（权威），
   // 用 workflow.variables 中的 question/default 作为元信息补充；
@@ -265,6 +275,15 @@ function WorkflowExecutionView({ workflow }: { workflow: CloudWorkflowDetail }) 
     }
   }, [isRunning, variableKeys, variables, steps, activeProject?.id, appendToRun]);
 
+  // 编辑步骤并落库：保留 note/requires_attachment 等字段，只替换 content
+  const handleSaveStepContent = useCallback(async (idx: number, newContent: string) => {
+    const oldSteps = workflow.steps ?? [];
+    const newSteps = oldSteps.map((s, j) => j === idx ? { ...s, content: newContent } : s);
+    await updateCloudWorkflow(workflow.id, { steps: newSteps });
+    setRunStates(prev => prev.map((r, j) => j === idx ? { ...r, content: newContent } : r));
+    onWorkflowUpdate?.({ ...workflow, steps: newSteps });
+  }, [workflow, onWorkflowUpdate]);
+
   const handleCancel = useCallback(() => {
     cancelledRef.current = true;
     abortRef.current?.abort();
@@ -341,33 +360,38 @@ function WorkflowExecutionView({ workflow }: { workflow: CloudWorkflowDetail }) 
 
             <div className="space-y-2">
               <div className="text-xs font-semibold text-zinc-300">指令序列</div>
-              {runStates.map((r, i) => (
-                <div
-                  key={r.instructionId}
-                  className={`p-3 rounded-lg border transition-all ${
-                    r.status === 'running' ? 'bg-indigo-500/10 border-indigo-500/30' :
-                    r.status === 'completed' ? 'bg-emerald-500/5 border-emerald-500/20' :
-                    r.status === 'failed' ? 'bg-red-500/10 border-red-500/30' :
-                    'bg-zinc-900/50 border-zinc-800'
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5">
-                    <div className={`w-6 h-6 rounded-md flex items-center justify-center text-[11px] font-bold shrink-0 ${
-                      r.status === 'completed' ? 'bg-emerald-500/15 text-emerald-400' :
-                      r.status === 'running' ? 'bg-indigo-500/15 text-indigo-400' :
-                      r.status === 'failed' ? 'bg-red-500/15 text-red-400' :
-                      'bg-zinc-800 text-zinc-500'
-                    }`}>{i + 1}</div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs text-zinc-300 line-clamp-2 break-words">{r.content}</div>
-                      {r.durationMs > 0 && (
-                        <div className="text-[10px] text-zinc-600 mt-1">{(r.durationMs / 1000).toFixed(1)}s</div>
-                      )}
-                    </div>
-                    {STATUS_ICON[r.status]}
-                  </div>
-                </div>
-              ))}
+              {runStates.map((r, i) => {
+                const cardClass =
+                  r.status === 'running' ? 'bg-indigo-500/10 border-indigo-500/30' :
+                  r.status === 'completed' ? 'bg-emerald-500/5 border-emerald-500/20' :
+                  r.status === 'failed' ? 'bg-red-500/10 border-red-500/30' :
+                  'bg-zinc-900/50 border-zinc-800';
+                const badgeClass =
+                  r.status === 'completed' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
+                  r.status === 'running' ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30' :
+                  r.status === 'failed' ? 'bg-red-500/15 text-red-400 border-red-500/30' :
+                  'bg-zinc-800 text-zinc-500 border-zinc-700';
+                return (
+                  <EditableStepCard
+                    key={r.instructionId}
+                    index={i}
+                    content={r.content}
+                    canEdit={canEdit}
+                    onSave={(c) => handleSaveStepContent(i, c)}
+                    editDisabled={isRunning}
+                    cardClassName={cardClass}
+                    indexBadgeClassName={badgeClass}
+                    rightBadge={
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {r.durationMs > 0 && (
+                          <span className="text-[10px] text-zinc-600">{(r.durationMs / 1000).toFixed(1)}s</span>
+                        )}
+                        {STATUS_ICON[r.status]}
+                      </div>
+                    }
+                  />
+                );
+              })}
             </div>
           </div>
         </ScrollArea>

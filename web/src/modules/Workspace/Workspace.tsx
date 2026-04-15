@@ -110,6 +110,7 @@ export function Workspace() {
                 isRunning={agent.isRunning}
                 onSwitchSession={agent.switchSession}
                 onNewSession={agent.newSession}
+                onToggleLeft={toggleLeft}
               />
             </div>
           </>
@@ -131,7 +132,7 @@ export function Workspace() {
           <>
             <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm" onClick={() => setRightOpen(false)} />
             <div className="fixed inset-y-0 right-0 z-50 w-96 flex flex-col shrink-0" style={{ background: 'var(--card-bg)' }}>
-              <RightPane messages={agent.messages} projectId={projectId} />
+              <RightPane messages={agent.messages} projectId={projectId} onToggleRight={toggleRight} />
             </div>
           </>
         )}
@@ -157,6 +158,7 @@ export function Workspace() {
                     isRunning={agent.isRunning}
                     onSwitchSession={agent.switchSession}
                     onNewSession={agent.newSession}
+                    onToggleLeft={toggleLeft}
                   />
                 </div>
               </Panel>
@@ -195,7 +197,7 @@ export function Workspace() {
                   className="h-full flex flex-col overflow-hidden rounded-2xl"
                   style={{ background: 'var(--card-bg)', boxShadow: 'var(--card-shadow)' }}
                 >
-                  <RightPane messages={agent.messages} projectId={projectId} />
+                  <RightPane messages={agent.messages} projectId={projectId} onToggleRight={toggleRight} />
                 </div>
               </Panel>
             </>
