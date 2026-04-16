@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import {
   Search, GitMerge, Bot, Send, LayoutDashboard, Download,
-  Square, Loader2, CheckCircle2, XCircle, Circle,
+  Square, ChevronDown,
 } from 'lucide-react';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
@@ -15,7 +15,6 @@ import { readSSEStream } from '../../lib/sse';
 import { extractVariables } from '../../lib/workflow-variables';
 import type { InstructionRunState } from './types';
 import { WorkflowList, WorkflowDetail } from './WorkflowList';
-import { EditableStepCard } from './EditableStepCard';
 import type { CloudWorkflowDetail } from '../../lib/cloud-api';
 import { useProjectContext } from '../../contexts/ProjectContext';
 import { useAuthContext } from '../../contexts/AuthContext';
@@ -72,13 +71,6 @@ export function Workflow() {
   );
 }
 
-const STATUS_ICON: Record<InstructionRunState['status'], React.ReactNode> = {
-  pending: <Circle className="w-3.5 h-3.5 text-zinc-600" />,
-  running: <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin" />,
-  completed: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />,
-  failed: <XCircle className="w-3.5 h-3.5 text-red-400" />,
-};
-
 function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
   workflow: CloudWorkflowDetail;
   onWorkflowUpdate?: (updated: CloudWorkflowDetail) => void;
@@ -89,6 +81,8 @@ function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
   const canEdit = !!user && (
     workflow.user_id === user.id || user.role === 'admin' || user.role === 'super_admin'
   );
+  // 指令序列整体折叠开关；收起后仅显示"指令序列 (N)"一行
+  const [sequenceCollapsed, setSequenceCollapsed] = useState(false);
 
   // 变量合并策略：以指令内容中实际出现的 {{key}} 为准（权威），
   // 用 workflow.variables 中的 question/default 作为元信息补充；
@@ -169,6 +163,7 @@ function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
     step_index: i,
     step_id: r.instructionId,
     step_name: `指令 ${i + 1}`,
+    content: r.content,
     status: r.status,
     result: r.output.slice(0, 500),
     artifacts: r.artifacts,
@@ -359,37 +354,34 @@ function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
             )}
 
             <div className="space-y-2">
-              <div className="text-xs font-semibold text-zinc-300">指令序列</div>
-              {runStates.map((r, i) => {
-                const cardClass =
-                  r.status === 'running' ? 'bg-indigo-500/10 border-indigo-500/30' :
-                  r.status === 'completed' ? 'bg-emerald-500/5 border-emerald-500/20' :
-                  r.status === 'failed' ? 'bg-red-500/10 border-red-500/30' :
-                  'bg-zinc-900/50 border-zinc-800';
-                const badgeClass =
-                  r.status === 'completed' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
-                  r.status === 'running' ? 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30' :
-                  r.status === 'failed' ? 'bg-red-500/15 text-red-400 border-red-500/30' :
-                  'bg-zinc-800 text-zinc-500 border-zinc-700';
+              {/* 指令序列头：整体可折叠，点击标题切换显隐 */}
+              <button
+                type="button"
+                onClick={() => setSequenceCollapsed(c => !c)}
+                className="w-full flex items-center justify-between text-xs font-semibold text-zinc-300 hover:text-zinc-100 focus:outline-none"
+              >
+                <span>指令序列 ({runStates.length})</span>
+                <ChevronDown
+                  className={`w-4 h-4 text-zinc-500 transition-transform ${sequenceCollapsed ? '-rotate-90' : ''}`}
+                />
+              </button>
+              {/* 静态卡片：无圆圈/下拉按钮、无状态色变化，仅显示序号 + 首行预览 */}
+              {!sequenceCollapsed && runStates.map((r, i) => {
+                const firstLine = r.content.split('\n')[0];
+                const preview = firstLine.slice(0, 60) || '(空指令)';
+                const truncated = r.content.length > 60 || r.content.includes('\n');
                 return (
-                  <EditableStepCard
+                  <div
                     key={r.instructionId}
-                    index={i}
-                    content={r.content}
-                    canEdit={canEdit}
-                    onSave={(c) => handleSaveStepContent(i, c)}
-                    editDisabled={isRunning}
-                    cardClassName={cardClass}
-                    indexBadgeClassName={badgeClass}
-                    rightBadge={
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {r.durationMs > 0 && (
-                          <span className="text-[10px] text-zinc-600">{(r.durationMs / 1000).toFixed(1)}s</span>
-                        )}
-                        {STATUS_ICON[r.status]}
-                      </div>
-                    }
-                  />
+                    className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-4 flex items-center gap-3"
+                  >
+                    <div className="w-8 h-8 rounded-lg border bg-zinc-800/60 border-zinc-700 flex items-center justify-center text-xs font-bold shrink-0 text-zinc-300">
+                      {i + 1}
+                    </div>
+                    <div className="flex-1 min-w-0 text-sm text-zinc-300 truncate">
+                      {preview}{truncated ? '…' : ''}
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -429,7 +421,12 @@ function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
           </div>
         </div>
 
-        <WorkflowCanvas steps={canvasSteps} />
+        <WorkflowCanvas
+          steps={canvasSteps}
+          canEdit={canEdit}
+          editDisabled={isRunning}
+          onSaveStep={handleSaveStepContent}
+        />
         <div ref={canvasEndRef} />
       </div>
     </div>
