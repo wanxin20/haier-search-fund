@@ -25,6 +25,8 @@ export interface WorkflowStepStatus {
   step_index: number;
   step_id: string;
   step_name: string;
+  /** 步骤对应的指令原文，供看板序号点击后展示/编辑 */
+  content?: string;
   status: 'pending' | 'running' | 'completed' | 'failed' | 'paused';
   result?: string;
   artifacts: InstructionArtifactEvent[];
