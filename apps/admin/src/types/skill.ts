@@ -11,6 +11,7 @@ export interface SkillRecord {
   tags: string[] | null;
   downloads: number;
   is_public: boolean;
+  sort_order: number;
   created_at: string | null;
 }
 
@@ -64,6 +65,7 @@ export interface SkillCreateRequest {
   license?: string;
   compatibility?: string;
   allowed_tools?: string;
+  sort_order?: number;
 }
 
 /** 更新技能请求 */
@@ -77,6 +79,7 @@ export interface SkillUpdateRequest {
   license?: string;
   compatibility?: string;
   allowed_tools?: string;
+  sort_order?: number;
   workflow_timeline?: WorkflowTimelineStep[];
 }
 

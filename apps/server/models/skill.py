@@ -96,6 +96,9 @@ class Skill(UUIDMixin, TimestampMixin, Base):
     )
     downloads: Mapped[int] = mapped_column(Integer, default=0)
     is_public: Mapped[bool] = mapped_column(Boolean, default=False)
+    sort_order: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0,
+    )  # 排序权重（升序），默认 = 分类 sort_order*10000 + 分类内序号，后台可手动调整
 
     # ── 工作流时间线（AI 从 content 提取） ──
     workflow_timeline: Mapped[list[dict[str, Any]] | None] = mapped_column(

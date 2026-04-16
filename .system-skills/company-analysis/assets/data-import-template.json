@@ -1,32 +1,19 @@
 {
-  "comment": "企业数据导入模板 — 定义各维度数据的标准化导入格式",
-  "version": "1.0",
-  "industry": {
-    "label": "行业",
-    "fields": {
-      "market_size": {"label": "市场规模（亿元）", "type": "number", "required": true},
-      "market_structure": {"label": "市场格局", "type": "string", "required": true},
-      "development_trend": {"label": "发展趋势", "type": "string", "required": true},
-      "driving_factors": {"label": "行业发展驱动因素", "type": "string", "required": false},
-      "constraint_factors": {"label": "行业制约因素", "type": "string", "required": false},
-      "tech_route_comparison": {"label": "主要技术路线差异化对比", "type": "string", "required": false}
-    }
-  },
-  "product_business": {
-    "label": "产品业务",
-    "fields": {
-      "business_description": {"label": "公司定位及业务", "type": "string", "required": true},
-      "product_intro": {"label": "产品详细介绍", "type": "string", "required": true},
-      "business_model": {"label": "商业模式及定价体系", "type": "string", "required": true},
-      "cost_structure": {"label": "按产品/服务划分的成本构成和毛利率", "type": "string", "required": false},
-      "marketing_strategy": {"label": "市场营销策略", "type": "string", "required": false},
-      "customer_development": {"label": "合作方及客户拓展情况", "type": "string", "required": false},
-      "tech_barrier": {"label": "技术路线与壁垒", "type": "string", "required": false},
-      "competitor_comparison": {"label": "竞争对手核心产品性能对比分析", "type": "string", "required": false}
-    }
+  "comment": "企业数据导入模板 — 定义 10 维度 24 子维度的标准化导入格式，每条数据必须带溯源字段",
+  "version": "0.3.0",
+  "required_provenance_fields": {
+    "comment": "每条记录必须携带的溯源字段",
+    "source": {"label": "数据源（如：鲸准/企业 2025 年报/张三手动录入）", "type": "string", "required": true},
+    "fetched_at": {"label": "获取/录入时间（ISO8601）", "type": "string", "required": true, "example": "2026-04-15T09:30:00+08:00"},
+    "via": {"label": "获取方式", "type": "enum", "options": ["mcp:<name>", "skill:<name>", "web", "manual"], "required": true},
+    "operator": {"label": "录入人（手动录入时必填）", "type": "string", "required": "when via=manual"},
+    "data_type": {"label": "数据类型", "type": "enum", "options": ["internal", "external", "mixed"], "required": true},
+    "encryption": {"label": "加密状态（内部数据必填）", "type": "enum", "options": ["AES-256", "none"], "required": "when data_type=internal"}
   },
   "company_basic": {
-    "label": "企业基础画像",
+    "label": "企业基础画像 - 主体信息",
+    "data_type": "external",
+    "encryption_required": false,
     "fields": {
       "company_name": {"label": "企业名称", "type": "string", "required": true},
       "credit_code": {"label": "统一社会信用代码", "type": "string", "required": true},
@@ -41,30 +28,121 @@
       "development_stage": {"label": "发展阶段", "type": "enum", "options": ["初创期", "成长期", "成熟期", "转型期"], "required": false}
     }
   },
+  "industry": {
+    "label": "行业 - 核心定位",
+    "data_type": "mixed",
+    "encryption_required": false,
+    "fields": {
+      "market_size": {"label": "市场规模（亿元）", "type": "number", "required": true},
+      "market_structure": {"label": "市场格局", "type": "string", "required": true},
+      "development_trend": {"label": "发展趋势", "type": "string", "required": true},
+      "driving_factors": {"label": "行业发展驱动因素", "type": "string", "required": false},
+      "constraint_factors": {"label": "行业制约因素", "type": "string", "required": false},
+      "tech_route_comparison": {"label": "主要技术路线差异化对比", "type": "string", "required": false},
+      "industry_stage": {"label": "行业阶段", "type": "enum", "options": ["导入期", "积累期", "集中期", "寡头期", "衰退期"], "required": false}
+    }
+  },
+  "product_business": {
+    "label": "产品业务 - 业务发展",
+    "data_type": "internal",
+    "encryption_required": true,
+    "fields": {
+      "business_description": {"label": "公司定位及业务", "type": "string", "required": true},
+      "product_intro": {"label": "产品详细介绍", "type": "string", "required": true},
+      "business_model": {"label": "商业模式及定价体系", "type": "string", "required": true},
+      "cost_structure": {"label": "按产品/服务划分的成本构成和毛利率", "type": "string", "required": false},
+      "marketing_strategy": {"label": "市场营销策略", "type": "string", "required": false},
+      "customer_development": {"label": "合作方及客户拓展情况", "type": "string", "required": false},
+      "tech_barrier": {"label": "技术路线与壁垒", "type": "string", "required": false},
+      "competitor_comparison": {"label": "竞争对手核心产品性能对比分析（核心参数、价格等）", "type": "string", "required": false}
+    }
+  },
+  "future_planning": {
+    "label": "未来规划",
+    "data_type": "internal",
+    "encryption_required": true,
+    "fields": {
+      "strategy_plan": {"label": "未来 3-5 年战略规划与实施计划", "type": "string", "required": true},
+      "product_roadmap": {"label": "产品规划及业务推进", "type": "string", "required": true},
+      "capacity_plan": {"label": "产能安排", "type": "string", "required": false},
+      "ipo_plan": {"label": "上市规划", "type": "enum", "options": ["无计划", "IPO", "北交所", "港股", "其他"], "required": false},
+      "haier_cooperation_projects": {"label": "与海尔生态合作项目", "type": "string", "required": false},
+      "equity_dilution_plan": {"label": "未来股权稀释计划", "type": "string", "required": false},
+      "equity_incentive_plan": {"label": "股权激励计划", "type": "string", "required": false},
+      "new_entity_plan": {"label": "拟新设公司计划", "type": "array", "item_type": "string", "required": false},
+      "dissolve_entity_plan": {"label": "拟注销公司计划", "type": "array", "item_type": "string", "required": false},
+      "financial_forecast_model": {"label": "未来 3-5 年财务预测模型（JSON）", "type": "object", "required": false},
+      "milestones": {"label": "关键里程碑", "type": "array", "item_type": "object", "required": false}
+    }
+  },
   "financial_data": {
     "label": "财务数据",
+    "data_type": "internal",
+    "encryption_required": true,
+    "comment": "⚠️ 加密通道，AES-256",
     "is_time_series": true,
     "time_granularity": ["年度", "季度", "月度"],
-    "fields": {
-      "period": {"label": "报告期", "type": "string", "required": true, "example": "2025-12 或 2025-Q4"},
-      "revenue": {"label": "营业收入（万元）", "type": "number", "required": true},
-      "net_profit": {"label": "归母净利润（万元）", "type": "number", "required": true},
-      "gross_margin": {"label": "毛利率（%）", "type": "number", "required": true},
-      "net_margin": {"label": "净利率（%）", "type": "number", "required": false},
-      "debt_ratio": {"label": "资产负债率（%）", "type": "number", "required": true},
-      "current_ratio": {"label": "流动比率", "type": "number", "required": false},
-      "quick_ratio": {"label": "速动比率", "type": "number", "required": false},
-      "operating_cashflow": {"label": "经营活动现金流净额（万元）", "type": "number", "required": true},
-      "ar_turnover": {"label": "应收账款周转率", "type": "number", "required": false},
-      "inventory_turnover": {"label": "存货周转率", "type": "number", "required": false},
-      "rd_expense_ratio": {"label": "研发投入占比（%）", "type": "number", "required": false},
-      "sales_expense_ratio": {"label": "销售费用占比（%）", "type": "number", "required": false},
-      "admin_expense_ratio": {"label": "管理费用占比（%）", "type": "number", "required": false},
-      "interest_bearing_debt": {"label": "有息负债规模（万元）", "type": "number", "required": false}
+    "core_financial_metrics": {
+      "fields": {
+        "period": {"label": "报告期", "type": "string", "required": true, "example": "2025-12 或 2025-Q4"},
+        "revenue": {"label": "营业收入（万元）", "type": "number", "required": true},
+        "net_profit": {"label": "归母净利润（万元）", "type": "number", "required": true},
+        "gross_margin": {"label": "毛利率（%）", "type": "number", "required": true},
+        "net_margin": {"label": "净利率（%）", "type": "number", "required": false},
+        "debt_ratio": {"label": "资产负债率（%）", "type": "number", "required": true},
+        "current_ratio": {"label": "流动比率", "type": "number", "required": false},
+        "quick_ratio": {"label": "速动比率", "type": "number", "required": false},
+        "operating_cashflow": {"label": "经营活动现金流净额（万元）", "type": "number", "required": true},
+        "investing_cashflow": {"label": "投资活动现金流净额（万元）", "type": "number", "required": false},
+        "financing_cashflow": {"label": "筹资活动现金流净额（万元）", "type": "number", "required": false}
+      }
+    },
+    "operating_capability": {
+      "fields": {
+        "ar_turnover": {"label": "应收账款周转率", "type": "number", "required": false},
+        "inventory_turnover": {"label": "存货周转率", "type": "number", "required": false},
+        "rd_expense_ratio": {"label": "研发投入占比（%）", "type": "number", "required": false},
+        "sales_expense_ratio": {"label": "销售费用占比（%）", "type": "number", "required": false},
+        "admin_expense_ratio": {"label": "管理费用占比（%）", "type": "number", "required": false},
+        "interest_bearing_debt": {"label": "有息负债规模（万元）", "type": "number", "required": false}
+      }
+    },
+    "budget_vs_actual": {
+      "fields": {
+        "business_line": {"label": "业务线", "type": "string", "required": true},
+        "revenue_budget": {"label": "营收预算（万元）", "type": "number", "required": true},
+        "revenue_actual": {"label": "营收实际（万元）", "type": "number", "required": true},
+        "revenue_completion_rate": {"label": "营收完成率（%）", "type": "number", "required": false},
+        "expense_budget": {"label": "费用预算（万元）", "type": "number", "required": false},
+        "expense_actual": {"label": "费用实际（万元）", "type": "number", "required": false},
+        "expense_rate": {"label": "费用支出率（%）", "type": "number", "required": false}
+      }
+    },
+    "debt_and_guarantee": {
+      "fields": {
+        "item_type": {"label": "类型", "type": "enum", "options": ["借款", "贷款", "担保", "履约保证金", "其他"], "required": true},
+        "counterparty": {"label": "对手方", "type": "string", "required": true},
+        "amount": {"label": "金额（万元）", "type": "number", "required": true},
+        "start_date": {"label": "起始日期", "type": "date", "required": false},
+        "end_date": {"label": "到期日期", "type": "date", "required": false},
+        "interest_rate": {"label": "利率（%）", "type": "number", "required": false},
+        "description": {"label": "说明", "type": "string", "required": false}
+      }
+    },
+    "financial_forecast": {
+      "fields": {
+        "forecast_year": {"label": "预测年份", "type": "number", "required": true},
+        "revenue_category": {"label": "收入类别", "type": "string", "required": true},
+        "revenue_forecast": {"label": "营收预测（万元）", "type": "number", "required": true},
+        "profit_forecast": {"label": "净利润预测（万元）", "type": "number", "required": false},
+        "assumptions": {"label": "预测假设", "type": "string", "required": false}
+      }
     }
   },
   "equity_funding": {
     "label": "股权与投融资",
+    "data_type": "mixed",
+    "encryption_required": true,
     "shareholders": {
       "fields": {
         "shareholder_name": {"label": "股东名称", "type": "string", "required": true},
@@ -73,30 +151,52 @@
         "is_controller": {"label": "是否实控人", "type": "boolean", "required": false},
         "is_concerted_action": {"label": "是否一致行动人", "type": "boolean", "required": false},
         "pledge_status": {"label": "质押状态", "type": "enum", "options": ["无质押", "部分质押", "全部质押"], "required": false},
-        "freeze_status": {"label": "冻结状态", "type": "enum", "options": ["无冻结", "部分冻结", "全部冻结"], "required": false}
+        "pledge_ratio": {"label": "质押比例（%）", "type": "number", "required": false},
+        "freeze_status": {"label": "冻结状态", "type": "enum", "options": ["无冻结", "部分冻结", "全部冻结"], "required": false},
+        "penetrated_to": {"label": "穿透后实际控制人", "type": "string", "required": false}
       }
     },
     "funding_history": {
       "fields": {
-        "round": {"label": "融资轮次", "type": "string", "required": true, "example": "天使轮/A轮/B轮/C轮/Pre-IPO"},
+        "round": {"label": "融资轮次", "type": "string", "required": true, "example": "天使轮/A 轮/B 轮/C 轮/Pre-IPO"},
         "date": {"label": "融资时间", "type": "date", "required": true},
         "amount": {"label": "融资金额（万元）", "type": "number", "required": true},
         "investors": {"label": "投资方", "type": "string", "required": true},
         "valuation": {"label": "估值（万元）", "type": "number", "required": false},
+        "valuation_type": {"label": "估值类型", "type": "enum", "options": ["pre_money", "post_money"], "required": false},
         "purpose": {"label": "融资用途", "type": "string", "required": false}
+      }
+    },
+    "equity_planning": {
+      "fields": {
+        "future_dilution_plan": {"label": "未来股权稀释计划", "type": "string", "required": false},
+        "stock_incentive_plan": {"label": "股权激励计划", "type": "object", "required": false},
+        "ipo_target": {"label": "上市目标", "type": "enum", "options": ["无计划", "IPO", "北交所", "港股", "其他"], "required": false}
       }
     }
   },
   "legal_compliance": {
     "label": "法务合规",
+    "data_type": "mixed",
+    "encryption_required": false,
+    "business_compliance": {
+      "fields": {
+        "business_status": {"label": "经营状态", "type": "enum", "options": ["正常", "经营异常", "注销", "吊销", "其他"], "required": true},
+        "annual_report_status": {"label": "年报公示情况", "type": "string", "required": false},
+        "registration_changes": {"label": "工商变更记录（近 3 年）", "type": "array", "item_type": "object", "required": false},
+        "branches_subsidiaries": {"label": "分支机构/子公司布局", "type": "array", "item_type": "object", "required": false}
+      }
+    },
     "litigation": {
       "fields": {
         "case_type": {"label": "案件类型", "type": "enum", "options": ["民事", "刑事", "行政", "知识产权"], "required": true},
         "date": {"label": "立案时间", "type": "date", "required": true},
         "cause": {"label": "案由", "type": "string", "required": true},
         "role": {"label": "涉诉身份", "type": "enum", "options": ["原告", "被告", "第三人"], "required": true},
+        "amount": {"label": "涉案金额（万元）", "type": "number", "required": false},
         "result": {"label": "审理结果", "type": "string", "required": false},
-        "execution_status": {"label": "执行情况", "type": "string", "required": false}
+        "execution_status": {"label": "执行情况", "type": "string", "required": false},
+        "is_major": {"label": "是否重大（金额 ≥ 注册资本 30%）", "type": "boolean", "required": false}
       }
     },
     "penalty": {
@@ -107,99 +207,40 @@
         "amount": {"label": "罚款金额（万元）", "type": "number", "required": false},
         "rectification": {"label": "整改情况", "type": "string", "required": false}
       }
-    }
-  },
-  "patent_tech": {
-    "label": "专利与技术",
-    "patent_list": {
+    },
+    "internal_compliance": {
+      "data_type": "internal",
+      "encryption_required": true,
       "fields": {
-        "patent_name": {"label": "专利名称", "type": "string", "required": true},
-        "patent_type": {"label": "专利类型", "type": "enum", "options": ["发明专利", "实用新型", "外观设计"], "required": true},
-        "application_date": {"label": "申请日期", "type": "date", "required": true},
-        "grant_date": {"label": "授权日期", "type": "date", "required": false},
-        "status": {"label": "法律状态", "type": "enum", "options": ["审查中", "已授权", "已失效", "已放弃"], "required": true},
-        "is_core": {"label": "是否核心专利", "type": "boolean", "required": false},
-        "protection_scope": {"label": "保护范围", "type": "string", "required": false},
-        "region": {"label": "布局地域", "type": "string", "required": false}
+        "capital_verification_report": {"label": "验资报告", "type": "file", "required": false},
+        "credit_certificate": {"label": "资信证明", "type": "file", "required": false},
+        "equity_restriction_note": {"label": "股权质押/冻结或其他权利受限制情况说明", "type": "string", "required": false}
       }
     },
-    "rd_summary": {
+    "qualifications": {
       "fields": {
-        "core_tech_areas": {"label": "核心技术领域", "type": "string", "required": false},
-        "tech_maturity": {"label": "技术成熟度", "type": "enum", "options": ["实验室阶段", "中试阶段", "量产阶段", "成熟应用"], "required": false},
-        "rd_team_size": {"label": "研发团队规模", "type": "number", "required": false},
-        "rd_investment_detail": {"label": "研发投入明细", "type": "string", "required": false},
-        "tech_conversion_revenue": {"label": "技术成果转化收入（万元）", "type": "number", "required": false}
+        "qualification_name": {"label": "资质名称", "type": "string", "required": true},
+        "issuing_authority": {"label": "颁发机关", "type": "string", "required": false},
+        "valid_from": {"label": "有效期起", "type": "date", "required": false},
+        "valid_to": {"label": "有效期止", "type": "date", "required": false},
+        "status": {"label": "状态", "type": "enum", "options": ["有效", "已过期", "已吊销"], "required": true}
       }
-    }
-  },
-  "human_resources": {
-    "label": "人力资源与招聘",
-    "team_structure": {
-      "fields": {
-        "total_employees": {"label": "员工总人数", "type": "number", "required": true},
-        "rd_ratio": {"label": "研发人员占比（%）", "type": "number", "required": false},
-        "sales_ratio": {"label": "销售人员占比（%）", "type": "number", "required": false},
-        "production_ratio": {"label": "生产人员占比（%）", "type": "number", "required": false},
-        "mgmt_ratio": {"label": "管理人员占比（%）", "type": "number", "required": false},
-        "avg_salary": {"label": "人均薪酬（万元/年）", "type": "number", "required": false},
-        "hr_cost_ratio": {"label": "人力成本占营收比（%）", "type": "number", "required": false},
-        "equity_incentive_count": {"label": "股权激励覆盖人数", "type": "number", "required": false},
-        "turnover_rate": {"label": "员工流失率（%）", "type": "number", "required": false},
-        "core_turnover_rate": {"label": "核心岗流失率（%）", "type": "number", "required": false}
-      }
-    },
-    "core_team": {
-      "fields": {
-        "name": {"label": "姓名", "type": "string", "required": true},
-        "position": {"label": "职位", "type": "string", "required": true},
-        "education": {"label": "学历", "type": "string", "required": false},
-        "experience": {"label": "工作经历", "type": "string", "required": false},
-        "non_compete": {"label": "是否存在竞业协议", "type": "boolean", "required": false}
-      }
-    }
-  },
-  "market_operations": {
-    "label": "市场运营",
-    "fields": {
-      "market_share": {"label": "赛道市占率（%）", "type": "number", "required": false},
-      "industry_rank": {"label": "行业排名", "type": "number", "required": false},
-      "top3_customer_ratio": {"label": "前3大客户占比（%）", "type": "number", "required": false},
-      "top3_supplier_ratio": {"label": "前3大供应商占比（%）", "type": "number", "required": false},
-      "revenue_region_distribution": {"label": "营收区域分布（JSON）", "type": "object", "required": false}
-    }
-  },
-  "supply_chain": {
-    "label": "交易供应链",
-    "fields": {
-      "product_revenue_distribution": {"label": "核心产品销售额占比（JSON）", "type": "object", "required": false},
-      "collection_rate": {"label": "回款率（%）", "type": "number", "required": false},
-      "capacity_utilization": {"label": "产能利用率（%）", "type": "number", "required": false},
-      "supply_chain_capability": {"label": "供应链配套能力评估", "type": "string", "required": false}
-    }
-  },
-  "future_planning": {
-    "label": "未来规划",
-    "fields": {
-      "strategy_plan": {"label": "未来3-5年战略规划与实施计划", "type": "string", "required": true},
-      "product_roadmap": {"label": "产品规划及业务推进", "type": "string", "required": true},
-      "capacity_plan": {"label": "产能安排", "type": "string", "required": false},
-      "ipo_plan": {"label": "上市规划", "type": "enum", "options": ["无计划", "IPO", "北交所", "港股", "其他"], "required": false},
-      "haier_cooperation_projects": {"label": "与海尔生态合作项目", "type": "string", "required": false},
-      "equity_dilution_plan": {"label": "未来股权稀释计划", "type": "string", "required": false},
-      "equity_incentive_plan": {"label": "股权激励计划", "type": "string", "required": false}
     }
   },
   "company_team": {
     "label": "公司和团队",
+    "data_type": "internal",
+    "encryption_required": true,
     "company_history": {
       "fields": {
-        "history_description": {"label": "公司历史沿革（成立及历次变更、增资、估值、投资方等）", "type": "string", "required": true}
+        "history_description": {"label": "公司历史沿革（成立及历次变更、增资、估值、投资方等）", "type": "string", "required": true},
+        "events": {"label": "大事记时间轴", "type": "array", "item_type": "object", "required": false}
       }
     },
     "shareholder_relationship": {
       "fields": {
-        "equity_structure_chart": {"label": "最新股权结构图（含股东关联关系、机构穿透、基金/信托穿透）", "type": "string", "required": false}
+        "equity_structure_chart": {"label": "最新股权结构图（含股东关联关系、机构穿透、基金/信托穿透）", "type": "file", "required": false},
+        "penetration_notes": {"label": "穿透说明", "type": "string", "required": false}
       }
     },
     "core_team": {
@@ -209,14 +250,114 @@
         "education": {"label": "学历", "type": "string", "required": false},
         "work_experience": {"label": "工作经历", "type": "string", "required": false},
         "industry_experience": {"label": "从业经历", "type": "string", "required": false},
-        "non_compete": {"label": "是否存在竞业协议", "type": "boolean", "required": false}
+        "years_of_experience": {"label": "从业年限", "type": "number", "required": false},
+        "non_compete": {"label": "是否存在竞业协议", "type": "boolean", "required": false},
+        "equity_holding_pct": {"label": "个人持股比例（%）", "type": "number", "required": false}
       }
     },
     "org_structure": {
       "fields": {
-        "org_chart": {"label": "组织架构图", "type": "string", "required": false},
-        "option_plan": {"label": "期权计划及发放情况", "type": "string", "required": false}
+        "org_chart": {"label": "组织架构图", "type": "file", "required": false},
+        "departments": {"label": "各分公司及各部门名称/职能/负责人/人数", "type": "array", "item_type": "object", "required": false},
+        "option_plan": {"label": "期权计划及发放情况", "type": "object", "required": false}
       }
+    }
+  },
+  "patent_tech": {
+    "label": "专利与技术",
+    "data_type": "mixed",
+    "encryption_required": false,
+    "patent_list": {
+      "fields": {
+        "patent_name": {"label": "专利名称", "type": "string", "required": true},
+        "patent_number": {"label": "专利号", "type": "string", "required": false},
+        "patent_type": {"label": "专利类型", "type": "enum", "options": ["发明专利", "实用新型", "外观设计"], "required": true},
+        "application_date": {"label": "申请日期", "type": "date", "required": true},
+        "grant_date": {"label": "授权日期", "type": "date", "required": false},
+        "status": {"label": "法律状态", "type": "enum", "options": ["审查中", "已授权", "已失效", "已放弃"], "required": true},
+        "is_core": {"label": "是否核心专利", "type": "boolean", "required": false},
+        "protection_scope": {"label": "保护范围", "type": "string", "required": false},
+        "region": {"label": "布局地域", "type": "string", "required": false, "example": "中国/美国/欧洲/PCT"}
+      }
+    },
+    "rd_summary": {
+      "fields": {
+        "core_tech_areas": {"label": "核心技术领域", "type": "string", "required": false},
+        "tech_maturity": {"label": "技术成熟度", "type": "enum", "options": ["实验室阶段", "中试阶段", "量产阶段", "成熟应用"], "required": false},
+        "rd_team_size": {"label": "研发团队规模", "type": "number", "required": false},
+        "rd_investment_detail": {"label": "研发投入明细（JSON）", "type": "object", "required": false},
+        "industry_academic_projects": {"label": "产学研合作项目", "type": "array", "item_type": "object", "required": false},
+        "tech_conversion_revenue": {"label": "技术成果转化收入（万元）", "type": "number", "required": false}
+      }
+    },
+    "tech_planning": {
+      "fields": {
+        "future_rd_direction": {"label": "未来研发方向", "type": "string", "required": false},
+        "patent_application_plan": {"label": "专利申请计划", "type": "string", "required": false},
+        "tech_upgrade_plan": {"label": "技术升级规划", "type": "string", "required": false},
+        "new_product_timeline": {"label": "新产品技术落地时间表", "type": "array", "item_type": "object", "required": false}
+      }
+    }
+  },
+  "human_resources": {
+    "label": "人力资源与招聘",
+    "data_type": "mixed",
+    "encryption_required": true,
+    "team_structure": {
+      "fields": {
+        "total_employees": {"label": "员工总人数", "type": "number", "required": true},
+        "employee_trend_3y": {"label": "员工数近 3 年趋势", "type": "array", "item_type": "object", "required": false},
+        "rd_ratio": {"label": "研发人员占比（%）", "type": "number", "required": false},
+        "sales_ratio": {"label": "销售人员占比（%）", "type": "number", "required": false},
+        "production_ratio": {"label": "生产人员占比（%）", "type": "number", "required": false},
+        "mgmt_ratio": {"label": "管理人员占比（%）", "type": "number", "required": false}
+      }
+    },
+    "recruitment_trend": {
+      "fields": {
+        "period": {"label": "观察周期", "type": "enum", "options": ["6 月", "12 月"], "required": true},
+        "position_count": {"label": "招聘岗位数量", "type": "number", "required": true},
+        "position_types": {"label": "岗位类型", "type": "array", "item_type": "string", "required": false},
+        "regions": {"label": "招聘地域", "type": "array", "item_type": "string", "required": false},
+        "salary_range": {"label": "薪资范围", "type": "object", "required": false},
+        "core_position_completion_rate": {"label": "核心岗位招聘完成率（%）", "type": "number", "required": false}
+      }
+    },
+    "hr_cost_incentive": {
+      "data_type": "internal",
+      "encryption_required": true,
+      "fields": {
+        "avg_salary": {"label": "人均薪酬（万元/年）", "type": "number", "required": false},
+        "hr_cost_ratio": {"label": "人力成本占营收比（%）", "type": "number", "required": false},
+        "equity_incentive_count": {"label": "股权激励覆盖人数", "type": "number", "required": false},
+        "equity_incentive_ratio": {"label": "股权激励覆盖比例（%）", "type": "number", "required": false},
+        "turnover_rate": {"label": "员工整体流失率（%）", "type": "number", "required": false},
+        "core_turnover_rate": {"label": "核心岗流失率（%）", "type": "number", "required": false}
+      }
+    }
+  },
+  "market_operations": {
+    "label": "市场运营",
+    "data_type": "mixed",
+    "encryption_required": false,
+    "fields": {
+      "market_share": {"label": "赛道市占率（%）", "type": "number", "required": false},
+      "industry_rank": {"label": "行业排名", "type": "number", "required": false},
+      "top3_customer_ratio": {"label": "前 3 大客户占比（%）", "type": "number", "required": false},
+      "top3_supplier_ratio": {"label": "前 3 大供应商占比（%）", "type": "number", "required": false},
+      "revenue_region_distribution": {"label": "营收区域分布（JSON）", "type": "object", "required": false},
+      "market_share_3y_trend": {"label": "市占率近 3 年趋势", "type": "array", "item_type": "object", "required": false}
+    }
+  },
+  "supply_chain": {
+    "label": "交易供应链",
+    "data_type": "internal",
+    "encryption_required": true,
+    "fields": {
+      "product_revenue_distribution": {"label": "核心产品销售额占比（JSON）", "type": "object", "required": false},
+      "collection_rate": {"label": "回款率（%）", "type": "number", "required": false},
+      "capacity_utilization": {"label": "产能利用率（%）", "type": "number", "required": false},
+      "supply_chain_capability": {"label": "供应链配套能力评估", "type": "string", "required": false}
     }
   }
 }

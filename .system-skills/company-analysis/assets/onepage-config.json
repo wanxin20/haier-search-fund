@@ -1,71 +1,100 @@
 {
+  "meta": {
+    "version": "0.3.0",
+    "comment": "OnePage 看板 + 风险预警 + 报告生成统一配置"
+  },
   "dashboard_layout": {
     "comment": "OnePage 看板布局配置",
+    "default_layout": "top_overview_middle_cards_right_alerts",
     "overview_modules": [
-      {"key": "company_basic", "label": "企业基础", "fields": ["company_name", "credit_code", "founded_year", "development_stage", "track_name"]},
-      {"key": "core_financial", "label": "核心财务", "fields": ["revenue", "revenue_yoy", "net_margin", "debt_ratio", "operating_cashflow", "cashflow_yoy"]},
-      {"key": "core_advantage", "label": "核心优势", "fields": ["market_rank", "core_patent_count", "invention_ratio", "cooperation_status"]},
-      {"key": "core_valuation", "label": "核心估值", "fields": ["latest_valuation", "latest_round", "round_date", "round_amount"]}
+      {
+        "key": "company_basic",
+        "label": "企业基础",
+        "fields": ["company_name", "credit_code", "founded_year", "development_stage", "track_name"]
+      },
+      {
+        "key": "core_financial",
+        "label": "核心财务",
+        "fields": ["revenue", "revenue_yoy", "net_margin", "debt_ratio", "operating_cashflow", "cashflow_yoy"]
+      },
+      {
+        "key": "core_advantage",
+        "label": "核心优势",
+        "fields": ["market_rank", "core_patent_count", "invention_ratio", "haier_cooperation_status"]
+      },
+      {
+        "key": "core_valuation",
+        "label": "核心估值",
+        "fields": ["latest_valuation", "latest_round", "round_date", "round_amount"]
+      }
     ]
   },
   "dimension_cards": {
-    "comment": "关键维度层卡片配置",
+    "comment": "关键维度层 8 卡片配置",
     "cards": [
       {
         "key": "financial_health",
         "label": "财务健康",
         "indicators": ["revenue_trend_3y", "profit_trend_3y", "gross_margin", "debt_ratio", "current_ratio"],
         "chart_type": "line",
-        "benchmark": true
+        "benchmark": true,
+        "drill_target": "details/financial_detail.md"
       },
       {
         "key": "equity_funding",
         "label": "股权投融资",
         "indicators": ["shareholder_top5", "controller", "funding_history", "equity_pledge"],
         "chart_type": "pie_timeline",
-        "benchmark": false
+        "benchmark": false,
+        "drill_target": "details/equity_funding_detail.md"
       },
       {
         "key": "legal_compliance",
         "label": "法务合规",
         "indicators": ["business_status", "litigation_count", "penalty_count", "qualification_completeness"],
         "chart_type": "status_tags",
-        "benchmark": false
+        "benchmark": false,
+        "drill_target": "details/legal_compliance_detail.md"
       },
       {
         "key": "patent_tech",
         "label": "专利技术",
         "indicators": ["patent_total", "invention_ratio", "core_patent_count", "patent_geo_coverage"],
         "chart_type": "bar_pie",
-        "benchmark": true
+        "benchmark": true,
+        "drill_target": "details/patent_tech_detail.md"
       },
       {
         "key": "human_resources",
         "label": "人力资源",
         "indicators": ["employee_total_trend", "role_distribution", "core_management", "recruitment_trend"],
         "chart_type": "line_pie",
-        "benchmark": false
+        "benchmark": false,
+        "drill_target": "details/human_resources_detail.md"
       },
       {
         "key": "market_operations",
         "label": "市场运营",
         "indicators": ["market_share", "industry_rank", "top_customer_ratio", "revenue_region"],
         "chart_type": "bar_map",
-        "benchmark": true
+        "benchmark": true,
+        "drill_target": "details/market_operations_detail.md"
       },
       {
         "key": "supply_chain",
         "label": "交易供应链",
         "indicators": ["product_revenue_ratio", "collection_rate", "capacity_utilization", "supply_capability"],
         "chart_type": "pie_gauge",
-        "benchmark": false
+        "benchmark": false,
+        "drill_target": "details/supply_chain_detail.md"
       },
       {
         "key": "strategy_planning",
         "label": "战略规划",
         "indicators": ["short_term_goals", "haier_cooperation", "expansion_direction", "ipo_plan"],
         "chart_type": "progress_list",
-        "benchmark": false
+        "benchmark": false,
+        "drill_target": "details/strategy_planning_detail.md"
       }
     ]
   },
@@ -73,67 +102,119 @@
     "comment": "按项目状态调整看板展示重点",
     "reserve": {
       "label": "储备",
+      "description": "快速了解企业基本面",
       "priority_cards": ["financial_health", "patent_tech", "market_operations", "supply_chain"],
-      "hidden_cards": []
+      "hidden_cards": [],
+      "focus_dimensions": ["company_basic", "industry", "product_business", "patent_tech"]
     },
     "pre_investment": {
       "label": "投前",
+      "description": "尽调深度分析",
       "priority_cards": ["financial_health", "equity_funding", "legal_compliance"],
-      "hidden_cards": []
+      "hidden_cards": [],
+      "focus_dimensions": ["financial_data", "equity_funding", "legal_compliance", "company_team"]
     },
     "post_investment": {
       "label": "投后",
+      "description": "经营跟踪 + 对赌目标完成率",
       "priority_cards": ["financial_health", "strategy_planning", "human_resources"],
-      "hidden_cards": []
+      "hidden_cards": [],
+      "focus_dimensions": ["financial_data_budget_vs_actual", "strategy_planning", "human_resources", "risk_warnings"]
     },
     "exit": {
       "label": "退出",
+      "description": "退出评估 + 估值回报",
       "priority_cards": ["financial_health", "equity_funding", "market_operations"],
-      "hidden_cards": ["strategy_planning"]
+      "hidden_cards": ["strategy_planning"],
+      "focus_dimensions": ["financial_data", "equity_funding_valuation_change", "market_operations", "exit_path"]
     }
   },
   "alert_rules": {
-    "comment": "风险/优势预警规则",
+    "comment": "风险/优势预警规则 — 红黄绿三级",
     "risk_high": [
-      {"indicator": "debt_ratio", "operator": ">=", "threshold": 70, "label": "高负债风险"},
-      {"indicator": "operating_cashflow_consecutive_negative", "operator": ">=", "threshold": 2, "label": "现金流紧张"},
-      {"indicator": "major_litigation", "operator": "==", "threshold": true, "label": "法务风险"},
-      {"indicator": "mgmt_turnover_rate", "operator": ">=", "threshold": 30, "label": "团队不稳定"},
-      {"indicator": "revenue_consecutive_decline", "operator": ">=", "threshold": 2, "label": "经营下滑"}
+      {"dim": "financial", "indicator": "debt_ratio", "operator": ">=", "threshold": 70, "label": "高负债风险", "mitigation": "降低有息负债 / 增资扩股 / 债务重组"},
+      {"dim": "financial", "indicator": "operating_cashflow_consecutive_negative", "operator": ">=", "threshold": 2, "label": "现金流紧张", "mitigation": "改善回款 / 缩减非必要开支 / 融资补血"},
+      {"dim": "financial", "indicator": "revenue_consecutive_decline", "operator": ">=", "threshold": 2, "label": "经营下滑", "mitigation": "调整业务结构 / 开拓新客户 / 降本增效"},
+      {"dim": "financial", "indicator": "gross_margin_decline_pp", "operator": ">=", "threshold": 10, "label": "盈利能力恶化", "mitigation": "成本控制 / 价格调整 / 产品升级"},
+      {"dim": "equity", "indicator": "controller_pledge_ratio", "operator": ">=", "threshold": 50, "label": "实控人股权质押风险", "mitigation": "条款中加入平仓线披露 / 实控人增信"},
+      {"dim": "equity", "indicator": "equity_freeze", "operator": "==", "threshold": true, "label": "股权权属纠纷", "mitigation": "排查纠纷来源 / 延期交割"},
+      {"dim": "legal", "indicator": "major_litigation", "operator": "==", "threshold": true, "label": "重大诉讼风险", "mitigation": "待判决后交割 / 设置对赌"},
+      {"dim": "legal", "indicator": "major_penalty_3y", "operator": ">=", "threshold": 5000000, "label": "重大监管风险", "mitigation": "整改验收后交割"},
+      {"dim": "legal", "indicator": "core_qualification_missing", "operator": "==", "threshold": true, "label": "经营资质缺失", "mitigation": "取得资质后交割"},
+      {"dim": "legal", "indicator": "ip_dispute_pending", "operator": "==", "threshold": true, "label": "IP 风险", "mitigation": "延期交割 / 设置赔偿条款"},
+      {"dim": "supply", "indicator": "top3_customer_ratio", "operator": ">=", "threshold": 70, "label": "客户集中度过高", "mitigation": "开拓新客户 / 设置业绩对赌"},
+      {"dim": "supply", "indicator": "top3_supplier_ratio", "operator": ">=", "threshold": 70, "label": "供应商集中度过高", "mitigation": "多元化供应"},
+      {"dim": "hr", "indicator": "mgmt_turnover_rate_1y", "operator": ">=", "threshold": 30, "label": "团队不稳定", "mitigation": "深入访谈 / 股权激励绑定"},
+      {"dim": "hr", "indicator": "turnover_rate", "operator": ">=", "threshold": 25, "label": "人员稳定性差", "mitigation": "排查组织文化/薪酬问题"}
     ],
     "risk_medium": [
-      {"indicator": "debt_ratio", "operator": ">=", "threshold": 50, "label": "负债率偏高"},
-      {"indicator": "gross_margin_below_avg", "operator": "==", "threshold": true, "label": "盈利能力偏弱"},
-      {"indicator": "equity_pledge", "operator": "==", "threshold": true, "label": "股权风险"},
-      {"indicator": "data_missing_rate", "operator": ">=", "threshold": 20, "label": "数据不完整"}
+      {"dim": "financial", "indicator": "debt_ratio", "operator": ">=", "threshold": 50, "label": "负债率偏高"},
+      {"dim": "financial", "indicator": "gross_margin_below_track_avg", "operator": "==", "threshold": true, "label": "盈利能力偏弱"},
+      {"dim": "financial", "indicator": "rd_expense_ratio", "operator": "<", "threshold": 3, "label": "创新投入不足"},
+      {"dim": "financial", "indicator": "ar_turnover_below_50pct_avg", "operator": "==", "threshold": true, "label": "回款能力偏弱"},
+      {"dim": "equity", "indicator": "controller_pledge_ratio_medium", "operator": "between", "threshold": [20, 50], "label": "部分股权质押"},
+      {"dim": "equity", "indicator": "top10_shareholder_total", "operator": "<", "threshold": 51, "label": "股权分散"},
+      {"dim": "legal", "indicator": "common_litigation_count_1y", "operator": ">=", "threshold": 5, "label": "诉讼多发"},
+      {"dim": "legal", "indicator": "annual_report_abnormal", "operator": "==", "threshold": true, "label": "合规意识偏弱"},
+      {"dim": "supply", "indicator": "capacity_utilization", "operator": "<", "threshold": 50, "label": "产能过剩"},
+      {"dim": "supply", "indicator": "collection_rate", "operator": "<", "threshold": 80, "label": "应收回款偏弱"},
+      {"dim": "hr", "indicator": "core_turnover_rate", "operator": ">=", "threshold": 15, "label": "核心人员流失风险"},
+      {"dim": "hr", "indicator": "rd_ratio_below_10_for_tech", "operator": "==", "threshold": true, "label": "研发实力偏弱"}
     ],
     "advantage": [
-      {"indicator": "market_rank", "operator": "<=", "threshold": 3, "label": "行业领先"},
-      {"indicator": "revenue_yoy", "operator": ">=", "threshold": 30, "label": "高速成长"},
-      {"indicator": "invention_ratio", "operator": ">=", "threshold": 60, "label": "技术壁垒强"},
-      {"indicator": "haier_deep_cooperation", "operator": "==", "threshold": true, "label": "生态协同优势"}
+      {"dim": "financial", "indicator": "revenue_yoy", "operator": ">=", "threshold": 30, "label": "高速成长"},
+      {"dim": "financial", "indicator": "net_margin", "operator": ">=", "threshold": 20, "label": "高盈利能力"},
+      {"dim": "financial", "indicator": "gross_margin_above_track_top3", "operator": "==", "threshold": true, "label": "毛利率领先"},
+      {"dim": "equity", "indicator": "controller_ratio", "operator": ">=", "threshold": 50, "label": "控制权稳固"},
+      {"dim": "equity", "indicator": "industrial_capital_backing", "operator": "==", "threshold": true, "label": "股东背景优势"},
+      {"dim": "legal", "indicator": "compliance_clean", "operator": "==", "threshold": true, "label": "合规良好"},
+      {"dim": "supply", "indicator": "capacity_utilization", "operator": "between", "threshold": [70, 95], "label": "产能健康"},
+      {"dim": "patent", "indicator": "invention_ratio", "operator": ">=", "threshold": 60, "label": "技术壁垒强"},
+      {"dim": "market", "indicator": "market_rank", "operator": "<=", "threshold": 3, "label": "行业领先"},
+      {"dim": "hr", "indicator": "avg_years_of_experience", "operator": ">=", "threshold": 10, "label": "团队经验丰富"},
+      {"dim": "hr", "indicator": "equity_incentive_core_coverage", "operator": ">=", "threshold": 80, "label": "激励机制完善"},
+      {"dim": "strategy", "indicator": "haier_deep_cooperation", "operator": "==", "threshold": true, "label": "生态协同优势"}
+    ]
+  },
+  "risk_scoring": {
+    "comment": "综合风险评分算法参数",
+    "base_score": 80,
+    "red_deduction": 15,
+    "yellow_deduction": 5,
+    "green_addition": 3,
+    "score_range": [0, 100],
+    "grades": [
+      {"min": 85, "max": 100, "grade": "A", "recommendation": "优质标的，建议推进投资"},
+      {"min": 70, "max": 84, "grade": "B", "recommendation": "良好标的，关注黄色风险并设置条款"},
+      {"min": 55, "max": 69, "grade": "C", "recommendation": "风险较高，必须先解决红色风险"},
+      {"min": 0, "max": 54, "grade": "D", "recommendation": "不建议投资，或需根本性改善"}
     ]
   },
   "report_config": {
-    "comment": "报告生成配置",
+    "comment": "投资决策汇报报告配置 — 严格按 PPT 模板 61854 结构（6 章 + 2 附录）",
+    "template_file": "架构文档/skills-prompt/公司分析模板_61854.pptx",
     "max_pages": 10,
     "chapters": [
-      {"key": "company_profile", "label": "企业基础画像"},
-      {"key": "overview", "label": "全维度核心数据概览"},
-      {"key": "dimension_analysis", "label": "单维度深度分析"},
-      {"key": "benchmark", "label": "行业对标分析"},
-      {"key": "advantages", "label": "核心优势与投资亮点"},
-      {"key": "risks", "label": "潜在风险与应对建议"},
-      {"key": "conclusion", "label": "核心结论与投资参考"}
+      {"key": "why_buy", "label": "一、为什么买", "slide": 3},
+      {"key": "what_buy", "label": "二、买什么", "slide": 4, "subsections": ["基本信息", "业务分析", "核心能力", "财务分析", "法律分析", "尽调核心结论"]},
+      {"key": "how_buy", "label": "三、怎么买", "slide": 5, "subsections": ["投资方案", "经营预测", "对赌目标", "风险控制", "股权架构说明"]},
+      {"key": "equity_transaction", "label": "附 1 交易股权架构", "slide": 6},
+      {"key": "equity_full_panel", "label": "附 2 完整股权架构", "slide": 7},
+      {"key": "how_operate", "label": "四、怎么经营", "slide": 8, "subsections": ["目标", "路径", "机制"]},
+      {"key": "timeline", "label": "五、时间表", "slide": 9},
+      {"key": "decisions", "label": "六、待决策事项", "slide": 10}
     ],
-    "benchmark_types": ["track_average", "track_top3", "same_round"],
-    "export_formats": ["md", "docx", "pdf"]
+    "benchmark_types": ["track_average", "track_top3", "same_round", "custom"],
+    "default_benchmark": "track_average",
+    "export_formats_available": ["md", "docx", "pptx", "pdf"],
+    "export_formats_default": ["md", "docx", "pptx"]
   },
   "chart_style": {
     "comment": "可视化样式配置",
     "color_scheme": {
-      "primary": "#2563eb",
-      "secondary": "#7c3aed",
+      "primary": "#1E2761",
+      "secondary": "#2563eb",
+      "accent": "#F97316",
       "success": "#22c55e",
       "warning": "#f59e0b",
       "danger": "#ef4444",
@@ -145,20 +226,64 @@
       "hr": "#8b5cf6",
       "market": "#0891b2",
       "supply": "#d97706",
-      "strategy": "#0d9488"
+      "strategy": "#0d9488",
+      "haier_blue": "#1E2761",
+      "internal_entity": "#1E2761",
+      "external_entity": "#6B7280",
+      "target_entity": "#F97316",
+      "new_entity": "#22C55E",
+      "dissolving_entity": "#EF4444"
     },
     "font": {
       "family": "SimHei",
       "title_size": 16,
       "label_size": 11,
-      "annotation_size": 9
+      "annotation_size": 9,
+      "ppt_title_size": 36,
+      "ppt_body_size": 16,
+      "ppt_footnote_size": 10
     },
     "figure": {
       "card_size": [6, 4],
       "overview_size": [16, 3],
       "detail_size": [14, 8],
       "radar_size": [10, 10],
+      "equity_chart_size": [12, 8],
+      "timeline_size": [14, 4],
       "dpi": 150
     }
+  },
+  "data_source_priority": {
+    "comment": "外部数据源获取优先级",
+    "priority_order": ["mcp", "skill", "web"],
+    "mcp_servers": {
+      "jingdata": {"dims": ["company_basic", "equity_funding"], "description": "鲸准"},
+      "qichacha": {"dims": ["company_basic", "legal_compliance"], "description": "企查查"},
+      "patent": {"dims": ["patent_tech"], "description": "专利网"},
+      "zhilian_boss": {"dims": ["human_resources"], "description": "招聘平台"},
+      "wind_dongfang": {"dims": ["financial_data", "market_operations"], "description": "Wind / 东财"},
+      "haier_industry": {"dims": ["industry", "strategy_planning"], "description": "海尔产业数据库"}
+    }
+  },
+  "encryption_channels": {
+    "comment": "内部保密数据加密通道配置",
+    "required_for_dims": ["financial_data", "equity_funding", "legal_compliance.internal", "company_team"],
+    "encryption_method": "AES-256",
+    "audit_log": "data/internal/access_audit.log"
+  },
+  "drill_down_config": {
+    "comment": "第三层深度明细钻取配置",
+    "drill_targets": [
+      {"dim": "financial_data", "md_file": "details/financial_detail.md", "include_charts": true, "include_raw_table": true},
+      {"dim": "equity_funding", "md_file": "details/equity_funding_detail.md", "include_charts": true, "include_raw_table": true},
+      {"dim": "legal_compliance", "md_file": "details/legal_compliance_detail.md", "include_charts": false, "include_raw_table": true},
+      {"dim": "patent_tech", "md_file": "details/patent_tech_detail.md", "include_charts": true, "include_raw_table": true},
+      {"dim": "human_resources", "md_file": "details/human_resources_detail.md", "include_charts": true, "include_raw_table": true},
+      {"dim": "market_operations", "md_file": "details/market_operations_detail.md", "include_charts": true, "include_raw_table": true},
+      {"dim": "supply_chain", "md_file": "details/supply_chain_detail.md", "include_charts": true, "include_raw_table": true},
+      {"dim": "company_basic", "md_file": "details/company_basic_detail.md", "include_charts": false, "include_raw_table": true},
+      {"dim": "industry", "md_file": "details/industry_detail.md", "include_charts": true, "include_raw_table": false},
+      {"dim": "future_planning", "md_file": "details/future_planning_detail.md", "include_charts": false, "include_raw_table": false}
+    ]
   }
 }

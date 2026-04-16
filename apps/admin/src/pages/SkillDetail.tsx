@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  Button, Card, Collapse, Descriptions, Empty, Form, Input, List, Modal, Popconfirm, Space,
+  Button, Card, Collapse, Descriptions, Empty, Form, Input, InputNumber, List, Modal, Popconfirm, Space,
   Tabs, Tag, Timeline, Upload, Select, Table, message,
 } from "antd";
 import {
@@ -365,6 +365,7 @@ export default function SkillDetail() {
       license: skill.license,
       compatibility: skill.compatibility,
       allowed_tools: skill.allowed_tools,
+      sort_order: skill.sort_order,
     });
     setEditModalOpen(true);
   };
@@ -489,9 +490,14 @@ export default function SkillDetail() {
                   <Descriptions.Item label="版本">{skill.version}</Descriptions.Item>
                   <Descriptions.Item label="分类">{skill.category ? (categories.find((c) => c.code === skill.category)?.label || skill.category) : "—"}</Descriptions.Item>
                   <Descriptions.Item label="标签">
-                    {skill.tags?.map((t) => <Tag key={t}>{t}</Tag>) || "—"}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4, rowGap: 6 }}>
+                      {skill.tags?.length
+                        ? skill.tags.map((t) => <Tag key={t} style={{ marginInlineEnd: 0 }}>{t}</Tag>)
+                        : "—"}
+                    </div>
                   </Descriptions.Item>
                   <Descriptions.Item label="下载量">{skill.downloads}</Descriptions.Item>
+                  <Descriptions.Item label="排序">{skill.sort_order}</Descriptions.Item>
                   <Descriptions.Item label="许可证">{skill.license || "—"}</Descriptions.Item>
                   <Descriptions.Item label="环境要求">{skill.compatibility || "—"}</Descriptions.Item>
                   <Descriptions.Item label="预授权工具" span={2}>
@@ -857,6 +863,9 @@ export default function SkillDetail() {
           </Form.Item>
           <Form.Item name="version" label="版本">
             <Input />
+          </Form.Item>
+          <Form.Item name="sort_order" label="排序" extra="数值越小越靠前">
+            <InputNumber style={{ width: "100%" }} min={0} />
           </Form.Item>
           <Form.Item name="tags" label="标签">
             <Select mode="tags" placeholder="输入标签后回车" />
