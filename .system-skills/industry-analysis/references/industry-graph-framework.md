@@ -173,3 +173,160 @@ L1（一级行业）
 3. **父子关系**：所有 parent_id 指向有效的上级节点
 4. **属性完整度**：L3 节点的必填属性覆盖率 ≥ 80%
 5. **数据合理性**：市场规模 > 0、增长率在 [-0.5, 5.0] 区间内、技术成熟度 1-5
+
+## 七、图谱可视化规范（chain.md 强制）
+
+产业链条图是报告 2.2 章节的核心视觉产物，采用**图 + 表双轨**：
+
+- **图（Mermaid）**：直觉传达层级结构与关键标签
+- **表（Markdown）**：紧跟图后，提供精确数据 + 溯源链接
+
+### 7.1 Mermaid 骨架（subgraph 分组）
+
+```mermaid
+graph LR
+  classDef l1 fill:#1a365d,color:#fff,stroke-width:3px,font-size:18px
+  classDef l2 fill:#2563eb,color:#fff,stroke-width:2px
+  classDef excellent  fill:#22c55e,stroke:#0a5c2a,color:#fff
+  classDef good       fill:#84cc16,stroke:#456309,color:#fff
+  classDef subhealthy fill:#f59e0b,stroke:#7a4a00,color:#fff
+  classDef unhealthy  fill:#dc2626,stroke:#7a1a1a,color:#fff
+
+  ROOT["{L1图标} {L1名称}"]:::l1
+
+  subgraph L2A [ {L2图标} {L2-A名称} ]
+    direction TB
+    N1["{L3图标} <b>{L3名称}</b><br/>{热度图标} {金额}亿 · {事件数}起 · {亮点?}<br/>🏢 {龙头1} · {龙头2}<br/>{风险/ESG 标签?}"]:::excellent
+    N2["..."]:::subhealthy
+  end
+
+  subgraph L2B [ {L2图标} {L2-B名称} ]
+    direction TB
+    N3["..."]:::good
+  end
+
+  ROOT --> L2A --> N1
+  L2A --> N2
+  ROOT --> L2B --> N3
+
+  subgraph LEG [图例]
+    direction LR
+    LG1[🟢 优质 90-100]:::excellent
+    LG2[🟡 良好 70-89]:::good
+    LG3[🟠 亚健康 50-69]:::subhealthy
+    LG4[🔴 不健康 0-49]:::unhealthy
+  end
+```
+
+### 7.2 节点标签 4 行格式（强制）
+
+```
+Row 1: {L3 行业图标} <b>{L3 名称}</b>
+Row 2: {融资热度图标} {金额}亿 · {事件数}起 · {亮点标签?}
+Row 3: 🏢 {龙头1} · {龙头2}   ←（无 → 填"—"）
+Row 4: {⚠️/🚨/🌱 风险或 ESG 标签?}   ←（按需，可省略）
+```
+
+### 7.3 图标语义规范
+
+| 维度 | 图标 | 含义 | 触发条件 |
+|------|------|------|---------|
+| **融资热度** | 🔥 | TOP 20% 活跃 | `funding_heat ≥ 4` 或金额排名前 20% |
+| | 💰 | 中等活跃 | 有融资但非头部 |
+| | 📉 | 冷淡 / 无新增 | 近窗口期 0 起 或金额 < 行业均值 30% |
+| **风险 / 合规** | 🚨 | 卡脖子 / 国产替代 | `import_dependency > 0.6` |
+| | ⚠️ | 薄弱环节 / 未验证 | 健康度 ≤ 亚健康 且商业化未成熟 |
+| | 🌱 | ESG / 智家重点 | 涉及绿色家电 / 碳足迹 / 循环经济 |
+| **L1 / L2 前缀**（按行业选用）| 🧬 生物/医疗 · 🧠 算法/软件 · 🏭 制造/硬件 · 📡 传感/硬件 · ⚡ 能源/新材料 · 🤖 具身智能/机器人 · 🚁 低空经济 · ⚕️ 医疗康复 · 🏥 医院/应用 · 🎮 消费级 · 🏢 企业/机构 | | 可按 L1 领域扩展 |
+| **亮点标签**（Row 2 尾部）| "Q1 峰值" · "CVC 入场" · "政策加持" · "首个 B 轮" · "并购整合" | | AI 基于 hotspots.signals 提取 |
+
+### 7.4 硬要求
+
+1. **图例必出**：`subgraph LEG [图例]` 四档颜色不可省略（首次阅读者定位依据）
+2. **L2 分组必 subgraph**：不得平铺所有 L3 到同一层级（失去产业链结构感）
+3. **classDef 色值**统一引用：`excellent #22c55e / good #84cc16 / subhealthy #f59e0b / unhealthy #dc2626`（与 `assets/graph-config.json.health_colors` 对齐）
+4. **无挂链龙头**填"—"，禁止留空（视觉留空=数据缺失，破坏对齐）
+5. **图后紧跟对照表**（见 `assets/industry-report-template.md` 2.2 节表结构），图给直觉、表给精确，缺一不可
+
+### 7.5 渲染降级策略（解决 Mermaid 跨平台兼容问题）
+
+**问题**：PPTX / Word / 多数企业 wiki / 未装插件的 VS Code 不支持 Mermaid，会暴露原始代码。
+
+**三级产物**（缺一不可）：
+
+| 优先级 | 产物 | 用途 | 兼容环境 |
+|--------|------|------|----------|
+| P1 | `visuals/chain.png` | 报告主显示 | ✅ 全部环境（PPTX/Word/MD/Web）|
+| P2 | `visuals/chain.md` | 源码备份 + 可编辑 | ✅ GitHub MD / VS Code+插件 |
+| P3 | `visuals/chain_ascii.md` | 终极兜底文本视图 | ✅ 任何文本环境（含纯文本终端）|
+
+**渲染流程**（按顺序执行）：
+
+```bash
+# 步骤 1：AI 生成 Mermaid 源码到 chain.md
+#         （含 classDef 着色 + 节点 4 行标签 + 图例）
+
+# 步骤 2：调 mmdc 渲染为 PNG（推荐用 npx，无需全局安装）
+npx -p @mermaid-js/mermaid-cli mmdc \
+    -i visuals/chain.md \
+    -o visuals/chain.png \
+    -b transparent \
+    -w 1600
+
+# 备用：若 mmdc 全局已装，直接用 mmdc -i ... -o ...
+# 备用：若 npx 不可用，降级到方案 B 仅输出 ASCII 视图
+
+# 步骤 3：同时生成 ASCII 兜底视图（结构化树）
+#         AI 基于 graph.json 直接生成 chain_ascii.md
+```
+
+**ASCII 兜底视图模板**（`visuals/chain_ascii.md`）：
+
+```
+🧬 {L1 名称}
+├─ 🏭 {L2-A 名称}
+│  ├─ 🟢 {L3-1 名称}    {金额}亿 / CAGR {x}% / 龙头：{企业1}·{企业2}
+│  ├─ 🟢 {L3-2 名称}    {金额}亿 / CAGR {x}% / 龙头：{企业1}·{企业2}
+│  ├─ 🟠 {L3-3 名称}    {金额}亿 / CAGR {x}% / 龙头：—
+│  └─ 🔴 {L3-N 名称}    ⚠️ 卡脖子 / 进口依赖 80%
+├─ 🧠 {L2-B 名称}
+│  └─ ...
+└─ 🏥 {L2-C 名称}
+   └─ ...
+
+颜色图例：🟢 优质(90+) · 🟡 良好(70-89) · 🟠 亚健康(50-69) · 🔴 不健康(<50)
+```
+
+ASCII 兜底**强制要求**：
+- 用 Box Drawing 字符 `├ │ └ ─` 体现层级
+- 健康度用 `🟢🟡🟠🔴` emoji 替代颜色
+- 每行节点跟一行简要数据（金额 / CAGR / 龙头 / 标签）
+- 末尾必含图例
+
+**报告引用规范**（见 `assets/industry-report-template.md` 2.2.A）：
+
+```markdown
+#### 2.2.A 产业三级图谱
+
+![{行业} 产业三级图谱](visuals/chain.png)
+
+> 💡 若上图无法显示，请查看下方 ASCII 视图或 Mermaid 源码：
+
+<details>
+<summary>📋 ASCII 文本视图（兜底）</summary>
+
+```
+{visuals/chain_ascii.md 内容}
+```
+
+</details>
+
+<details>
+<summary>📄 Mermaid 源码（可编辑）</summary>
+
+```mermaid
+{visuals/chain.md 内容}
+```
+
+</details>
+```
