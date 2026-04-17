@@ -1,0 +1,172 @@
+{
+  "meta": {
+    "description": "漏斗筛选参数预设配置。阶段 6 初筛 + 阶段 7 复筛默认值来源。",
+    "skill_version": "0.2.0",
+    "last_updated": "2026-04-17"
+  },
+  "initial_screening": {
+    "default": {
+      "veto_rules": [
+        {
+          "id": 1,
+          "name": "企业经营状态异常",
+          "condition": "survival_status_score == 0",
+          "description": "列入经营异常名录 / 清算",
+          "enabled_by_default": true
+        },
+        {
+          "id": 2,
+          "name": "重大行政处罚",
+          "condition": "admin_penalty_score == 0",
+          "description": "近 3 年 2 次及以上 / 重大处罚",
+          "enabled_by_default": true
+        },
+        {
+          "id": 3,
+          "name": "重大司法涉诉",
+          "condition": "litigation_score == 0",
+          "description": "近 3 年 2 次及以上民事 / 刑事涉诉",
+          "enabled_by_default": true
+        },
+        {
+          "id": 4,
+          "name": "资不抵债",
+          "condition": "debt_ratio >= 1.0",
+          "description": "资产负债率 >= 100%",
+          "enabled_by_default": true
+        },
+        {
+          "id": 5,
+          "name": "资产负债率过高",
+          "condition": "debt_ratio >= 0.80",
+          "description": "资产负债率 >= 80%",
+          "enabled_by_default": false
+        }
+      ],
+      "base_thresholds": {
+        "high_growth_track": {
+          "indicator": "revenue_growth_rate",
+          "min_value": 0.10,
+          "description": "高成长赛道营收增长率 >= 10%"
+        },
+        "hardtech_track": {
+          "indicator": "rd_investment_ratio",
+          "min_value": 0.05,
+          "description": "硬科技赛道研发投入占比 >= 5%"
+        },
+        "hardtech_frontier": {
+          "indicator": "rd_investment_ratio",
+          "min_value": 0.10,
+          "description": "硬科技前沿赛道（脑机/氢能等）研发投入占比 >= 10%"
+        },
+        "mature_track": {
+          "indicator": "revenue_scale_percentile",
+          "min_value": 0.50,
+          "description": "成熟赛道营收规模分位 >= 前 50%"
+        }
+      },
+      "missing_rate_max": 0.30,
+      "retain_rate_target": 0.65
+    }
+  },
+  "advanced_screening": {
+    "default": {
+      "sort_weights": {
+        "total_score": 0.70,
+        "growth_potential": 0.15,
+        "technology_barrier": 0.15
+      },
+      "sort_weights_alternatives": {
+        "pure_total": { "total_score": 1.00 },
+        "tech_focused": { "total_score": 0.50, "technology_barrier": 0.30, "rd_capability": 0.20 },
+        "growth_focused": { "total_score": 0.50, "growth_potential": 0.30, "revenue_growth": 0.20 },
+        "ecosystem_focused": { "total_score": 0.50, "cooperation_score": 0.30, "growth_potential": 0.20 }
+      },
+      "hard_thresholds": {
+        "total_score": 80,
+        "technology_score": 10,
+        "enterprise_score": null,
+        "description": "默认：综合分 >= 80 且 技术分 >= 10",
+        "strict_mode_alternative": { "total_score": 80, "technology_score": 30, "note": "严格模式：仅保留技术满分标的" }
+      },
+      "dimension_min_scores": {
+        "technology_model_total": 10,
+        "enterprise_financial_health": 4,
+        "enterprise_compliance": 6
+      },
+      "scarcity_bonus": {
+        "enabled": true,
+        "bonus_value": 5,
+        "sources": ["产业图谱产业链短板标注"]
+      },
+      "manual_review_modes": [
+        { "id": 1, "name": "自动执行", "description": "跳过人工复核，完全按量化结果" },
+        { "id": 2, "name": "展示 TOP 列表等用户标注", "description": "默认模式：展示排序后 TOP N 等待标注", "default": true },
+        { "id": 3, "name": "逐家复核", "description": "每家企业独立展示评分详情" }
+      ],
+      "review_labels": [
+        { "id": 1, "label": "重点关注", "action": "优先推荐，排名优先" },
+        { "id": 2, "label": "待调研", "action": "暂保留，自动加入储备仓" },
+        { "id": 3, "label": "淘汰", "action": "直接淘汰，标注人工意见" },
+        { "id": 4, "label": "放入储备仓", "action": "转入阶段 11 孵化观察" }
+      ],
+      "retain_rate_target": 0.25
+    }
+  },
+  "reserve_trigger_rules": {
+    "initial_missing_data": {
+      "condition": "missing_rate 30%-50%",
+      "action": "建议加入储备仓，定期获取补充数据"
+    },
+    "initial_threshold_near_miss": {
+      "condition": "营收增长率 8-10%（差 2 个点以内）",
+      "action": "建议加入储备仓，下季度重评"
+    },
+    "advanced_score_near_miss": {
+      "condition": "综合分 70-80 分",
+      "action": "建议加入储备仓，等待分数突破 80"
+    },
+    "advanced_review_pending": {
+      "condition": "人工复核标注 '待调研'",
+      "action": "自动加入储备仓"
+    },
+    "low_ma_intent_high_score": {
+      "condition": "并购意向度 低 + 综合分 >= 80",
+      "action": "建议加入储备仓，等待时机"
+    }
+  },
+  "international_risk_rules": {
+    "mandatory": true,
+    "note": "阶段 1.4 国际性企业风险评估 - 4 子项强制",
+    "subitems": [
+      {
+        "id": 1,
+        "name": "监管要求",
+        "trigger": "被列入未经验证名单 / 实体清单",
+        "level": "red",
+        "action": "红色预警 + 人工复核"
+      },
+      {
+        "id": 2,
+        "name": "反垄断政策",
+        "trigger": "近 3 年有反垄断调查 / 处罚",
+        "level": "red",
+        "action": "红色预警"
+      },
+      {
+        "id": 3,
+        "name": "地缘政治",
+        "trigger": "涉及敏感技术 / 数据跨境（GDPR / 中国数据安全法）",
+        "level": "red",
+        "action": "红色预警"
+      },
+      {
+        "id": 4,
+        "name": "过往案例舆情",
+        "trigger": "近 3 年重大负面舆情未结案",
+        "level": "yellow",
+        "action": "黄色预警"
+      }
+    ]
+  }
+}

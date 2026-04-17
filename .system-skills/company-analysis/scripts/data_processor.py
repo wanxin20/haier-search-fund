@@ -4,7 +4,7 @@
 完成数据清洗、整合，为后续分析与展示奠定基础。
 
 使用方式：
-    # MCP / 外部数据接入（优先级：MCP > Skill > Web）
+    # 数据接入（优先级：用户数据 > MCP > Skill > Web）
     python data_processor.py ingest-mcp --company "XX公司" --credit-code "91..." \
         --sources "jingdata,qichacha,patent" --output data/external/
 
@@ -131,7 +131,7 @@ def ingest_mcp(
     sources: list[str],
     output_dir: Path,
 ) -> dict[str, Any]:
-    """通过 MCP / Skill / Web 优先级协议接入外部数据。
+    """按「用户数据 > MCP > Skill > Web」优先级接入数据。
 
     注：实际 MCP 调用由上层 AI 通过 mcp__* 工具直接执行，
     本脚本负责组织请求清单与落盘结构。
@@ -595,7 +595,7 @@ def check_consistency(data: dict[str, Any]) -> dict[str, Any]:
         report["conflicts"].append({
             "field": "company_name",
             "variants": name_variants,
-            "recommendation": "按冲突处理策略: 内部数据优先 / 时间最新优先 / 权威来源优先",
+            "recommendation": "按冲突处理策略: 用户数据优先 > 内部数据优先 > 外部数据 / 时间最新优先 / 权威来源优先",
         })
 
     return report

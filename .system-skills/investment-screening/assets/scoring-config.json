@@ -1,34 +1,65 @@
 {
+  "meta": {
+    "description": "投资标的筛选智能体评分模型配置。支持 4 套预设模板 + 行业专属派生保存。",
+    "skill_version": "0.2.0",
+    "last_updated": "2026-04-17"
+  },
   "model_weights": {
-    "comment": "三大模型默认权重配置（总分 100 分）",
+    "comment": "三大模型权重模板。标准总分 100；集团生态模板总分 110（突破 10 分上限）。",
     "default": {
       "enterprise": 60,
       "technology": 30,
-      "cooperation": 10
+      "cooperation": 10,
+      "total_max": 100
     },
     "presets": {
-      "hard_tech": {
+      "standard": {
+        "label": "标准配置",
+        "enterprise": 60,
+        "technology": 30,
+        "cooperation": 10,
+        "total_max": 100,
+        "applicable_tracks": ["通用赛道"]
+      },
+      "hardtech": {
         "label": "硬科技赛道",
         "enterprise": 50,
         "technology": 40,
-        "cooperation": 10
+        "cooperation": 10,
+        "total_max": 100,
+        "applicable_tracks": ["生物医疗", "工业机器人", "半导体材料", "AI 芯片"]
       },
       "light_asset": {
         "label": "轻资产/服务赛道",
         "enterprise": 70,
         "technology": 20,
-        "cooperation": 10
+        "cooperation": 10,
+        "total_max": 100,
+        "applicable_tracks": ["跨境服务", "社区智能服务", "垂直 SaaS"]
       },
       "group_ecosystem": {
         "label": "集团生态重点",
         "enterprise": 50,
         "technology": 30,
-        "cooperation": 20
+        "cooperation": 20,
+        "total_max": 110,
+        "warning": "⚠️ 总分上限 110 分（突破 10 分上限），报告封面必须标注",
+        "applicable_tracks": ["集团战略协同赛道", "智能家居生态", "海尔智家相关"]
       }
+    },
+    "focus_domain_presets": {
+      "comment": "7 大重点领域的推荐模板（阶段 4.1 默认值自动推荐依据）",
+      "embodied_ai": { "label": "具身智能", "recommend": "hardtech" },
+      "bci": { "label": "脑机接口", "recommend": "hardtech", "alt": "group_ecosystem" },
+      "low_altitude": { "label": "低空经济", "recommend": "hardtech" },
+      "new_materials": { "label": "新材料", "recommend": "standard", "alt": "hardtech" },
+      "new_energy": { "label": "新能源", "recommend": "standard" },
+      "hydrogen_fusion": { "label": "氢能核聚变能", "recommend": "hardtech" },
+      "healthcare": { "label": "大健康", "recommend": "standard", "alt": "hardtech" }
     }
   },
   "enterprise_model": {
-    "comment": "企业定量评价模型维度配置",
+    "comment": "企业定量评价模型维度配置（15 核心指标 + 5 扩展加分）",
     "dimensions": {
       "operation": {
         "label": "经营能力",
@@ -55,10 +86,49 @@
         "max_score": 12,
         "indicators": ["admin_penalty", "litigation", "business_status"]
       }
+    },
+    "extended_bonus_indicators": {
+      "comment": "扩展加分项（阶段 2.1 可选启用）",
+      "industry_concentration": {
+        "label": "行业集中度",
+        "belong_to_dimension": "industry_position",
+        "max_bonus": 2,
+        "description": "CR5>=70% 且企业前 5 = +2；CR5<30% 分散市场且企业前 3 = +1",
+        "recommended_for": ["新材料", "新能源", "成熟赛道"]
+      },
+      "domestic_substitution_rate": {
+        "label": "国产化率",
+        "belong_to_dimension": "industry_position",
+        "max_bonus": 2,
+        "description": "国产化率 >=70% = +2；50-70% = +1.5；30-50% = +1；主导国产替代项目 +1",
+        "recommended_for": ["战略新兴", "硬科技"],
+        "mandatory_for": ["战略新兴", "硬科技前沿"]
+      },
+      "academician_count": {
+        "label": "院士数量",
+        "belong_to_dimension": "technology_rd_capability",
+        "max_bonus": 2,
+        "description": "核心团队含院士 >=1 = +2；含国家千人/长江学者 >=1 = +1",
+        "recommended_for": ["脑机接口", "氢能核聚变", "前沿新兴赛道"]
+      },
+      "special_qualification": {
+        "label": "特有资质",
+        "belong_to_dimension": "compliance",
+        "max_bonus": 2,
+        "description": "稀缺行业牌照（NMPA III 类 / 适航证 / 核安全许可）= +2；国家级实验室资质 = +1",
+        "recommended_for": ["大健康", "低空经济", "核能"]
+      },
+      "breakthrough_innovation": {
+        "label": "特别突破",
+        "belong_to_dimension": "technology_tech_barrier",
+        "max_bonus": 3,
+        "description": "国家级重大科技突破 / 国际首创 = +3；行业首创 / 单项冠军 = +1.5",
+        "recommended_for": ["前沿新兴赛道"]
+      }
     }
   },
   "technology_model": {
-    "comment": "技术定量评价模型维度配置",
+    "comment": "技术定量评价模型维度配置（10 项指标）",
     "dimensions": {
       "rd_capability": {
         "label": "技术研发能力",
@@ -84,43 +154,79 @@
         "weight_pct": 23.3,
         "indicators": ["patent_geo_coverage", "core_tech_iteration"]
       }
+    },
+    "light_tech_track_reduction": {
+      "comment": "轻技术赛道（跨境服务/社区服务）可裁剪的指标",
+      "可裁剪指标": ["standard_participation", "core_tech_iteration", "patent_geo_coverage"],
+      "权重释放到": "企业模型-市场占有率 / 头部客户占比"
     }
   },
   "cooperation_model": {
-    "comment": "集团合作关系量化赋分配置",
-    "max_score": 10,
+    "comment": "集团合作关系量化赋分（标准模板 10 分上限，集团生态模板 20 分上限）",
+    "max_score_default": 10,
+    "max_score_group_ecosystem": 20,
     "levels": {
-      "deep_holding": {"label": "深度控股合作", "score": 10, "criteria": "持股>50%/第一大股东"},
-      "strategic_ma": {"label": "战略并购合作", "score": 8, "criteria": "控制权/持股20%-50%"},
-      "deep_ecosystem": {"label": "深度生态合作", "score_range": [6, 7], "criteria": "项目≥3个/合作≥2年"},
-      "normal_ecosystem": {"label": "普通生态合作", "score_range": [4, 5], "criteria": "项目1-2个/合作<2年"},
-      "potential": {"label": "潜在合作企业", "score_range": [2, 3], "criteria": "有业务往来无协议"},
-      "none": {"label": "无合作关系", "score": 0, "criteria": "无任何合作"}
+      "deep_holding": { "label": "深度控股合作", "score": 10, "criteria": "持股>50%/第一大股东" },
+      "strategic_ma": { "label": "战略并购合作", "score": 8, "criteria": "控制权/持股20%-50%" },
+      "deep_ecosystem": { "label": "深度生态合作", "score_range": [6, 7], "criteria": "项目>=3个/合作>=2年" },
+      "normal_ecosystem": { "label": "普通生态合作", "score_range": [4, 5], "criteria": "项目1-2个/合作<2年" },
+      "potential": { "label": "潜在合作企业", "score_range": [2, 3], "criteria": "有业务往来无协议" },
+      "none": { "label": "无合作关系", "score": 0, "criteria": "无任何合作" }
     },
-    "expiry_years": 3
+    "expiry_years": 3,
+    "expiry_rule": "超过 3 年无合作更新自动下调一级",
+    "haier_smart_home_special": {
+      "comment": "海尔智家专项（涉及智能家电/家居强制触发，阶段 3.3）",
+      "mandatory_when": ["smart_home", "智能家居", "智能家电", "家庭场景"],
+      "bonus_max": 2,
+      "subitems": {
+        "green_appliance": { "label": "绿色家电", "bonus_max": 0.8, "criteria": "绿色产品认证 / 节能 1 级" },
+        "carbon_footprint": { "label": "碳足迹", "bonus_max": 0.6, "criteria": "披露 + 年度改善 >=10%" },
+        "circular_economy": { "label": "循环经济", "bonus_max": 0.6, "criteria": "回收率 >=50% / 参与行业回收" }
+      }
+    }
   },
-  "funnel_config": {
-    "comment": "漏斗筛选配置",
-    "initial_screening": {
-      "veto_indicators": [
-        {"indicator": "business_status", "threshold": 0, "label": "经营状态异常"},
-        {"indicator": "admin_penalty", "threshold": 0, "label": "重大行政处罚"},
-        {"indicator": "litigation", "threshold": 0, "label": "重大司法涉诉"},
-        {"indicator": "debt_ratio_pct", "threshold": 80, "operator": ">=", "label": "资产负债率过高"}
-      ],
-      "data_missing_rate_max": 0.3,
-      "expected_pass_rate": [0.6, 0.7]
-    },
-    "advanced_screening": {
-      "default_score_threshold": 80,
-      "default_tech_threshold": 10,
-      "sort_weights": {
-        "total_score": 0.7,
-        "growth_potential": 0.15,
-        "tech_barrier": 0.15
+  "indicator_thresholds": {
+    "comment": "指标阈值库（阶段 4.2 可修改）",
+    "default_thresholds": {
+      "revenue_growth": {
+        "standard": { ">=0.50": 10, "0.30-0.50": 8, "0.10-0.30": 6, "0.00-0.10": 4, "<0": 0 },
+        "early_stage_adapted": { ">=0.30": 10, "0.15-0.30": 8, "0.05-0.15": 6, "0.00-0.05": 4, "<0": 0 }
       },
-      "scarcity_bonus": 5,
-      "expected_pass_rate": [0.2, 0.3]
+      "rd_investment_ratio": {
+        "standard": { ">=0.15": 10, "0.10-0.15": 8, "0.05-0.10": 6, "0.03-0.05": 4, "<0.03": 2 },
+        "hardtech_frontier": { ">=0.20": 10, "0.15-0.20": 8, "0.10-0.15": 6, "0.05-0.10": 4, "<0.05": 2 }
+      },
+      "debt_ratio": {
+        "standard": { "0.30-0.50": 10, "0.20-0.30|0.50-0.60": 8, "0.10-0.20|0.60-0.70": 6, "<0.10|>=0.70": 4, "insolvent": 0 }
+      }
+    }
+  },
+  "scoring_methods": {
+    "comment": "阶段 4.3 评分方式",
+    "methods": {
+      "linear": { "label": "线性评分", "description": "y = kx + b，连续数值线性映射" },
+      "stepwise": { "label": "阶梯评分", "description": "按阈值分段" },
+      "percentile": { "label": "分位数评分", "description": "按赛道内分布分位" },
+      "hybrid": { "label": "混合模式", "description": "财务用阈值阶梯 + 规模用赛道分位数", "default": true }
+    }
+  },
+  "default_value_strategies": {
+    "comment": "阶段 2.3 缺省值处理策略",
+    "strategies": {
+      "track_average": { "label": "赛道均值", "description": "按该赛道同指标均值赋值", "default": true },
+      "fixed_value": { "label": "固定值 4 分", "description": "统一赋 4 分（中间值）" },
+      "remove_sample": { "label": "从样本剔除", "description": "缺省企业不进入评分" },
+      "custom": { "label": "自定义", "description": "用户指定混合策略" }
+    }
+  },
+  "dimension_min_scores": {
+    "comment": "阶段 2.4 单维度最低得分要求",
+    "enabled_by_default": ["technology_model_total", "enterprise_financial_health"],
+    "thresholds": {
+      "technology_model_total": 10,
+      "enterprise_financial_health": 4,
+      "enterprise_compliance": 6
     }
   },
   "chart_style": {
@@ -132,7 +238,10 @@
       "highlight": "#dc2626",
       "warning": "#f59e0b",
       "pass": "#22c55e",
-      "fail": "#ef4444"
+      "fail": "#ef4444",
+      "high_intent": "#dc2626",
+      "medium_intent": "#f59e0b",
+      "low_intent": "#22c55e"
     },
     "font": {
       "family": "SimHei",
@@ -151,6 +260,25 @@
       "line_width": 2,
       "company_color": "#2563eb",
       "average_color": "#94a3b8"
+    }
+  },
+  "templates": {
+    "comment": "行业专属模板派生保存区（阶段 4.5）。初始为空，用户保存的模板会追加至此。",
+    "examples": {
+      "人工智能_专属模板_示例": {
+        "base_template": "hardtech",
+        "modifications": {
+          "enterprise": 48,
+          "technology": 42,
+          "cooperation": 10,
+          "enabled_extended_indicators": ["domestic_substitution_rate", "academician_count", "breakthrough_innovation"],
+          "custom_indicators_note": "可追加 GPU 算力规模 / 大模型参数量等"
+        },
+        "total_max": 100,
+        "created_at": "2026-04-17",
+        "created_by": "user",
+        "usage_count": 0
+      }
     }
   }
 }

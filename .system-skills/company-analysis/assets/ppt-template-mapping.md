@@ -1,8 +1,10 @@
 # PPT 模板 61854 字段映射表
 
-本文档定义 **10 维度数据 ↔ PPT 模板 `公司分析模板_61854.pptx` 6 章 + 2 附录** 的精确字段映射关系。
+本文档定义 **10 维度数据 ↔ 投资决策汇报 PPT 模板（6 章 + 2 附录）** 的精确字段映射关系。
 
 用于 `scripts/ppt_generator.py` 按规则自动填充 PPT。
+
+> 📌 **PPT 模板路径**：由 `references/ppt-template-guide.md` §零统一管理（变量 `{PPT_TEMPLATE_PATH}`）。本映射表不直接引用物理路径。
 
 ---
 
@@ -360,9 +362,9 @@ python scripts/ppt_generator.py prepare \
 参考 `.system-skills/pptx/SKILL.md` 与 `.system-skills/pptx/editing.md`：
 
 ```bash
-# a) 解包模板
+# a) 解包模板（{PPT_TEMPLATE_PATH} 见 references/ppt-template-guide.md §零）
 python .system-skills/pptx/scripts/office/unpack.py \
-  架构文档/skills-prompt/公司分析模板_61854.pptx unpacked/
+  {PPT_TEMPLATE_PATH} unpacked/
 
 # b) 基于 output/ppt_text_map.json 使用 Edit 工具逐条替换 unpacked/ppt/slides/slide*.xml 中的占位符
 
