@@ -155,13 +155,17 @@ def _to_detail_response(s: Skill) -> SkillDetailResponse:
     )
 
 
-def _to_version_item(v: SkillVersion) -> SkillVersionItem:
-    """将 SkillVersion ORM 对象转换为列表项响应。"""
+def _to_version_item(v: SkillVersion, current_version: str | None = None) -> SkillVersionItem:
+    """将 SkillVersion ORM 对象转换为列表项响应。
+
+    current_version 用于标识列表中哪一条是当前线上版本（版本号匹配）。
+    """
     return SkillVersionItem(
         id=str(v.id),
         version=v.version,
         description=v.description,
         status=v.status,
+        is_current=bool(current_version) and v.version == current_version,
         file_count=len(v.files),
         reviewer_id=str(v.reviewer_id) if v.reviewer_id else None,
         review_comment=v.review_comment,
@@ -635,6 +639,24 @@ async def approve_version(
     return _to_detail_response(s)
 
 
+@router.post("/{skill_id}/versions/{version_id}/restore")
+async def restore_version(
+    skill_id: UUID,
+    version_id: UUID,
+    reviewer: User = Depends(require_role(UserRole.ADMIN, UserRole.SUPER_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+) -> SkillDetailResponse:
+    """回退到历史版本 — 用目标 ARCHIVED 版本数据覆盖当前技能。仅管理员。
+
+    回退后会自动将原当前版本保留在历史中（若尚未存在快照），后台重新生成时间线。
+    """
+    s: Skill = await SkillService.restore_version(
+        db, skill_id, version_id, reviewer.id,
+    )
+    await _enqueue_timeline_if_needed(s, db)
+    return _to_detail_response(s)
+
+
 @router.post("/{skill_id}/versions/{version_id}/reject")
 async def reject_version(
     skill_id: UUID,
@@ -675,7 +697,7 @@ async def list_skill_versions(
     skill: Skill = await SkillService.get_skill(db, skill_id)
     versions: list[SkillVersion] = await SkillService.list_versions(db, skill_id)
     return SkillVersionListResponse(
-        items=[_to_version_item(v) for v in versions],
+        items=[_to_version_item(v, skill.version) for v in versions],
         current_version=skill.version,
     )
 

@@ -195,6 +195,7 @@ class SkillVersionItem(BaseModel):
     version: str
     description: str | None = None
     status: str                        # pending / archived / rejected
+    is_current: bool = False           # 是否为当前线上版本（与 skills.version 匹配）
     file_count: int = 0
     reviewer_id: str | None = None
     review_comment: str | None = None

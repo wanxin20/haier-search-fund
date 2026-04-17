@@ -29,6 +29,7 @@ import {
   updateSkill,
   uploadNewVersion,
   approveVersion,
+  restoreVersion,
   rejectVersion,
   withdrawVersion,
   listSkillVersions,
@@ -321,6 +322,21 @@ export default function SkillDetail() {
     } catch (err) {
       message.error(
         (err as AxiosError<ApiErrorResponse>).response?.data?.message || "撤回失败",
+      );
+    }
+  };
+
+  /** 切换到指定历史版本 */
+  const handleRestoreVersion = async (versionId: string) => {
+    if (!id) return;
+    try {
+      await restoreVersion(id, versionId);
+      message.success("已切换到该版本");
+      fetchSkill();
+      fetchVersions();
+    } catch (err) {
+      message.error(
+        (err as AxiosError<ApiErrorResponse>).response?.data?.message || "切换失败",
       );
     }
   };
@@ -777,8 +793,13 @@ export default function SkillDetail() {
                     {
                       title: "版本号",
                       dataIndex: "version",
-                      width: 120,
-                      render: (v: string) => <Tag>v{v}</Tag>,
+                      width: 160,
+                      render: (v: string, record: SkillVersionRecord) => (
+                        <Space size={4}>
+                          <Tag>v{v}</Tag>
+                          {record.is_current && <Tag color="green">当前</Tag>}
+                        </Space>
+                      ),
                     },
                     {
                       title: "状态",
@@ -808,7 +829,7 @@ export default function SkillDetail() {
                     },
                     {
                       title: "操作",
-                      width: 160,
+                      width: 180,
                       render: (_: unknown, record: SkillVersionRecord) => (
                         <Space>
                           <Button
@@ -822,6 +843,21 @@ export default function SkillDetail() {
                             <Popconfirm title="确认撤回？" okText="确认" cancelText="取消" onConfirm={() => handleWithdrawVersion(record.id)}>
                               <Button type="link" size="small" danger>
                                 撤回
+                              </Button>
+                            </Popconfirm>
+                          )}
+                          {record.status === "archived"
+                            && !record.is_current
+                            && hasPermission("skill:review") && (
+                            <Popconfirm
+                              title="确认切换到此版本？"
+                              description="当前版本会保留在历史记录中。"
+                              okText="确认切换"
+                              cancelText="取消"
+                              onConfirm={() => handleRestoreVersion(record.id)}
+                            >
+                              <Button type="link" size="small">
+                                切换到此版本
                               </Button>
                             </Popconfirm>
                           )}

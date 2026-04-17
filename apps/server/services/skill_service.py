@@ -21,7 +21,7 @@ from uuid import UUID
 import yaml
 from unrar.cffi.rarfile import BadRarFile, RarFile
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.server.middleware.errors import (
@@ -922,38 +922,45 @@ class SkillService:
         skill: Skill = await SkillService.get_skill(db, skill_id)
         pending: SkillVersion = await SkillService._get_pending_version(db, skill_id, version_id)
 
-        # ── 1. 快照当前版本 ──
-        snapshot_time = skill.updated_at
-        archived: SkillVersion = SkillVersion(
-            skill_id=skill.id,
-            version=skill.version,
-            content=skill.content,
-            description=skill.description,
-            license=skill.license,
-            compatibility=skill.compatibility,
-            allowed_tools=skill.allowed_tools,
-            category=skill.category,
-            tags=skill.tags,
-            workflow_timeline=skill.workflow_timeline,
-            status=SkillVersionStatus.ARCHIVED,
-            published_at=snapshot_time,
+        # ── 1. 快照当前版本（幂等：同 (skill_id, version) 已存在则跳过） ──
+        # 回退后再 approve 新版本时，当前版本可能已作为 ARCHIVED 存在于 skill_versions
+        # 中，避免触发 UNIQUE(skill_id, version) 冲突
+        existing_stmt = select(SkillVersion).where(
+            SkillVersion.skill_id == skill.id,
+            SkillVersion.version == skill.version,
         )
-        db.add(archived)
-        await db.flush()
-
-        # 复制当前附件到快照
-        for f in skill.files:
-            vf: SkillVersionFile = SkillVersionFile(
-                version_id=archived.id,
-                file_type=f.file_type,
-                file_path=f.file_path,
-                file_name=f.file_name,
-                content=f.content,
-                storage_key=f.storage_key,
-                mime_type=f.mime_type,
-                size=f.size,
+        existing_result = await db.execute(existing_stmt)
+        existing_snapshot: SkillVersion | None = existing_result.scalar_one_or_none()
+        if existing_snapshot is None:
+            snapshot_time = skill.updated_at
+            archived: SkillVersion = SkillVersion(
+                skill_id=skill.id,
+                version=skill.version,
+                content=skill.content,
+                description=skill.description,
+                license=skill.license,
+                compatibility=skill.compatibility,
+                allowed_tools=skill.allowed_tools,
+                category=skill.category,
+                tags=skill.tags,
+                workflow_timeline=skill.workflow_timeline,
+                status=SkillVersionStatus.ARCHIVED,
+                published_at=snapshot_time,
             )
-            db.add(vf)
+            db.add(archived)
+            await db.flush()
+
+            for f in skill.files:
+                db.add(SkillVersionFile(
+                    version_id=archived.id,
+                    file_type=f.file_type,
+                    file_path=f.file_path,
+                    file_name=f.file_name,
+                    content=f.content,
+                    storage_key=f.storage_key,
+                    mime_type=f.mime_type,
+                    size=f.size,
+                ))
 
         # ── 2. 覆盖 skills 主表 ──
         skill.version = pending.version
@@ -967,8 +974,7 @@ class SkillService:
         skill.workflow_timeline = []  # 清空，后台重新生成
 
         # ── 3. 替换 skill_files ──
-        for f in list(skill.files):
-            await db.delete(f)
+        await db.execute(delete(SkillFile).where(SkillFile.skill_id == skill.id))
 
         # PENDING 版本附件复制到 skill_files
         for vf in pending.files:
@@ -1000,6 +1006,112 @@ class SkillService:
         logger.info(
             "版本审核通过: slug=%s, %s → %s",
             skill.slug, archived.version, pending.version,
+        )
+        skill._need_timeline = bool(skill.content and skill.content.strip())  # type: ignore[attr-defined]
+        return skill
+
+    @staticmethod
+    async def restore_version(
+        db: AsyncSession,
+        skill_id: UUID,
+        version_id: UUID,
+        operator_id: UUID,
+    ) -> Skill:
+        """回退到历史版本 — 用目标 ARCHIVED 版本数据覆盖当前 skills 主表和附件。
+
+        约束：
+        - 目标版本必须是 ARCHIVED 状态（PENDING/REJECTED 不允许作为回退目标）
+        - 目标版本号不能等于当前版本号
+        流程：
+        1. 若当前版本在 skill_versions 中无快照（极少数情况：从未 approve 过），则补一条 ARCHIVED 快照
+        2. 用目标版本数据覆盖 skills 主表
+        3. 替换 skill_files 为目标版本附件
+        4. 清空 workflow_timeline，标记后台重新生成
+        目标版本自身不修改（保留原始审核信息）。
+        """
+        skill: Skill = await SkillService.get_skill(db, skill_id)
+        target: SkillVersion = await SkillService.get_version(db, skill_id, version_id)
+
+        if target.status != SkillVersionStatus.ARCHIVED:
+            raise BusinessError(
+                code="INVALID_RESTORE_TARGET",
+                message="仅可回退到历史版本（archived），待审核或已驳回版本不可作为回退目标",
+            )
+        if target.version == skill.version:
+            raise BusinessError(
+                code="ALREADY_CURRENT_VERSION",
+                message="目标版本已是当前版本，无需回退",
+            )
+
+        previous_version: str = skill.version
+
+        # ── 1. 确保当前版本存在快照（幂等） ──
+        existing_stmt = select(SkillVersion).where(
+            SkillVersion.skill_id == skill.id,
+            SkillVersion.version == skill.version,
+        )
+        existing_result = await db.execute(existing_stmt)
+        existing_snapshot: SkillVersion | None = existing_result.scalar_one_or_none()
+        if existing_snapshot is None:
+            snapshot: SkillVersion = SkillVersion(
+                skill_id=skill.id,
+                version=skill.version,
+                content=skill.content,
+                description=skill.description,
+                license=skill.license,
+                compatibility=skill.compatibility,
+                allowed_tools=skill.allowed_tools,
+                category=skill.category,
+                tags=skill.tags,
+                workflow_timeline=skill.workflow_timeline,
+                status=SkillVersionStatus.ARCHIVED,
+                published_at=skill.updated_at,
+            )
+            db.add(snapshot)
+            await db.flush()
+            for f in skill.files:
+                db.add(SkillVersionFile(
+                    version_id=snapshot.id,
+                    file_type=f.file_type,
+                    file_path=f.file_path,
+                    file_name=f.file_name,
+                    content=f.content,
+                    storage_key=f.storage_key,
+                    mime_type=f.mime_type,
+                    size=f.size,
+                ))
+
+        # ── 2. 覆盖 skills 主表 ──
+        skill.version = target.version
+        skill.content = target.content
+        skill.description = target.description
+        skill.license = target.license
+        skill.compatibility = target.compatibility
+        skill.allowed_tools = target.allowed_tools
+        skill.category = target.category or skill.category
+        skill.tags = target.tags or skill.tags
+        skill.workflow_timeline = []  # 清空，后台重新生成
+
+        # ── 3. 替换 skill_files ──
+        await db.execute(delete(SkillFile).where(SkillFile.skill_id == skill.id))
+        for vf in target.files:
+            db.add(SkillFile(
+                skill_id=skill.id,
+                file_type=vf.file_type,
+                file_path=vf.file_path,
+                file_name=vf.file_name,
+                content=vf.content,
+                storage_key=vf.storage_key,
+                mime_type=vf.mime_type,
+                size=vf.size,
+            ))
+
+        await db.flush()
+        await db.refresh(skill, ["files", "updated_at"])
+
+        logger.info(
+            "版本回退: slug=%s, %s → %s (操作人=%s)",
+            skill.slug, previous_version, target.version, operator_id,
         )
         skill._need_timeline = bool(skill.content and skill.content.strip())  # type: ignore[attr-defined]
         return skill
@@ -1071,16 +1183,24 @@ class SkillService:
     async def list_versions(
         db: AsyncSession, skill_id: UUID,
     ) -> list[SkillVersion]:
-        """查询技能版本列表（按 created_at 降序，包含所有状态）。
+        """查询技能版本列表（按语义化版本号降序，包含所有状态）。
 
+        回退操作会让 created_at 与版本号顺序脱钩，故以版本号为唯一排序依据，
+        created_at 作为次级排序键（同版本号时新记录在前）。
         调用方需自行验证 skill_id 存在性。
         """
         result = await db.execute(
-            select(SkillVersion)
-            .where(SkillVersion.skill_id == skill_id)
-            .order_by(SkillVersion.created_at.desc()),
+            select(SkillVersion).where(SkillVersion.skill_id == skill_id),
         )
-        return list(result.scalars().all())
+        versions: list[SkillVersion] = list(result.scalars().all())
+        versions.sort(
+            key=lambda v: (
+                _parse_version_tuple(v.version),
+                v.created_at or datetime.min.replace(tzinfo=timezone.utc),
+            ),
+            reverse=True,
+        )
+        return versions
 
     @staticmethod
     async def get_version(
