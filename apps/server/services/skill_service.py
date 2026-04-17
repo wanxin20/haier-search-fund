@@ -921,6 +921,7 @@ class SkillService:
         """
         skill: Skill = await SkillService.get_skill(db, skill_id)
         pending: SkillVersion = await SkillService._get_pending_version(db, skill_id, version_id)
+        previous_version: str = skill.version  # 提前记录，后续 skill.version 会被 pending 覆盖
 
         # ── 1. 快照当前版本（幂等：同 (skill_id, version) 已存在则跳过） ──
         # 回退后再 approve 新版本时，当前版本可能已作为 ARCHIVED 存在于 skill_versions
@@ -1005,7 +1006,7 @@ class SkillService:
 
         logger.info(
             "版本审核通过: slug=%s, %s → %s",
-            skill.slug, archived.version, pending.version,
+            skill.slug, previous_version, pending.version,
         )
         skill._need_timeline = bool(skill.content and skill.content.strip())  # type: ignore[attr-defined]
         return skill
