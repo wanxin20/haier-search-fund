@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from 'react';
-import { FileText, FileCode, Copy, Check, ChevronDown, ChevronRight, Download, AlertTriangle } from 'lucide-react';
+import { FileText, FileCode, Copy, Check, ChevronDown, ChevronRight, Download, AlertTriangle, Network } from 'lucide-react';
 import { MarkdownContent } from '../MarkdownContent';
+import { MindmapView, isMindmapMarkdown } from './MindmapView';
 import { downloadBlob } from '../../lib/download';
 
 interface FileViewProps {
@@ -45,6 +46,9 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
   const md = isMarkdown(fileName);
   const lang = useMemo(() => detectLanguage(fileName), [fileName]);
   const canPreview = hasContent && (md || lang !== null);
+  const isMindmap = md && hasContent && isMindmapMarkdown(fileName, content!);
+  // 思维导图默认以图形式展示；用户可切到源码查看 .md 原文
+  const [mindmapMode, setMindmapMode] = useState<'graph' | 'source'>('graph');
   // 缓存 code fence 字符串，避免 copy/expand 等无关状态变化时重建，保护 MarkdownContent 的 memo
   const codeFenceContent = useMemo(
     () => (canPreview && lang) ? `\`\`\`${lang}\n${content}\n\`\`\`` : null,
@@ -90,10 +94,40 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
           <FileIcon lang={lang} md={md} />
           <span className="text-sm text-zinc-200 truncate">{fileName}</span>
           {lang && <span className="text-[10px] text-zinc-500 uppercase tracking-wider shrink-0">{lang}</span>}
-          {md && <span className="text-[10px] text-blue-400/70 uppercase tracking-wider shrink-0">preview</span>}
+          {isMindmap ? (
+            <span className="text-[10px] text-indigo-500 uppercase tracking-wider shrink-0">mindmap</span>
+          ) : md ? (
+            <span className="text-[10px] text-blue-400/70 uppercase tracking-wider shrink-0">preview</span>
+          ) : null}
         </button>
 
         <div className="flex items-center gap-1 shrink-0">
+          {isMindmap && (
+            <div className="flex items-center rounded-md border border-zinc-200 overflow-hidden h-6 mr-1">
+              <button
+                onClick={() => setMindmapMode('graph')}
+                className={`px-1.5 h-full text-[10px] flex items-center gap-0.5 transition-colors ${
+                  mindmapMode === 'graph'
+                    ? 'bg-indigo-500/15 text-indigo-500'
+                    : 'text-zinc-500 hover:bg-zinc-50'
+                }`}
+                title="图谱视图"
+              >
+                <Network className="w-3 h-3" /> 图
+              </button>
+              <button
+                onClick={() => setMindmapMode('source')}
+                className={`px-1.5 h-full text-[10px] flex items-center gap-0.5 border-l border-zinc-200 transition-colors ${
+                  mindmapMode === 'source'
+                    ? 'bg-indigo-500/15 text-indigo-500'
+                    : 'text-zinc-500 hover:bg-zinc-50'
+                }`}
+                title="源码视图"
+              >
+                <FileCode className="w-3 h-3" /> 源码
+              </button>
+            </div>
+          )}
           <button
             onClick={handleCopy}
             className="p-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors"
@@ -113,8 +147,10 @@ export function FileView({ fileName, content, mimeType, truncated }: FileViewPro
 
       {/* 文件内容 */}
       {expanded && (
-        <div className="flex-1 min-h-0 overflow-auto">
-          {md ? (
+        <div className={`flex-1 min-h-0 ${isMindmap && mindmapMode === 'graph' ? 'overflow-hidden' : 'overflow-auto'}`}>
+          {isMindmap && mindmapMode === 'graph' ? (
+            <MindmapView markdown={content!} />
+          ) : md ? (
             /* Markdown 渲染预览 — 白底适配，适应产物区宽度 */
             <div className="px-5 py-4 prose-fileview">
               <MarkdownContent content={content!} />

@@ -2,14 +2,17 @@ import { useState, useEffect, useCallback, useDeferredValue, useMemo } from 'rea
 import {
   Loader2, CheckCircle2, AlertCircle, Terminal, Check,
   FileText, Shield, Wrench, Tag, Clock, Download, ArrowLeft, ArrowUp,
-  Eye, Edit3, DownloadCloud,
+  Eye, Edit3, DownloadCloud, ChevronDown,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { ScrollArea } from '../../components/ui/scroll-area';
 import { getCloudSkills, type CloudSkill, type CloudSkillCategory } from '../../lib/cloud-api';
 import { formatSize, compareVersion } from '../../lib/utils';
-import { getSkillDetail, type SkillDetail } from '../../lib/services/cloud-skills';
-import { getSkills, installSkillLocal, getLocalSkillContent, createSkillDirect } from '../../lib/api';
+import { getSkillDetail, type SkillDetail, type SkillFile } from '../../lib/services/cloud-skills';
+import {
+  getSkills, installSkillLocal, getLocalSkillContent, createSkillDirect,
+  getLocalSkillFile, saveLocalSkillFile,
+} from '../../lib/api';
 import { useToast } from '../../hooks/useToast';
 import { MarkdownContent } from '../../components/MarkdownContent';
 
@@ -108,6 +111,199 @@ function SkillCard({
         >
           {installing ? <Loader2 className="w-3 h-3 animate-spin" /> : '+'}
         </button>
+      )}
+    </div>
+  );
+}
+
+/* ── 附件文件单项（可展开预览/编辑） ──────────────── */
+
+// null 表示尚未加载；binary 表示不支持文本预览；missing 表示文件不在本地且云端也未存文本；
+// error 表示加载失败（需要在面板内给出明确提示而不是留白）；
+// text 变体同时承载磁盘内容(saved)和编辑 buffer
+type FileContentState =
+  | null
+  | { kind: 'binary' }
+  | { kind: 'missing' }
+  | { kind: 'error'; message: string }
+  | { kind: 'text'; saved: string; buffer: string; truncated: boolean };
+
+function SkillFileItem({
+  file, slug, installed,
+}: {
+  file: SkillFile;
+  slug: string;
+  installed: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [content, setContent] = useState<FileContentState>(null);
+  const { show: showToast } = useToast();
+
+  const loadContent = useCallback(async () => {
+    setLoading(true);
+    try {
+      if (installed) {
+        const r = await getLocalSkillFile(slug, file.file_path);
+        if (r.exists && !r.is_text) {
+          setContent({ kind: 'binary' });
+          return;
+        }
+        // 本地不存在时回退到云端只读副本；若云端也无文本内容（二进制/未同步），
+        // 要给出明确的 missing/binary 提示，避免渲染成空 textarea 让用户误以为"没反应"
+        if (!r.exists) {
+          if (file.content === null) {
+            setContent({ kind: 'binary' });
+            return;
+          }
+          setContent({ kind: 'text', saved: file.content, buffer: file.content, truncated: false });
+          return;
+        }
+        setContent({ kind: 'text', saved: r.content, buffer: r.content, truncated: r.truncated });
+      } else if (file.content === null) {
+        setContent({ kind: 'binary' });
+      } else {
+        setContent({ kind: 'text', saved: file.content, buffer: file.content, truncated: false });
+      }
+    } catch (e) {
+      // 不仅 toast，还在面板内显式渲染错误，避免展开后一片空白
+      const message = e instanceof Error ? e.message : '读取文件失败';
+      setContent({ kind: 'error', message });
+      showToast('读取文件失败');
+    } finally {
+      setLoading(false);
+    }
+  }, [installed, slug, file.file_path, file.content, showToast]);
+
+  const handleToggle = () => {
+    if (!expanded && content === null) {
+      void loadContent();
+    }
+    setExpanded(!expanded);
+  };
+
+  const dirty =
+    installed && content?.kind === 'text' && content.buffer !== content.saved;
+
+  const handleSave = async () => {
+    if (!dirty || content?.kind !== 'text') return;
+    setSaving(true);
+    try {
+      const r = await saveLocalSkillFile(slug, file.file_path, content.buffer);
+      if (!r.ok) {
+        showToast(r.message || '保存失败');
+        return;
+      }
+      setContent({ ...content, saved: content.buffer });
+      showToast(`${file.file_name} 已保存`);
+    } catch {
+      showToast('保存失败，请重试');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReset = () => {
+    if (content?.kind === 'text') {
+      setContent({ ...content, buffer: content.saved });
+    }
+  };
+
+  const handleBufferChange = (value: string) => {
+    if (content?.kind === 'text') {
+      setContent({ ...content, buffer: value });
+    }
+  };
+
+  return (
+    <div className="rounded-xl bg-gray-50 border border-gray-100 overflow-hidden">
+      <button
+        type="button"
+        onClick={handleToggle}
+        className="w-full flex items-center gap-3 p-4 hover:bg-gray-100 transition-colors text-left"
+      >
+        <div className="w-10 h-10 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
+          <FileText className="w-5 h-5 text-gray-400" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium text-gray-700 truncate">
+            {file.file_name}
+            {dirty && <span className="ml-2 text-amber-500 text-xs">● 未保存</span>}
+          </div>
+          <div className="text-xs text-gray-400 mt-0.5">
+            {file.file_type} &middot; {formatSize(file.size)}
+            {file.file_path && <> &middot; {file.file_path}</>}
+          </div>
+        </div>
+        <ChevronDown
+          className={`w-4 h-4 text-gray-400 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
+        />
+      </button>
+
+      {expanded && (
+        <div className="border-t border-gray-200 bg-white">
+          {loading ? (
+            <div className="p-6 flex items-center justify-center">
+              <Loader2 className="w-5 h-5 text-indigo-500 animate-spin" />
+            </div>
+          ) : content?.kind === 'binary' ? (
+            <div className="p-6 text-sm text-gray-400 text-center">
+              二进制文件，暂不支持在此预览
+            </div>
+          ) : content?.kind === 'missing' ? (
+            <div className="p-6 text-sm text-gray-400 text-center">
+              文件不在本地，云端也未存文本副本 — 可尝试重新安装技能
+            </div>
+          ) : content?.kind === 'error' ? (
+            <div className="p-6 text-sm text-red-500 text-center">
+              读取失败：{content.message}
+            </div>
+          ) : content?.kind === 'text' ? (
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-xs text-gray-400 truncate">
+                  {installed
+                    ? <>本地路径：~/.gos-agent/engine/skills/{slug}/{file.file_path}</>
+                    : <>云端内容（未安装，只读）</>}
+                  {content.truncated && <span className="ml-2 text-amber-500">· 已截断（&gt;1 MB）</span>}
+                </div>
+                {installed && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      className="h-8 px-3 text-xs"
+                      onClick={handleReset}
+                      disabled={!dirty || saving}
+                    >
+                      撤销
+                    </Button>
+                    <Button
+                      className="h-8 px-3 text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+                      onClick={handleSave}
+                      disabled={!dirty || saving}
+                    >
+                      {saving
+                        ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> 保存中</>
+                        : '保存'}
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <textarea
+                value={content.buffer}
+                onChange={(e) => handleBufferChange(e.target.value)}
+                readOnly={!installed}
+                spellCheck={false}
+                className={`w-full h-[50vh] p-4 rounded-lg border border-gray-200 bg-gray-50 font-mono text-[13px] leading-relaxed text-gray-800 resize-none focus:outline-none ${
+                  installed
+                    ? 'focus:ring-2 focus:ring-indigo-200 focus:border-indigo-300'
+                    : 'cursor-default'
+                }`}
+              />
+            </div>
+          ) : null}
+        </div>
       )}
     </div>
   );
@@ -457,18 +653,12 @@ function SkillDetailView({
             {activeTab === 'files' && detail && detail.files.length > 0 && (
               <div className="space-y-3">
                 {detail.files.map(f => (
-                  <div key={f.id} className="flex items-center gap-3 p-4 rounded-xl bg-gray-50 border border-gray-100">
-                    <div className="w-10 h-10 rounded-lg bg-white border border-gray-200 flex items-center justify-center shrink-0">
-                      <FileText className="w-5 h-5 text-gray-400" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-gray-700 truncate">{f.file_name}</div>
-                      <div className="text-xs text-gray-400 mt-0.5">
-                        {f.file_type} &middot; {formatSize(f.size)}
-                        {f.file_path && <> &middot; {f.file_path}</>}
-                      </div>
-                    </div>
-                  </div>
+                  <SkillFileItem
+                    key={f.id}
+                    file={f}
+                    slug={skill.slug}
+                    installed={installed}
+                  />
                 ))}
               </div>
             )}

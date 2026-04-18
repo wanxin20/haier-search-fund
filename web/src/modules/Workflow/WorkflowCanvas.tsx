@@ -1,8 +1,8 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
-import { CheckCircle2, XCircle, Loader2, Circle, Pause, Pencil } from 'lucide-react';
+import { CheckCircle2, XCircle, Loader2, Circle, Pause } from 'lucide-react';
 import { Badge } from '../../components/ui/badge';
-import { Button } from '../../components/ui/button';
 import { ScrollArea } from '../../components/ui/scroll-area';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../components/ui/tabs';
 import { ArtifactRenderer } from '../../components/artifact/ArtifactRenderer';
 import { ToolTrace } from '../../components/ToolTrace';
 import { StepSummaryCard } from './StepSummaryCard';
@@ -24,6 +24,28 @@ const STATUS_BADGE_CLASS: Record<WorkflowStepStatus['status'], string> = {
   paused: 'text-amber-400 border-amber-500/30',
 };
 
+const STATUS_BUTTON_CLASS: Record<WorkflowStepStatus['status'], string> = {
+  pending: 'bg-zinc-900 border-zinc-800 text-zinc-600',
+  running: 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400',
+  completed: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
+  failed: 'bg-red-500/10 border-red-500/30 text-red-400',
+  paused: 'bg-amber-500/10 border-amber-500/30 text-amber-400',
+};
+
+type DashboardTab = 'process' | 'output';
+
+const isTerminalStatus = (status: WorkflowStepStatus['status']): boolean =>
+  status === 'completed' || status === 'failed' || status === 'paused';
+
+// 未显式选择过 tab 时的默认视图：终态直接看输出，否则看运行过程
+const defaultDashboardTab = (status: WorkflowStepStatus['status']): DashboardTab =>
+  isTerminalStatus(status) ? 'output' : 'process';
+
+// 流式文本展示样式：过程页与输出页的降级文本共用
+const STREAM_TEXT_CLASS =
+  'rounded-lg border border-zinc-800 bg-zinc-900/30 p-4 text-sm text-zinc-300 leading-relaxed whitespace-pre-wrap break-words';
+const EMPTY_PLACEHOLDER_CLASS = 'text-xs text-zinc-600 py-8 text-center';
+
 interface WorkflowCanvasProps {
   steps: WorkflowStepStatus[];
   /** 是否允许编辑指令（权限） */
@@ -43,17 +65,17 @@ export function WorkflowCanvas({ steps, canEdit, editDisabled, onSaveStep }: Wor
   const [selectedIndex, setSelectedIndex] = useState<number | null>(
     () => (steps.length > 0 ? 0 : null),
   );
-  const [editing, setEditing] = useState(false);
+  // 指令框即编辑框：无独立"编辑态"，draft 始终反映当前可见内容，失焦时静默保存
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  // 每步独立记忆 tab 选择；无记录时按 status 取默认（不做自动切换，尊重用户显式选择）
+  const [tabByStep, setTabByStep] = useState<Record<string, DashboardTab>>({});
 
   const selectedStep = selectedIndex !== null ? steps[selectedIndex] : null;
   const selectedContent = selectedStep?.content ?? '';
 
-  // 切换选中项或外部 content 变化时，重置草稿与编辑态
   useEffect(() => {
     setDraft(selectedContent);
-    setEditing(false);
   }, [selectedIndex, selectedContent]);
 
   // 步骤数变化：为空清零；有步骤但未选或越界时回退到第 0 步，保持"默认显示"
@@ -99,47 +121,53 @@ export function WorkflowCanvas({ steps, canEdit, editDisabled, onSaveStep }: Wor
     setSelectedIndex(i);
   };
 
-  const handleSave = async () => {
-    if (selectedIndex === null || !onSaveStep) return;
-    if (!draft.trim()) return;
-    if (draft === selectedContent) { setEditing(false); return; }
+  const canSaveEdit = !!canEdit && !!onSaveStep && !editDisabled;
+
+  // 失焦时静默保存：空 → 回滚；无变更 → 跳过；失败 → 回滚草稿到旧内容
+  const handleBlur = async () => {
+    if (!canSaveEdit || selectedIndex === null || !onSaveStep) return;
+    if (!draft.trim()) { setDraft(selectedContent); return; }
+    if (draft === selectedContent) return;
     setSaving(true);
     try {
       await onSaveStep(selectedIndex, draft);
-      setEditing(false);
-    } catch { /* 父层已处理错误提示 */ }
-    finally { setSaving(false); }
+    } catch {
+      setDraft(selectedContent);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleCancel = () => {
-    setDraft(selectedContent);
-    setEditing(false);
-  };
+  const dashboardStep = selectedStep && selectedStep.status !== 'pending' ? selectedStep : null;
+  const dashboardTab: DashboardTab | null = dashboardStep
+    ? (tabByStep[dashboardStep.step_id] ?? defaultDashboardTab(dashboardStep.status))
+    : null;
 
-  const activeSteps = steps.filter(s => s.status !== 'pending');
+  const handleTabClick = (tab: DashboardTab) => {
+    if (!dashboardStep) return;
+    setTabByStep(prev => ({ ...prev, [dashboardStep.step_id]: tab }));
+  };
 
   return (
     <ScrollArea className="flex-1" ref={scrollRef}>
       <div className="p-6 max-w-4xl mx-auto space-y-6">
-        {/* 紧凑步骤指示器 — 序号可点击切换选中 */}
+        {/* 步骤序号开关：任意步骤都可点击切换；pending 仅视觉淡化，进入后允许查看/编辑指令 */}
         <div className="flex items-center gap-1.5 flex-wrap">
           {steps.map((step, i) => {
             const isSelected = selectedIndex === i;
+            const isPending = step.status === 'pending';
             return (
               <div key={step.step_id} className="flex items-center">
                 {i > 0 && <div className="w-3 h-px bg-zinc-800 mx-0.5" />}
                 <button
                   type="button"
                   onClick={() => handleIndexClick(i)}
-                  title={step.content ? step.content.split('\n')[0].slice(0, 40) : `指令 ${i + 1}`}
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-medium border transition-all cursor-pointer hover:scale-110 focus:outline-none ${
+                  title={step.content?.split('\n')[0].slice(0, 40) || `指令 ${i + 1}`}
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-medium border transition-all focus:outline-none cursor-pointer hover:scale-110 ${
+                    isPending ? 'opacity-50 hover:opacity-80' : ''
+                  } ${
                     isSelected ? 'ring-2 ring-indigo-400 ring-offset-2 ring-offset-zinc-950 ' : ''
-                  }${
-                    step.status === 'completed' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' :
-                    step.status === 'running' ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-400' :
-                    step.status === 'failed' ? 'bg-red-500/10 border-red-500/30 text-red-400' :
-                    'bg-zinc-900 border-zinc-800 text-zinc-600 hover:border-zinc-600'
-                  }`}
+                  }${STATUS_BUTTON_CLASS[step.status]}`}
                 >
                   {i + 1}
                 </button>
@@ -148,106 +176,98 @@ export function WorkflowCanvas({ steps, canEdit, editDisabled, onSaveStep }: Wor
           })}
         </div>
 
-        {/* 选中序号下方的可编辑指令面板：默认显示第 0 步；无背景色，仅一个中性边框 */}
         {selectedStep && (
-          <div className="animate-in fade-in slide-in-from-top-2 duration-200 rounded-xl border border-zinc-700 p-4">
-            <div className="flex items-center gap-2 mb-3">
+          <div className="animate-in fade-in slide-in-from-top-2 duration-200 space-y-2">
+            <div className="flex items-center gap-2">
               <div className="w-7 h-7 rounded-lg border border-zinc-700 flex items-center justify-center text-xs font-bold text-zinc-300 shrink-0">
                 {(selectedIndex ?? 0) + 1}
               </div>
               <span className="text-sm font-medium text-zinc-200">指令内容</span>
-              <Badge variant="outline" className={`ml-auto text-[10px] ${STATUS_BADGE_CLASS[selectedStep.status]}`}>
-                {selectedStep.status.toUpperCase()}
-              </Badge>
+              {saving && <Loader2 className="w-3.5 h-3.5 text-zinc-500 animate-spin" />}
             </div>
-            {editing ? (
-              <>
-                <textarea
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  rows={Math.min(12, Math.max(3, draft.split('\n').length))}
-                  className="w-full rounded-lg bg-zinc-950 border border-zinc-700 text-sm text-zinc-100 p-3 resize-y focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                  autoFocus
-                />
-                <div className="flex justify-end gap-2 mt-2">
-                  <Button variant="ghost" size="sm" onClick={handleCancel} disabled={saving} className="text-xs text-zinc-400 hover:text-zinc-200">
-                    取消
-                  </Button>
-                  <Button size="sm" onClick={handleSave} disabled={saving || !draft.trim()} className="text-xs bg-indigo-600 hover:bg-indigo-700">
-                    {saving ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> 保存中...</> : '保存'}
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="text-sm text-zinc-200 whitespace-pre-wrap break-words min-h-[1.5rem]">
-                  {selectedContent || <span className="text-zinc-500 italic">（空指令）</span>}
-                </div>
-                {canEdit && onSaveStep && (
-                  <div className="flex justify-end mt-3">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setEditing(true)}
-                      disabled={editDisabled}
-                      className="text-xs text-zinc-500 hover:text-indigo-400 h-7"
-                    >
-                      <Pencil className="w-3 h-3 mr-1" /> 编辑
-                    </Button>
-                  </div>
-                )}
-              </>
-            )}
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={handleBlur}
+              readOnly={!canSaveEdit || saving}
+              placeholder={canSaveEdit ? '点击此处编辑指令内容' : ''}
+              rows={3}
+              className={`w-full rounded-xl bg-transparent border border-zinc-700 text-sm text-zinc-100 p-4 resize-none field-sizing-content whitespace-pre-wrap break-words focus:outline-none focus:ring-1 focus:ring-zinc-500 placeholder:text-zinc-600 ${!canSaveEdit ? 'cursor-default' : ''} ${saving ? 'opacity-60' : ''}`}
+            />
           </div>
         )}
 
-        {/* 空状态 */}
-        {activeSteps.length === 0 && (
-          <div className="h-[50vh] flex flex-col items-center justify-center text-zinc-600 border-2 border-dashed border-zinc-800 rounded-3xl">
-            <div className="w-12 h-12 mb-4 opacity-20 text-zinc-600">📊</div>
-            <p className="text-sm font-mono uppercase tracking-widest">启动工作流后查看分析结果</p>
+        {selectedStep && selectedStep.status === 'pending' && (
+          <div className="h-[40vh] flex items-center justify-center text-zinc-600 border-2 border-dashed border-zinc-800 rounded-3xl">
+            <span className="text-sm">还未执行</span>
           </div>
         )}
 
-        {/* 步骤卡片区 */}
-        {activeSteps.map((step) => (
-          <div
-            key={step.step_id}
-            className="animate-in fade-in slide-in-from-bottom-4 duration-300 space-y-3"
+        {dashboardStep && dashboardTab && (
+          <Tabs
+            key={dashboardStep.step_id}
+            value={dashboardTab}
+            onValueChange={(v) => handleTabClick(v as DashboardTab)}
+            className="animate-in fade-in duration-200"
           >
-            {/* 步骤标题 */}
-            <div className="flex items-center gap-2">
-              {STATUS_ICON[step.status]}
+            <div className="flex items-center gap-2 flex-wrap">
+              {STATUS_ICON[dashboardStep.status]}
               <span className="text-sm font-medium text-zinc-200">
-                步骤 {step.step_index + 1}: {step.step_name}
+                步骤 {dashboardStep.step_index + 1}
               </span>
-              <Badge variant="outline" className={`ml-auto text-[10px] ${STATUS_BADGE_CLASS[step.status]}`}>
-                {step.status.toUpperCase()}
+              <Badge variant="outline" className={`text-[10px] ${STATUS_BADGE_CLASS[dashboardStep.status]}`}>
+                {dashboardStep.status.toUpperCase()}
               </Badge>
+              <TabsList className="ml-auto bg-zinc-900/50 border border-zinc-800 h-auto p-0.5">
+                <TabsTrigger
+                  value="process"
+                  className="text-xs h-auto px-3 py-1 text-zinc-500 hover:text-zinc-300 data-active:bg-zinc-800 data-active:text-zinc-100 dark:data-active:bg-zinc-800 dark:data-active:text-zinc-100"
+                >
+                  过程
+                </TabsTrigger>
+                <TabsTrigger
+                  value="output"
+                  className="text-xs h-auto px-3 py-1 text-zinc-500 hover:text-zinc-300 data-active:bg-zinc-800 data-active:text-zinc-100 dark:data-active:bg-zinc-800 dark:data-active:text-zinc-100"
+                >
+                  输出
+                </TabsTrigger>
+              </TabsList>
             </div>
 
-            {/* Artifact 卡片（如果有） */}
-            {step.artifacts.length > 0 ? (
-              step.artifacts.map((artifact, i) => (
-                <div key={i} className="animate-in fade-in duration-200">
-                  <ArtifactRenderer artifact={artifact} />
-                </div>
-              ))
-            ) : step.result ? (
-              /* 保底摘要卡 */
-              <StepSummaryCard result={step.result} />
-            ) : null}
+            <TabsContent value="process" className="space-y-3 flex-none mt-0">
+              {dashboardStep.result ? (
+                <div className={STREAM_TEXT_CLASS}>{dashboardStep.result}</div>
+              ) : dashboardStep.toolCalls.length === 0 ? (
+                <div className={EMPTY_PLACEHOLDER_CLASS}>等待模型输出…</div>
+              ) : null}
+              {dashboardStep.toolCalls.length > 0 && (
+                <ToolTrace
+                  toolCalls={dashboardStep.toolCalls}
+                  toolResults={dashboardStep.toolResults}
+                />
+              )}
+            </TabsContent>
 
-            {/* Tool trace（可折叠） */}
-            {step.toolCalls.length > 0 && (
-              <ToolTrace
-                toolCalls={step.toolCalls}
-                toolResults={step.toolResults}
-                className="ml-0"
-              />
-            )}
-          </div>
-        ))}
+            <TabsContent value="output" className="space-y-3 flex-none mt-0">
+              {dashboardStep.artifacts.length > 0 ? (
+                dashboardStep.artifacts.map((artifact, i) => (
+                  <div key={i} className="animate-in fade-in duration-200">
+                    <ArtifactRenderer artifact={artifact} />
+                  </div>
+                ))
+              ) : dashboardStep.result ? (
+                // 流式期间用纯文本，终态才渲染 markdown，避免 react-markdown 每个 chunk 重新解析
+                isTerminalStatus(dashboardStep.status) ? (
+                  <StepSummaryCard result={dashboardStep.result} />
+                ) : (
+                  <div className={STREAM_TEXT_CLASS}>{dashboardStep.result}</div>
+                )
+              ) : (
+                <div className={EMPTY_PLACEHOLDER_CLASS}>暂无输出</div>
+              )}
+            </TabsContent>
+          </Tabs>
+        )}
       </div>
     </ScrollArea>
   );

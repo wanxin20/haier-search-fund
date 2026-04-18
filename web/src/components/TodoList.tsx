@@ -38,7 +38,7 @@ export const TodoList = memo(function TodoList({ todos }: TodoListProps) {
             <span
               className={
                 todo.status === 'completed'
-                  ? 'text-zinc-400 line-through'
+                  ? 'text-zinc-400'
                   : todo.status === 'in_progress'
                     ? 'text-indigo-600 font-medium'
                     : 'text-zinc-600'

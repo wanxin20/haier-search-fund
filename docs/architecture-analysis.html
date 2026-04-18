@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>三层编排全景 — Claude Code · SDK · haier_agent</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,system-ui,sans-serif;background:#fff;color:#1a1a2e;line-height:1.6;-webkit-font-smoothing:antialiased;font-size:14px}
+::selection{background:rgba(59,130,246,.2)}
+
+:root{
+  --c1:#2563eb;--c1-bg:#eff6ff;--c1-border:#bfdbfe;
+  --c2:#7c3aed;--c2-bg:#f5f3ff;--c2-border:#ddd6fe;
+  --c3:#d97706;--c3-bg:#fffbeb;--c3-border:#fde68a;
+  --gray-50:#f9fafb;--gray-100:#f3f4f6;--gray-200:#e5e7eb;--gray-300:#d1d5db;
+  --gray-500:#6b7280;--gray-600:#4b5563;--gray-700:#374151;--gray-900:#111827;
+  --radius:8px;
+}
+
+/* ── NAV ── */
+nav{position:sticky;top:0;z-index:100;background:rgba(255,255,255,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--gray-200);display:flex;align-items:center;gap:4px;padding:0 20px;height:44px;overflow-x:auto}
+nav a{color:var(--gray-500);text-decoration:none;font-size:12px;font-weight:500;padding:4px 10px;border-radius:5px;white-space:nowrap;transition:.15s}
+nav a:hover{color:var(--gray-900);background:var(--gray-100)}
+nav a.active{color:var(--c1);background:var(--c1-bg)}
+nav .logo{font-weight:700;font-size:13px;color:var(--gray-900);margin-right:12px;padding-right:12px;border-right:1px solid var(--gray-200)}
+
+.wrap{max-width:1100px;margin:0 auto;padding:52px 20px 60px}
+section{margin-bottom:48px;scroll-margin-top:52px}
+
+h1{font-size:28px;font-weight:800;color:var(--gray-900);letter-spacing:-.02em}
+.sub{font-size:14px;color:var(--gray-500);margin:4px 0 28px}
+h2{font-size:18px;font-weight:700;color:var(--gray-900);margin-bottom:16px;padding-bottom:8px;border-bottom:2px solid var(--gray-200)}
+h3{font-size:14px;font-weight:700;margin-bottom:6px}
+p{color:var(--gray-600);margin-bottom:8px;font-size:13px}
+
+/* ── THREE COL COMPARE ── */
+.tri{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:var(--gray-200);border:1px solid var(--gray-200);border-radius:var(--radius);overflow:hidden;margin-bottom:16px}
+.tri>div{background:#fff;padding:14px 16px}
+.tri .th{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:10px 16px}
+.th-1{color:var(--c1);background:var(--c1-bg)!important}
+.th-2{color:var(--c2);background:var(--c2-bg)!important}
+.th-3{color:var(--c3);background:var(--c3-bg)!important}
+.tri code{font-size:11.5px;background:var(--gray-100);padding:1px 5px;border-radius:3px;font-family:'JetBrains Mono','Fira Code',monospace}
+.tri .dim{color:var(--gray-500);font-size:12px}
+.tri .tag{display:inline-block;font-size:10px;font-weight:600;padding:1px 6px;border-radius:3px;margin-top:4px}
+.tag-on{background:#dcfce7;color:#166534}
+.tag-off{background:#fee2e2;color:#991b1b}
+.tag-partial{background:#fef3c7;color:#92400e}
+
+/* ── LAYER RIBBON ── */
+.ribbon{display:flex;gap:0;margin-bottom:20px;border-radius:var(--radius);overflow:hidden;border:1px solid var(--gray-200)}
+.ribbon>div{flex:1;padding:14px 16px;text-align:center;position:relative}
+.ribbon .r-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.ribbon .r-desc{font-size:12px;opacity:.75}
+.ribbon .r-arrow{position:absolute;right:-8px;top:50%;transform:translateY(-50%);width:0;height:0;border:8px solid transparent;z-index:1}
+.r1{background:var(--c3-bg);color:var(--c3)}.r1 .r-arrow{border-left-color:var(--c3-bg)}
+.r2{background:var(--c2-bg);color:var(--c2)}.r2 .r-arrow{border-left-color:var(--c2-bg)}
+.r3{background:var(--c1-bg);color:var(--c1)}
+
+/* ── COMPACT TABLE ── */
+table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 14px}
+th{text-align:left;padding:7px 12px;background:var(--gray-50);color:var(--gray-700);font-weight:600;font-size:12px;border-bottom:2px solid var(--gray-200)}
+td{padding:7px 12px;border-bottom:1px solid var(--gray-100);color:var(--gray-600)}
+tr:hover td{background:var(--gray-50)}
+
+/* ── FLOW ── */
+.flow{display:flex;flex-direction:column;gap:0;margin:10px 0 14px}
+.flow-s{display:flex;align-items:flex-start;gap:10px}
+.flow-l{display:flex;flex-direction:column;align-items:center;width:24px;flex-shrink:0}
+.flow-d{width:10px;height:10px;border-radius:50%;border:2.5px solid;margin-top:3px;flex-shrink:0}
+.flow-c{width:1.5px;flex:1;min-height:8px;opacity:.3}
+.flow-b{flex:1;padding:6px 12px;background:var(--gray-50);border:1px solid var(--gray-200);border-radius:6px;margin-bottom:6px;font-size:12.5px;color:var(--gray-700)}
+.flow-b strong{color:var(--gray-900)}
+.flow-b code{font-size:11px;background:var(--gray-100);padding:0 4px;border-radius:2px}
+
+/* ── CODE ── */
+pre{background:var(--gray-50);border:1px solid var(--gray-200);border-radius:6px;padding:10px 14px;overflow-x:auto;font-family:'JetBrains Mono','Fira Code',monospace;font-size:12px;line-height:1.5;color:var(--gray-700);margin:8px 0 12px}
+code{font-family:'JetBrains Mono','Fira Code',monospace;font-size:.88em;background:var(--gray-100);padding:1px 5px;border-radius:3px}
+pre code{background:none;padding:0}
+.kw{color:#cf222e}.fn{color:#8250df}.str{color:#0a3069}.cm{color:#6e7781}
+
+/* ── CARD ── */
+.card{border:1px solid var(--gray-200);border-radius:var(--radius);margin-bottom:12px;overflow:hidden}
+.card-h{display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;user-select:none;background:var(--gray-50);font-size:13px;font-weight:600;color:var(--gray-900)}
+.card-h:hover{background:var(--gray-100)}
+.card-h .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.card-h .chev{margin-left:auto;font-size:10px;color:var(--gray-400);transition:.2s}
+.card-h .chev.open{transform:rotate(180deg)}
+.card-b{padding:12px 14px;font-size:13px}
+.card-b.hide{display:none}
+
+/* ── CALLOUT ── */
+.callout{padding:10px 14px;border-radius:6px;margin:8px 0;font-size:12.5px}
+.callout strong{display:block;margin-bottom:2px;font-size:13px}
+.callout-blue{background:var(--c1-bg);border-left:3px solid var(--c1);color:#1e40af}
+.callout-purple{background:var(--c2-bg);border-left:3px solid var(--c2);color:#5b21b6}
+.callout-amber{background:var(--c3-bg);border-left:3px solid var(--c3);color:#92400e}
+.callout-gray{background:var(--gray-50);border-left:3px solid var(--gray-300);color:var(--gray-600)}
+
+/* ── GRID ── */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+@media(max-width:800px){.tri,.g2,.g3{grid-template-columns:1fr}.ribbon{flex-direction:column}.r-arrow{display:none!important}}
+
+/* ── PIPE DIAGRAM ── */
+.pipe{display:flex;align-items:center;justify-content:center;gap:0;margin:16px 0;flex-wrap:wrap}
+.pipe-box{padding:8px 16px;font-size:12px;font-weight:600;border-radius:6px;white-space:nowrap}
+.pipe-arr{font-size:16px;padding:0 4px;color:var(--gray-400)}
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="logo">Arch</span>
+  <a href="#overview">总览</a>
+  <a href="#compare">三层对比</a>
+  <a href="#loop">Agentic Loop</a>
+  <a href="#agent">智能体</a>
+  <a href="#skill">Skill</a>
+  <a href="#mcp">MCP</a>
+  <a href="#tools">工具</a>
+  <a href="#hooks">Hooks</a>
+  <a href="#prompt">System Prompt</a>
+  <a href="#trace">端到端</a>
+  <a href="#insights">洞察</a>
+</nav>
+
+<div class="wrap">
+
+<!-- ═══ OVERVIEW ═══ -->
+<section id="overview">
+  <h1>智能体 · Skill · MCP · 工具 — 三层编排全景</h1>
+  <p class="sub">Claude Code 内核 → Agent SDK → haier_agent — "嵌套信封"架构</p>
+
+  <div class="ribbon">
+    <div class="r1">
+      <div class="r-label">Layer 3 · haier_agent</div>
+      <div class="r-desc">文件驱动 · FastAPI 常驻</div>
+      <div class="r-arrow"></div>
+    </div>
+    <div class="r2">
+      <div class="r-label">Layer 2 · Agent SDK</div>
+      <div class="r-desc">CLI 遥控器 · JSON-RPC</div>
+      <div class="r-arrow"></div>
+    </div>
+    <div class="r3">
+      <div class="r-label">Layer 1 · Claude Code 内核</div>
+      <div class="r-desc">Agentic Loop · 真正执行</div>
+    </div>
+  </div>
+
+  <p>内核负责跑 agentic loop；SDK 把内核包成可编程原语（本质是 <code>claude</code> CLI 子进程 + JSON-RPC 双向通信）；haier_agent 在 SDK 之上用"文件驱动"方式组装业务逻辑。</p>
+</section>
+
+<!-- ═══ COMPARE ═══ -->
+<section id="compare">
+  <h2>三层职责对比</h2>
+
+  <div class="tri">
+    <div class="th th-1">内核 (TypeScript)</div>
+    <div class="th th-2">SDK (Python)</div>
+    <div class="th th-3">haier_agent (Python)</div>
+
+    <div><strong>核心职能</strong><br><span class="dim">跑 agentic loop、调模型、执行工具</span></div>
+    <div><strong>核心职能</strong><br><span class="dim">把 CLI 包成 Python API，双向中转</span></div>
+    <div><strong>核心职能</strong><br><span class="dim">组装业务：prompt / skill / MCP / hooks</span></div>
+
+    <div><strong>进程角色</strong><br><span class="dim"><code>claude</code> CLI 子进程</span></div>
+    <div><strong>进程角色</strong><br><span class="dim">拉起并遥控 CLI（JSON-RPC）</span></div>
+    <div><strong>进程角色</strong><br><span class="dim">FastAPI 常驻 daemon，持有 SDK client 池</span></div>
+
+    <div><strong>语言 / 运行时</strong><br><span class="dim">TypeScript · Node / Bun</span></div>
+    <div><strong>语言 / 运行时</strong><br><span class="dim">Python · anyio (async)</span></div>
+    <div><strong>语言 / 运行时</strong><br><span class="dim">Python · FastAPI + uvicorn</span></div>
+
+    <div><strong>工具注册</strong><br><span class="dim">~40 内置 + MCP 动态注入</span></div>
+    <div><strong>工具注册</strong><br><span class="dim">透传 <code>allowed_tools</code> / <code>disallowed_tools</code></span></div>
+    <div><strong>工具注册</strong><br><span class="dim">按后端过滤（非 Anthropic 禁 WebSearch）</span></div>
+
+    <div><strong>子 Agent</strong><br><span class="dim"><code>runAgent()</code> 递归 QueryEngine</span><br><span class="tag tag-on">✓ 运行</span></div>
+    <div><strong>子 Agent</strong><br><span class="dim"><code>AgentDefinition</code> dataclass</span><br><span class="tag tag-on">✓ 定义</span></div>
+    <div><strong>子 Agent</strong><br><span class="dim"><code>build_agents()</code> 已写未启用</span><br><span class="tag tag-off">✗ 禁用</span></div>
+
+    <div><strong>Skill</strong><br><span class="dim"><code>SkillTool</code> → <code>runAgent()</code></span><br><span class="tag tag-on">✓ 执行引擎</span></div>
+    <div><strong>Skill</strong><br><span class="dim"><code>AgentDefinition.skills</code> 引用</span><br><span class="tag tag-partial">○ 透传</span></div>
+    <div><strong>Skill</strong><br><span class="dim">loader 扫描 → 拼入 system prompt</span><br><span class="tag tag-on">✓ 注册 + 热更</span></div>
+
+    <div><strong>MCP</strong><br><span class="dim">6 种传输 · <code>mcp__server__tool</code></span><br><span class="tag tag-on">✓ 连接 + 调用</span></div>
+    <div><strong>MCP</strong><br><span class="dim"><code>McpSdkServerConfig</code> + 进程内 MCP</span><br><span class="tag tag-on">✓ 配置</span></div>
+    <div><strong>MCP</strong><br><span class="dim">文件路径方式: <code>mcp_servers.json</code></span><br><span class="tag tag-on">✓ 安装/管理</span></div>
+
+    <div><strong>Hooks</strong><br><span class="dim">PreToolUse / PostToolUse / Stop 等</span><br><span class="tag tag-on">✓ 事件源</span></div>
+    <div><strong>Hooks</strong><br><span class="dim">跨进程回调桥 (control_request)</span><br><span class="tag tag-on">✓ 中转</span></div>
+    <div><strong>Hooks</strong><br><span class="dim">沙箱审计 + 搜索稀疏回注</span><br><span class="tag tag-on">✓ 业务逻辑</span></div>
+
+    <div><strong>System Prompt</strong><br><span class="dim">拼合 parts → 发给模型</span></div>
+    <div><strong>System Prompt</strong><br><span class="dim">透传字符串或 preset + append</span></div>
+    <div><strong>System Prompt</strong><br><span class="dim">6 层缓存友好拼装</span></div>
+
+    <div><strong>状态管理</strong><br><span class="dim">messages / toolUseContext / turnCount</span></div>
+    <div><strong>状态管理</strong><br><span class="dim">会话复用 / resume / fork</span></div>
+    <div><strong>状态管理</strong><br><span class="dim">per-request AgentEngine + 连接池(5min TTL)</span></div>
+  </div>
+</section>
+
+<!-- ═══ LOOP ═══ -->
+<section id="loop">
+  <h2>Agentic Loop — 谁在哪里跑</h2>
+
+  <div class="pipe">
+    <div class="pipe-box" style="background:var(--c3-bg);color:var(--c3)">haier_agent HTTP</div>
+    <div class="pipe-arr">→</div>
+    <div class="pipe-box" style="background:var(--c2-bg);color:var(--c2)">SDK client</div>
+    <div class="pipe-arr">→</div>
+    <div class="pipe-box" style="background:var(--c2-bg);color:var(--c2)">fork claude CLI</div>
+    <div class="pipe-arr">→</div>
+    <div class="pipe-box" style="background:var(--c1-bg);color:var(--c1)">QueryEngine.queryLoop()</div>
+    <div class="pipe-arr">→</div>
+    <div class="pipe-box" style="background:var(--c1-bg);color:var(--c1)">Anthropic API</div>
+  </div>
+
+  <pre><code><span class="fn">submitMessage</span>()
+  → <span class="fn">queryLoop</span>()                   <span class="cm">// 异步生成器，持有 messages / turnCount</span>
+    → <span class="fn">fetchSystemPromptParts</span>()    <span class="cm">// tools 描述 + MCP + cwd</span>
+    → <span class="fn">assembleToolPool</span>()          <span class="cm">// 内置 + MCP (稳定排序保 prompt cache)</span>
+    → anthropic.messages.<span class="fn">create</span>() <span class="cm">// 流式</span>
+    → tool_use block → <span class="fn">runTools</span>() <span class="cm">// 只读并发、写串行</span>
+    → stop_reason ≠ tool_use 退出</code></pre>
+
+  <div class="callout callout-blue">
+    <strong>关键：SDK 不是独立 runtime</strong>
+    它启动 <code>claude --output-format stream-json</code> 子进程，通过换行分隔 JSON-RPC 把 Python 回调接回 CLI 内部 loop。
+  </div>
+</section>
+
+<!-- ═══ AGENT ═══ -->
+<section id="agent">
+  <h2>子智能体 — 三层如何协作</h2>
+
+  <div class="tri">
+    <div class="th th-1">内核</div>
+    <div class="th th-2">SDK</div>
+    <div class="th th-3">haier_agent</div>
+    <div><code>AgentTool.tsx</code> → <code>runAgent()</code> 递归调 <code>query()</code>。<br>子 Agent 有独立 toolUseContext / AbortController / 工具池。<br>4 种模式：同步 / 异步 / 远端 / worktree</div>
+    <div><code>AgentDefinition</code> dataclass：<br>description, prompt, tools, model, skills, memory, mcpServers<br><br>通过 <code>initialize</code> control request 下发（不走 CLI 参数，可热改）</div>
+    <div><code>build_agents()</code> 从 <code>agents/*.md</code> 读 frontmatter + body<br><br><strong style="color:#991b1b">当前注释禁用</strong><br>候选：financial-analyst, industry-researcher</div>
+  </div>
+
+  <div class="callout callout-purple">
+    <strong>热更新能力</strong>
+    Agent 定义走 control protocol 而非 CLI 参数。启用 <code>build_agents()</code> 不需要重启 CLI，下次 query 生效。
+  </div>
+</section>
+
+<!-- ═══ SKILL ═══ -->
+<section id="skill">
+  <h2>Skill — 三层各自做什么</h2>
+
+  <div class="tri">
+    <div class="th th-1">内核 — 执行引擎</div>
+    <div class="th th-2">SDK — 透传</div>
+    <div class="th th-3">haier_agent — 注册 + 披露</div>
+    <div><code>SkillTool.execute</code>：找命令 → 解析 frontmatter → <code>runAgent()</code> 把 SKILL.md 的 prompt 喂给子 agent<br><br>Skill 和 Agent 在内核里是<strong>同一条 <code>runAgent()</code> 路径</strong></div>
+    <div><code>AgentDefinition.skills</code> 是引用字符串列表<br><br>具体 skill 定义 SDK 不持有，交给内核去 <code>.claude/</code> 解析</div>
+    <div><code>skills/loader.py</code> 扫描 <code>~/.gos-agent/engine/skills/&lt;slug&gt;/SKILL.md</code><br><br>清单拼入 system prompt（带调用示例），运行时按需展开完整手册<br><br>前端 REST: 安装/卸载，30s 缓存</div>
+  </div>
+
+  <div class="callout callout-gray">
+    <strong>渐进披露 (Progressive Disclosure)</strong>
+    skill 清单是短摘要（省 token），Claude 调 Skill 工具后才展开完整手册。<code>ToolSearch</code> 是另一层延迟加载。
+  </div>
+</section>
+
+<!-- ═══ MCP ═══ -->
+<section id="mcp">
+  <h2>MCP — 三层各自做什么</h2>
+
+  <div class="tri">
+    <div class="th th-1">内核 — 连接 + 调用</div>
+    <div class="th th-2">SDK — 配置 + 进程内 MCP</div>
+    <div class="th th-3">haier_agent — 文件路径管理</div>
+    <div>6 种传输：stdio / sse / sse-ide / http / ws / sdk<br><br>生命周期：<code>connectToServer</code> → <code>fetchToolsForClient</code> (LRU 缓存) → <code>assembleToolPool</code> 追加为 <code>mcp__server__tool</code> → <code>callMCPTool</code> RPC</div>
+    <div>两种配置：<br>① dict 直接传<br>② 文件路径透传给 CLI <code>--mcp-config</code><br><br><code>@tool</code> + <code>create_sdk_mcp_server()</code> 可在 Python 进程内跑工具（省 fork）</div>
+    <div><code>build_mcp_servers()</code> 返回 <code>mcp_servers.json</code> 路径<br><br>前端 POST /agent/mcp/install 写文件即可，SDK 无状态<br><br>system prompt 额外教 Claude 怎么用（如 jingdata: getIndexes → getMapping → 查字典）</div>
+  </div>
+
+  <div class="callout callout-amber">
+    <strong>精妙设计：文件路径而非 dict</strong>
+    前端改文件即可，SDK 无状态。代价：改完之后当前连接池里的 CLI 看不到新 MCP，需等会话过期。
+  </div>
+</section>
+
+<!-- ═══ TOOLS ═══ -->
+<section id="tools">
+  <h2>工具系统 — ~40 个内置</h2>
+
+  <table>
+    <tr><th style="width:90px">分类</th><th>工具</th><th style="width:120px">读/写</th></tr>
+    <tr><td style="color:var(--c1);font-weight:600">文件</td><td><code>Read</code> <code>Edit</code> <code>Write</code> <code>MultiEdit</code> <code>NotebookEdit</code></td><td>Read / Edit=写</td></tr>
+    <tr><td style="color:var(--c1);font-weight:600">执行</td><td><code>Bash</code> <code>PowerShell</code> <code>REPL</code></td><td>写（串行）</td></tr>
+    <tr><td style="color:var(--c1);font-weight:600">搜索</td><td><code>Glob</code> <code>Grep</code> <code>WebSearch</code> <code>ToolSearch</code></td><td>只读（并发）</td></tr>
+    <tr><td style="color:var(--c2);font-weight:600">调度</td><td><code>Agent</code> <code>Skill</code> <code>Task*</code></td><td>递归 loop</td></tr>
+    <tr><td style="color:var(--c3);font-weight:600">交互</td><td><code>AskUserQuestion</code> <code>Config</code></td><td>—</td></tr>
+    <tr><td style="color:var(--c3);font-weight:600">定时</td><td><code>Cron</code></td><td>—</td></tr>
+  </table>
+
+  <p>每个工具结构：<code>{ name, inputSchema(Zod), execute, prompt, isReadOnly }</code></p>
+
+  <div class="g2">
+    <div class="callout callout-blue"><strong>只读工具并发</strong>多个 Read/Glob/Grep 同时跑 — <code>toolOrchestration.ts:26-80</code></div>
+    <div class="callout callout-amber"><strong>写工具串行</strong>Bash/Edit/Write 排队执行，避免竞态</div>
+  </div>
+</section>
+
+<!-- ═══ HOOKS ═══ -->
+<section id="hooks">
+  <h2>Hooks — 唯一穿透三层的双向通道</h2>
+
+  <div class="pipe">
+    <div class="pipe-box" style="background:var(--c1-bg);color:var(--c1)">内核事件</div>
+    <div class="pipe-arr">→</div>
+    <div class="pipe-box" style="background:var(--c2-bg);color:var(--c2)">SDK control_request</div>
+    <div class="pipe-arr">→</div>
+    <div class="pipe-box" style="background:var(--c3-bg);color:var(--c3)">Python 回调</div>
+    <div class="pipe-arr">→</div>
+    <div class="pipe-box" style="background:var(--c2-bg);color:var(--c2)">HookJSONOutput</div>
+    <div class="pipe-arr">→</div>
+    <div class="pipe-box" style="background:var(--c1-bg);color:var(--c1)">放行/拦截</div>
+  </div>
+
+  <div class="tri">
+    <div class="th th-1">内核 — 事件源</div>
+    <div class="th th-2">SDK — 中转桥</div>
+    <div class="th th-3">haier_agent — 业务逻辑</div>
+    <div>事件: PreToolUse, PostToolUse, Stop, Before, After<br>类型: command / prompt / agent / http / function<br><code>executeHooks()</code> 返回 <code>{ok, reason}</code></div>
+    <div>① initialize 注册 hooks + callback_id<br>② CLI 发 <code>control_request{subtype: "hook_callback"}</code><br>③ 路由到 Python 侧 HookCallback<br>④ 结果序列化回 CLI</div>
+    <div><strong>pre_tool_audit:</strong><br>Write/Edit → <code>safe_resolve()</code> 防路径穿越<br>Bash → 黑名单 <code>rm -rf /</code> / <code>mkfs</code><br><br><strong>post_tool_context:</strong><br>计时 structlog + 搜索稀疏时回注 additionalContext</div>
+  </div>
+</section>
+
+<!-- ═══ PROMPT ═══ -->
+<section id="prompt">
+  <h2>System Prompt — 分层缓存友好拼装</h2>
+  <p>按变化频率由低到高排布，最大化 Anthropic prompt cache 命中：</p>
+
+  <table>
+    <tr><th style="width:40px">#</th><th>内容</th><th style="width:100px">变化频率</th><th style="width:90px">缓存</th></tr>
+    <tr><td>①</td><td><code>main.md</code> 静态主提示</td><td style="color:#166534">几乎不变</td><td>30s</td></tr>
+    <tr><td>②</td><td>子 Agent 列表</td><td style="color:var(--gray-500)">当前禁用</td><td>—</td></tr>
+    <tr><td>③</td><td>Skill 清单</td><td style="color:#92400e">安装/卸载时</td><td>30s</td></tr>
+    <tr><td>④</td><td>项目 MEMORY.md</td><td style="color:#92400e">偶尔变</td><td>—</td></tr>
+    <tr><td>⑤</td><td>项目元数据 (名称/阶段/行业)</td><td style="color:#92400e">配置时变</td><td>—</td></tr>
+    <tr><td>⑥</td><td>运行环境 (date / model / cwd)</td><td style="color:#991b1b">每次都变</td><td>不缓存</td></tr>
+  </table>
+
+  <div class="callout callout-gray">
+    <strong>setting_sources=["user"] 治理边界</strong>
+    haier_agent 只读 user 层配置，刻意不读 project/local，避免宿主项目的 <code>.claude/</code> 污染 agent 行为。
+  </div>
+</section>
+
+<!-- ═══ TRACE ═══ -->
+<section id="trace">
+  <h2>端到端请求追踪</h2>
+  <p>用户在前端点"分析这家公司"后的完整调用链：</p>
+
+  <div class="flow">
+    <div class="flow-s">
+      <div class="flow-l"><div class="flow-d" style="border-color:var(--c3)"></div><div class="flow-c" style="background:var(--c3)"></div></div>
+      <div class="flow-b"><strong>FastAPI /agent/run</strong> <span style="color:var(--c3);font-size:11px;font-weight:600">haier_agent</span><br>新建 AgentEngine → build_hooks() / build_mcp_servers() / 拼 system_prompt → ClaudeAgentOptions</div>
+    </div>
+    <div class="flow-s">
+      <div class="flow-l"><div class="flow-d" style="border-color:var(--c2)"></div><div class="flow-c" style="background:var(--c2)"></div></div>
+      <div class="flow-b"><strong>ClaudeSDKClient.__aenter__</strong> <span style="color:var(--c2);font-size:11px;font-weight:600">SDK</span><br>SubprocessCLITransport.connect() → 拉起 <code>claude --output-format stream-json</code><br>control_request{initialize, hooks, agents}</div>
+    </div>
+    <div class="flow-s">
+      <div class="flow-l"><div class="flow-d" style="border-color:var(--c1)"></div><div class="flow-c" style="background:var(--c1)"></div></div>
+      <div class="flow-b"><strong>QueryEngine.submitMessage()</strong> <span style="color:var(--c1);font-size:11px;font-weight:600">内核</span><br>assembleToolPool() ← 内置 + MCP (<code>mcp__jingdata__*</code>) + ToolSearch → anthropic.messages.create(stream)</div>
+    </div>
+    <div class="flow-s">
+      <div class="flow-l"><div class="flow-d" style="border-color:#16a34a"></div><div class="flow-c" style="background:#16a34a"></div></div>
+      <div class="flow-b"><strong>tool_use: Skill(skill="docx")</strong> <span style="color:#16a34a;font-size:11px;font-weight:600">Skill</span><br>SkillTool.execute → 读 SKILL.md → runAgent() → 递归 QueryEngine</div>
+    </div>
+    <div class="flow-s">
+      <div class="flow-l"><div class="flow-d" style="border-color:#0891b2"></div><div class="flow-c" style="background:#0891b2"></div></div>
+      <div class="flow-b"><strong>tool_use: mcp__jingdata__getIndexes</strong> <span style="color:#0891b2;font-size:11px;font-weight:600">MCP</span><br>callMCPTool() → SSE RPC → 外部服务</div>
+    </div>
+    <div class="flow-s">
+      <div class="flow-l"><div class="flow-d" style="border-color:#dc2626"></div><div class="flow-c" style="background:#dc2626"></div></div>
+      <div class="flow-b"><strong>tool_use: Bash("...")</strong> <span style="color:#dc2626;font-size:11px;font-weight:600">Hooks 拦截</span><br>PreToolUse → SDK → haier_agent <code>pre_tool_audit</code> → 匹配 <code>rm -rf /</code> → deny<br>执行 → PostToolUse → 注入 additionalContext</div>
+    </div>
+    <div class="flow-s">
+      <div class="flow-l"><div class="flow-d" style="border-color:var(--c2)"></div><div class="flow-c" style="background:var(--c2)"></div></div>
+      <div class="flow-b"><strong>stop_reason ≠ tool_use → ResultMessage</strong><br>SDK 把 messages 流式抽回 → SSEEventConverter.convert()</div>
+    </div>
+    <div class="flow-s">
+      <div class="flow-l"><div class="flow-d" style="border-color:var(--c3)"></div></div>
+      <div class="flow-b"><strong>FastAPI SSE → 前端</strong> <span style="color:var(--c3);font-size:11px;font-weight:600">haier_agent</span><br>转为 <code>{type: "text" | "thinking" | "tool_call" | "tool_result" | "artifact"}</code></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ INSIGHTS ═══ -->
+<section id="insights">
+  <h2>关键工程洞察</h2>
+
+  <div class="callout callout-purple" style="margin-bottom:8px">
+    <strong>1. Agent ≡ Skill</strong>
+    在内核里走同一条 <code>runAgent()</code> 路径。Skill 只是 prompt 存在 markdown 里的 Agent。haier_agent 的"先拉清单再展开手册"是标准渐进披露。
+  </div>
+  <div class="callout callout-blue" style="margin-bottom:8px">
+    <strong>2. Agent 定义走 control protocol，非 CLI 参数</strong>
+    <code>_internal/client.py:93-99</code> — 启用 <code>build_agents()</code> 不需要重启 CLI，热改 options.agents 下次 query 生效。
+  </div>
+  <div class="callout callout-amber" style="margin-bottom:8px">
+    <strong>3. MCP 文件路径方式 — 无状态精妙设计</strong>
+    前端 POST 改文件 → SDK 无感 → CLI 读文件连接。代价：当前连接池看不到新 MCP，需等会话过期。
+  </div>
+  <div class="callout callout-purple" style="margin-bottom:8px">
+    <strong>4. Hooks 是唯一穿透三层的双向通道</strong>
+    内核 → SDK control_request → Python 函数 → 结果回传 → 放行/拦截。<code>post_tool_context</code> 搜索稀疏回注 additionalContext 是内核原生支持但少人用的巧妙用法。
+  </div>
+  <div class="callout callout-blue" style="margin-bottom:8px">
+    <strong>5. setting_sources=["user"] 强制治理边界</strong>
+    不读 project/local，避免宿主 <code>.claude/</code> 污染。Skill 安装必须走 <code>api/skills.py</code>。
+  </div>
+  <div class="callout callout-gray">
+    <strong>6. System Prompt 中手写 Skill 调用示例 — 必要的例外</strong>
+    违反"不要把工具描述写进 system prompt"的一般原则，但 Skill 不是 MCP 工具，内核对 Skill schema 教学不够 — 这条显式指示是必要的。规则对 MCP 成立，对 Skill 不成立。
+  </div>
+</section>
+
+</div>
+
+<script>
+function toggleCard(h){const b=h.nextElementSibling,c=h.querySelector('.chev');b.classList.toggle('hide');c.classList.toggle('open')}
+const secs=document.querySelectorAll('section[id]'),links=document.querySelectorAll('nav a');
+const obs=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.remove('active'));const a=document.querySelector(`nav a[href="#${e.target.id}"]`);if(a)a.classList.add('active')}})},{rootMargin:'-60px 0px -65% 0px'});
+secs.forEach(s=>obs.observe(s));
+</script>
+</body>
+</html>

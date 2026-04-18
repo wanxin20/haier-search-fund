@@ -82,43 +82,39 @@ class ReplayRequest(BaseModel):
 
 # ── 提炼 Prompt ──
 
-_EXTRACTION_SYSTEM_PROMPT = """你是一个对话分析师。分析下面的用户-助手对话，从中提炼"动作指令序列"和"参数化变量"，把这次对话固化成可重放的工作流。
+_EXTRACTION_SYSTEM_PROMPT = """你是一个对话分析师。分析下面的用户-助手对话，从中提炼"动作指令序列"，把这次对话固化成可重放的工作流。
 
-=== 提炼指令（instructions） ===
+=== 提炼规则 ===
 1. 只提取用户发出的"动作指令"（要求 agent 做什么），忽略闲聊、确认、追问。
 2. 将连续的微调/修正（"改成柱状图""用 2024 年数据重算"）合并到相关主指令里，形成完整意图。
 3. 解析所有指代（"上面说的""刚才那个""第二个"），替换为具体实体。
 4. 如果某条指令依赖附件（文件上传、图片等），在 requires_attachment 标为 true。
 5. 按对话中出现的顺序输出。
 
-=== 提炼变量（variables） ===
-从指令中识别两类可参数化的点，用 {{变量名}} 占位，并在 variables 数组中给出每个变量的问题文案和默认值：
+=== 变量标识（内嵌在指令里，不单独列出） ===
+指令中凡是"可以换成其他值的内容"，直接用 `{{变量名}}` 包在原句子里，不要抽出来单独成段。
 
-A. 实体替换 — 可以换成其他值的名词
-   例："分析特斯拉" → content: "分析 {{company}}"；variable: {key: "company", question: "要分析的公司名", default: "特斯拉"}
+哪些算变量：
+- 实体类：研究/分析的对象（公司、行业、地区、标的、文件名等）
+  例："分析光伏行业" → "分析 {{行业}}"
+- 决策类：用户明确选择过的参数（时间、数值、图表类型、筛选条件等）
+  例："用 2024 年数据画柱状图" → "用 {{数据年份}} 年数据画 {{图表类型}}"
 
-B. 用户确认/决策 — 对话中用户明确选择过的选项、数值、偏好
-   例如原对话有"用 2024 年数据"、"改成柱状图"、"保留前 5 家"等，要提取成变量，让下次运行时可以一次性填所有决策。
-   例："用 2024 年数据对比 {{company}}" → variable: {key: "data_year", question: "使用哪一年的数据", default: "2024"}
-
-变量命名：小写英文下划线（如 data_year、chart_type、company），便于模板替换。
-问题文案：面向中文用户，简洁清晰，像表单 label 一样。
-默认值：原对话里用户给出的具体值，作为本次重放的预填值。
+变量命名规则：
+- 中文或英文下划线均可，贴合语义（如 {{行业}}、{{data_year}}、{{公司列表}}）
+- 同一概念在多条指令中用同一个变量名，保持一致
+- 不要用纯数字、特殊符号或空格
 
 === 严格返回 JSON ===
-不要 markdown 代码块，不要解释文字，只返回：
+不要 markdown 代码块，不要解释文字，只返回 instructions 数组（不再返回 variables）：
 {
   "instructions": [
-    {"content": "分析 {{company}}", "requires_attachment": false},
-    {"content": "对比五力模型，用 {{data_year}} 年数据", "requires_attachment": false}
-  ],
-  "variables": [
-    {"key": "company", "question": "要分析的公司名", "default": "特斯拉"},
-    {"key": "data_year", "question": "使用哪一年的数据", "default": "2024"}
+    {"content": "分析 {{行业}} 的市场规模", "requires_attachment": false},
+    {"content": "对比 {{行业}} 头部公司，用 {{数据年份}} 年数据画 {{图表类型}}", "requires_attachment": false}
   ]
 }
 
-如果对话中没有任何可参数化的点，variables 返回空数组 []。"""
+如果对话没有可提炼的动作指令，instructions 返回空数组 []。"""
 
 
 def _messages_to_text(messages: list[dict[str, Any]]) -> str:
@@ -146,10 +142,10 @@ def _messages_to_text(messages: list[dict[str, Any]]) -> str:
 async def _extract_instructions_via_llm(
     conversation_text: str,
     model: str,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """调用 LLM 从对话中提炼指令和变量元信息。
+) -> list[dict[str, Any]]:
+    """调用 LLM 从对话中提炼指令序列（变量内嵌在指令文本里，不单独输出）。
 
-    返回 (instructions, variables) 元组。
+    返回 instructions 列表。
     """
     from claude_agent_sdk import ClaudeSDKClient
     from claude_agent_sdk.types import AssistantMessage, ClaudeAgentOptions, ResultMessage
@@ -202,41 +198,22 @@ async def _extract_instructions_via_llm(
     raw_instructions = data.get("instructions", [])
     if not isinstance(raw_instructions, list):
         raise ValueError("LLM 返回缺少 instructions 数组")
-    raw_variables = data.get("variables", [])
-    if not isinstance(raw_variables, list):
-        raw_variables = []
-    return raw_instructions, raw_variables
+    return raw_instructions
 
 
-def _filter_and_normalize_variables(
-    raw_variables: list[dict[str, Any]],
+def _derive_variables_from_instructions(
     instructions: list[Instruction],
 ) -> list[WorkflowVariable]:
-    """把 LLM 返回的原始变量数组规整成 WorkflowVariable。
+    """扫描指令文本的 {{key}} 占位符，按首次出现顺序去重生成变量列表。
 
-    - 只保留指令中真实用到的 {{key}}（LLM 偶尔会多报）
-    - question 缺失时用 key 兜底
-    - default/hint 空字符串归一化为 None
+    question 回退为 key 本身，运行工作流时的表单以此作 label。
     """
-    used_keys = {
+    keys = dict.fromkeys(
         m.group(1)
         for ins in instructions
         for m in _VARIABLE_PATTERN.finditer(ins.content)
-    }
-    result: list[WorkflowVariable] = []
-    for item in raw_variables:
-        if not isinstance(item, dict):
-            continue
-        key = str(item.get("key", "")).strip()
-        if not key or key not in used_keys:
-            continue
-        result.append(WorkflowVariable(
-            key=key,
-            question=str(item.get("question", "")).strip() or key,
-            default=(str(item.get("default")).strip() if item.get("default") is not None else None),
-            hint=(str(item.get("hint")).strip() if item.get("hint") else None),
-        ))
-    return result
+    )
+    return [WorkflowVariable(key=key, question=key) for key in keys]
 
 
 def _apply_variables(content: str, variables: dict[str, str] | None) -> str:
@@ -305,7 +282,7 @@ def create_workflows_router() -> APIRouter:
 
         conversation_text = _messages_to_text(simple_messages)
         try:
-            raw_instructions, raw_variables = await _extract_instructions_via_llm(
+            raw_instructions = await _extract_instructions_via_llm(
                 conversation_text, settings.default_model,
             )
         except Exception as exc:
@@ -323,7 +300,7 @@ def create_workflows_router() -> APIRouter:
             if isinstance(item, dict) and item.get("content")
         ]
 
-        variables = _filter_and_normalize_variables(raw_variables, instructions)
+        variables = _derive_variables_from_instructions(instructions)
 
         return ExtractResponse(
             session_id=session_id,

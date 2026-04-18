@@ -48,6 +48,16 @@ async function jsonPut<T>(path: string, body: unknown): Promise<T> {
   return res.json();
 }
 
+async function jsonPost<T>(path: string, body: unknown): Promise<T> {
+  const res = await apiFetch(`${baseUrl()}${path}`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
 // ── Chat ──
 
 export async function postChat(
@@ -156,6 +166,28 @@ export interface SkillInfo {
   enabled: boolean;
 }
 
+export interface SkillOpResult {
+  ok: boolean;
+  name: string;
+  message: string;
+}
+
+export interface SkillContentResult {
+  slug: string;
+  content: string;
+  exists: boolean;
+}
+
+export interface SkillFileContent {
+  slug: string;
+  path: string;
+  content: string;
+  exists: boolean;
+  is_text: boolean;
+  size: number;
+  truncated: boolean;
+}
+
 export async function getSkills(): Promise<SkillInfo[]> {
   return jsonGet('/agent/skills');
 }
@@ -163,12 +195,12 @@ export async function getSkills(): Promise<SkillInfo[]> {
 /** 读取本地已安装技能的 SKILL.md 全文 */
 export async function getLocalSkillContent(
   slug: string,
-): Promise<{ slug: string; content: string; exists: boolean }> {
+): Promise<SkillContentResult> {
   return jsonGet(`/agent/skills/${encodeURIComponent(slug)}/content`);
 }
 
 /** 上传技能 zip 包到本地 agent（从云端安装时使用） */
-export async function installSkillLocal(skillId: string): Promise<{ ok: boolean; name: string; message: string }> {
+export async function installSkillLocal(skillId: string): Promise<SkillOpResult> {
   const { downloadSkillZip } = await import('./cloud-api');
   const blob = await downloadSkillZip(skillId);
   const form = new FormData();
@@ -186,14 +218,31 @@ export async function installSkillLocal(skillId: string): Promise<{ ok: boolean;
 export async function createSkillDirect(
   slug: string,
   skillMdContent: string,
-): Promise<{ ok: boolean; name: string; message: string }> {
-  const res = await apiFetch(`${baseUrl()}/agent/skills/create`, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify({ slug, content: skillMdContent }),
-  });
-  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-  return res.json();
+): Promise<SkillOpResult> {
+  return jsonPost('/agent/skills/create', { slug, content: skillMdContent });
+}
+
+/** 读取本地技能目录下的附件文件（脚本/引用/资源等）。 */
+export async function getLocalSkillFile(
+  slug: string,
+  path: string,
+): Promise<SkillFileContent> {
+  return jsonGet(
+    `/agent/skills/${encodeURIComponent(slug)}/file`,
+    { path },
+  );
+}
+
+/** 保存本地技能目录下的附件文件内容。 */
+export async function saveLocalSkillFile(
+  slug: string,
+  path: string,
+  content: string,
+): Promise<SkillOpResult> {
+  return jsonPost(
+    `/agent/skills/${encodeURIComponent(slug)}/file`,
+    { path, content },
+  );
 }
 
 // ── Workflows (指令录制/重放模式) ──

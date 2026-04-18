@@ -21,12 +21,12 @@ function formatModelName(model: string): string {
   if (newFmt) {
     const family = newFmt[1].charAt(0).toUpperCase() + newFmt[1].slice(1);
     const version = newFmt[2].replace('-', '.');
-    return `Claude ${family} ${version}`;
+    return `AI 模型 · ${family} ${version}`;
   }
   const oldFmt = model.match(/^claude-(\d+)-(\d+)-([a-z]+)/);
   if (oldFmt) {
     const family = oldFmt[3].charAt(0).toUpperCase() + oldFmt[3].slice(1);
-    return `Claude ${family} ${oldFmt[1]}.${oldFmt[2]}`;
+    return `AI 模型 · ${family} ${oldFmt[1]}.${oldFmt[2]}`;
   }
   return model;
 }

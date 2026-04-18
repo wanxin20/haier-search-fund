@@ -13,6 +13,7 @@ from ..utils.logger import get_logger
 logger = get_logger(__name__)
 
 _CLAUDE_SKILLS_DIR = get_engine_dir() / "skills"
+SKILL_MD_FILENAME = "SKILL.md"
 
 # TTL cache for scan results
 _cache: list[dict[str, Any]] | None = None
@@ -22,7 +23,7 @@ _CACHE_TTL = 30.0  # seconds
 
 def load_skill_md(skill_dir: Path) -> dict[str, Any] | None:
     """Read SKILL.md frontmatter and return a manifest-like dict."""
-    skill_md_path = skill_dir / "SKILL.md"
+    skill_md_path = skill_dir / SKILL_MD_FILENAME
     if not skill_md_path.is_file():
         return None
     try:

@@ -250,11 +250,11 @@ function ModelSettings() {
               </button>
             </div>
           </SettingsField>
-          <SettingsField label="API Base URL" description="留空使用官方地址，填写代理地址可用于国内访问">
+          <SettingsField label="API Base URL" description="留空使用默认地址，填写代理地址可用于国内访问">
             <Input
               value={val('anthropic_base_url')}
               onChange={(e) => changed('anthropic_base_url', e.target.value)}
-              placeholder="https://api.anthropic.com （默认）"
+              placeholder="留空使用默认地址"
               className="bg-zinc-900 border-zinc-700"
             />
           </SettingsField>
@@ -262,7 +262,7 @@ function ModelSettings() {
             <Input
               value={val('default_model')}
               onChange={(e) => changed('default_model', e.target.value)}
-              placeholder="claude-sonnet-4-20250514"
+              placeholder="留空使用默认模型"
               className="bg-zinc-900 border-zinc-700"
             />
           </SettingsField>

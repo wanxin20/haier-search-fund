@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useMemo, useEffect } from 'react';
+import { useState, useRef, useCallback, useMemo, useEffect, memo } from 'react';
 import {
   Search, GitMerge, Bot, Send, LayoutDashboard, Download,
   Square, ChevronDown,
@@ -70,6 +70,20 @@ export function Workflow() {
     </div>
   );
 }
+
+// 列出指令用的纯展示行；抽出成 memo 组件让 SSE 流式渲染时未变化的行跳过 reconcile
+const SequenceRow = memo(function SequenceRow({ index, content }: { index: number; content: string }) {
+  return (
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-4 flex items-start gap-3">
+      <div className="w-8 h-8 rounded-lg border border-zinc-700 flex items-center justify-center text-xs font-bold shrink-0 text-zinc-300">
+        {index + 1}
+      </div>
+      <div className="flex-1 min-w-0 text-sm text-zinc-300 whitespace-pre-wrap break-words">
+        {content || '(空指令)'}
+      </div>
+    </div>
+  );
+});
 
 function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
   workflow: CloudWorkflowDetail;
@@ -165,7 +179,7 @@ function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
     step_name: `指令 ${i + 1}`,
     content: r.content,
     status: r.status,
-    result: r.output.slice(0, 500),
+    result: r.output,
     artifacts: r.artifacts,
     toolCalls: r.toolCalls,
     toolResults: r.toolResults,
@@ -365,25 +379,9 @@ function WorkflowExecutionView({ workflow, onWorkflowUpdate }: {
                   className={`w-4 h-4 text-zinc-500 transition-transform ${sequenceCollapsed ? '-rotate-90' : ''}`}
                 />
               </button>
-              {/* 静态卡片：无圆圈/下拉按钮、无状态色变化，仅显示序号 + 首行预览 */}
-              {!sequenceCollapsed && runStates.map((r, i) => {
-                const firstLine = r.content.split('\n')[0];
-                const preview = firstLine.slice(0, 60) || '(空指令)';
-                const truncated = r.content.length > 60 || r.content.includes('\n');
-                return (
-                  <div
-                    key={r.instructionId}
-                    className="rounded-xl border border-zinc-800 bg-zinc-900/30 p-4 flex items-center gap-3"
-                  >
-                    <div className="w-8 h-8 rounded-lg border bg-zinc-800/60 border-zinc-700 flex items-center justify-center text-xs font-bold shrink-0 text-zinc-300">
-                      {i + 1}
-                    </div>
-                    <div className="flex-1 min-w-0 text-sm text-zinc-300 truncate">
-                      {preview}{truncated ? '…' : ''}
-                    </div>
-                  </div>
-                );
-              })}
+              {!sequenceCollapsed && runStates.map((r, i) => (
+                <SequenceRow key={r.instructionId} index={i} content={r.content} />
+              ))}
             </div>
           </div>
         </ScrollArea>

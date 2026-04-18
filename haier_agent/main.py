@@ -115,22 +115,29 @@ def start() -> None:
     url = f"http://localhost:{settings.port}"
 
     # 单实例检测：已有实例在跑，直接把浏览器切过去并退出
+    # 打包场景下，entry.py 的 mutex 已拦截重复启动；这里兜底处理开发模式或
+    # mutex 获取异常降级的场景。
+    skip_browser = _os.environ.get("GOS_SKIP_BROWSER_OPEN") == "1"
+
     if _is_already_running(settings.port):
         logger.info("already_running_reuse_instance", port=settings.port)
-        try:
-            webbrowser.open(url)
-        except Exception:
-            pass
+        if not skip_browser:
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
         return
 
     app = create_application()
 
-    # 后台等端口就绪再开浏览器，避免用户看到"无法访问"以为没启动
-    threading.Thread(
-        target=_open_browser_when_ready,
-        args=(url, settings.port),
-        daemon=True,
-    ).start()
+    # 打包场景下 entry.py 已打开 Loading 页，页面 JS 会轮询 /health 并自动跳转，
+    # 这里跳过内建的浏览器打开逻辑，避免重复开窗。
+    if not skip_browser:
+        threading.Thread(
+            target=_open_browser_when_ready,
+            args=(url, settings.port),
+            daemon=True,
+        ).start()
 
     uvicorn.run(
         app,

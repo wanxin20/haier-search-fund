@@ -1,15 +1,29 @@
-"""客户端打包脚本 — 构建前端 + PyInstaller 打包为单个可执行文件。
+"""客户端打包脚本 — 构建前端 + PyInstaller 打包为可执行文件夹（onedir）。
+
+【打包模式：onedir（文件夹）】
+与历史的 --onefile 单 EXE 不同，现采用 onedir 布局，产出 `dist/GOS/` 文件夹：
+    dist/GOS/
+    ├── GOS.exe              ~1 MB 引导器
+    └── _internal/            Python 运行时 + 依赖 + 内嵌资源
+        ├── gos-engine.exe   Claude CLI
+        ├── gitbash/         Git for Windows
+        └── ...
+
+优势：首次启动从 10-30s 压缩到 <1s（免 bootloader 解压到 %TEMP% 的阶段）。
+代价：分发形式变为文件夹，默认会自动打 zip 方便传输。
 
 用法::
 
-    python haier_agent/packaging/build.py            # 完整打包（含前端构建）
-    python haier_agent/packaging/build.py --skip-web  # 跳过前端构建（已有 static）
+    python haier_agent/packaging/build.py              # 完整打包 + 打 zip
+    python haier_agent/packaging/build.py --skip-web   # 跳过前端构建
+    python haier_agent/packaging/build.py --skip-zip   # 跳过打包 zip 步骤
 """
 
 import argparse
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 
@@ -114,15 +128,36 @@ def check_bundled_gitbash() -> None:
     print(f"  bundled gitbash 校验通过 ({file_count} 个文件)")
 
 
-def build_exe() -> None:
-    """使用 PyInstaller 打包为可执行文件。"""
-    step("3/3  PyInstaller 打包")
+def _dir_size_mb(path: Path) -> float:
+    """计算目录总大小（MB），排除软链接避免重复统计。"""
+    total = 0
+    for f in path.rglob("*"):
+        if f.is_file() and not f.is_symlink():
+            try:
+                total += f.stat().st_size
+            except OSError:
+                pass
+    return total / 1024 / 1024
+
+
+def build_exe() -> Path | None:
+    """使用 PyInstaller 打包为 onedir 文件夹。
+
+    返回打包产物根目录（dist/GOS/），失败返回 None。
+    """
+    step("3/3  PyInstaller 打包（onedir 模式）")
 
     check_bundled_gitbash()
 
     if not SPEC_FILE.exists():
         print(f"Error: {SPEC_FILE} not found")
         sys.exit(1)
+
+    # 清理旧 dist/GOS/ 避免脏数据（--noconfirm 只处理 PyInstaller 已知产物）
+    gos_dir = ROOT / "dist" / "GOS"
+    if gos_dir.exists():
+        print(f"  清理旧产物: {gos_dir}")
+        shutil.rmtree(gos_dir, ignore_errors=True)
 
     cmd = [
         sys.executable, "-m", "PyInstaller",
@@ -137,17 +172,50 @@ def build_exe() -> None:
     if result.returncode != 0:
         sys.exit(result.returncode)
 
-    exe_path = ROOT / "dist" / "GOS.exe"
-    if exe_path.exists():
-        size_mb = exe_path.stat().st_size / 1024 / 1024
-        print(f"\n  打包完成: {exe_path} ({size_mb:.1f} MB)")
-    else:
-        print(f"\n  打包完成: {ROOT / 'dist' / 'GOS'}")
+    exe_path = gos_dir / "GOS.exe"
+    if not exe_path.exists():
+        # macOS 走 BUNDLE，不会产出 GOS/GOS.exe；让 mac spec 自己报
+        print(f"\n  Warning: 未找到 {exe_path}，可能是非 Windows 平台或 spec 配置异常")
+        return None
+
+    size_mb = _dir_size_mb(gos_dir)
+    print(f"\n  打包完成: {gos_dir}")
+    print(f"  引导器: {exe_path} ({exe_path.stat().st_size / 1024 / 1024:.1f} MB)")
+    print(f"  总大小: {size_mb:.1f} MB（整个 GOS/ 文件夹，用于分发）")
+    return gos_dir
+
+
+def package_zip(gos_dir: Path) -> None:
+    """将 dist/GOS/ 打包为 dist/GOS.zip，方便单文件分发。
+
+    使用 ZIP_DEFLATED 标准压缩，兼容 Windows 自带解压，用户解压后双击
+    GOS/GOS.exe 即可运行。
+    """
+    step("4/4  打包 zip（分发包）")
+
+    zip_path = ROOT / "dist" / "GOS.zip"
+    if zip_path.exists():
+        zip_path.unlink()
+
+    file_count = 0
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        for f in gos_dir.rglob("*"):
+            if not f.is_file():
+                continue
+            # arcname 以 "GOS/" 为根，用户解压后得到 GOS/ 文件夹
+            arcname = f.relative_to(gos_dir.parent).as_posix()
+            zf.write(f, arcname)
+            file_count += 1
+
+    zip_mb = zip_path.stat().st_size / 1024 / 1024
+    print(f"  {zip_path} ({zip_mb:.1f} MB, {file_count} 个文件)")
+    print(f"\n  分发提示：把 {zip_path.name} 发给用户，用户解压后双击 GOS/GOS.exe 即可运行。")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="客户端打包脚本")
     parser.add_argument("--skip-web", action="store_true", help="跳过前端构建")
+    parser.add_argument("--skip-zip", action="store_true", help="跳过打 zip 分发包步骤")
     args = parser.parse_args()
 
     if not args.skip_web:
@@ -157,7 +225,10 @@ def main() -> None:
             print(f"Warning: {STATIC_DIR / 'index.html'} 不存在，打包后将使用 fallback UI")
         step("跳过前端构建 (--skip-web)")
 
-    build_exe()
+    gos_dir = build_exe()
+
+    if not args.skip_zip and gos_dir is not None:
+        package_zip(gos_dir)
 
 
 if __name__ == "__main__":

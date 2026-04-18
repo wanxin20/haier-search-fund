@@ -102,19 +102,30 @@ class AgentEngine:
 
         打包后查找 gos-engine.exe（重命名后的 CLI）；
         开发环境回退到原始 claude.exe，确保开发/生产都能正常运行。
+
+        内嵌路径候选顺序（仅 frozen）：
+        1. _MEIPASS/runtime/bin/gos-engine.exe — 当前 onedir 位置（嵌深 2 层）
+        2. _MEIPASS/gos-engine.exe           — 旧位置（历史 onefile 产物）
+        3. exe 同目录                          — 极端兜底
         """
         if self.settings.sdk_cli_path:
             return self.settings.sdk_cli_path
         if getattr(sys, 'frozen', False):
-            # 打包环境：优先找重命名后的 gos-engine，回退到 claude
             ext = ".exe" if sys.platform == "win32" else ""
-            candidates = [f"gos-engine{ext}", f"claude{ext}"]
+            names = [f"gos-engine{ext}", f"claude{ext}"]
             meipass = Path(getattr(sys, '_MEIPASS', ''))
-            for name in candidates:
+            # 内嵌深层目录（当前打包布局）
+            for name in names:
+                deep = meipass / "runtime" / "bin" / name
+                if deep.exists():
+                    return str(deep)
+            # 兼容旧布局（_MEIPASS 根目录）
+            for name in names:
                 bundled = meipass / name
                 if bundled.exists():
                     return str(bundled)
-            for name in candidates:
+            # exe 同目录兜底
+            for name in names:
                 beside = Path(sys.executable).parent / name
                 if beside.exists():
                     return str(beside)
@@ -196,7 +207,7 @@ class AgentEngine:
         logger.warning(
             "git_bash_not_found",
             checked=[str(c) for c in candidates],
-            hint="请安装 Git for Windows 或手动设置 CLAUDE_CODE_GIT_BASH_PATH",
+            hint="请安装 Git for Windows 或在环境变量中配置 bash 路径",
         )
 
     # ------------------------------------------------------------------
@@ -691,12 +702,12 @@ class AgentEngine:
         #         "**绝对不要替用户做决定或自动确认**。用户确认后再次调度子 Agent 并附上确认后的参数。",
         #     ])
 
-        # 技能列表（30s 缓存，变化频率低，视为准静态）
-        skill_lines = [
-            f"- /{m['name']}: {m.get('description', '')}"
-            for m in scan_claude_skills_dir()
-        ]
-        if skill_lines:
+        # 技能教学（30s 缓存，变化频率低，视为准静态）
+        # 注：skill 清单由内核 SkillTool 通过 <system-reminder> 自动注入，此处只保留
+        # 中文教学文本，避免重复列清单；国产模型（DeepSeek/MiniMax 等）对英文
+        # SkillTool.prompt 理解较弱，中文教学是行为护栏。
+        has_skills = bool(scan_claude_skills_dir())
+        if has_skills:
             parts.extend([
                 "",
                 "## 可用技能（必须通过 Skill 工具调用）",
@@ -706,8 +717,6 @@ class AgentEngine:
                 "绝对不要直接把技能名称当作工具名来调用。",
                 "调用 Skill 工具后，系统会返回该技能的完整操作手册，严格按照手册执行。",
                 "技能手册中提到的脚本文件位于手册开头标注的 Base directory 下。",
-                "",
-                *skill_lines,
             ])
 
         # ── 动态层：每次请求可能不同 ────────────────────────────

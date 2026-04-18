@@ -380,5 +380,13 @@
   margin-bottom: 12px;
 }
 
+/* markmap 思维导图节点文字强制横排 — 默认 CSS 对 CJK 字符会按字换行，导致中文变"一字一列" */
+.markmap-foreign,
+.markmap-foreign > div,
+.markmap-foreign span {
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+}
+
 /* highlight.js dark theme overrides */
 .hljs { background: transparent !important; }

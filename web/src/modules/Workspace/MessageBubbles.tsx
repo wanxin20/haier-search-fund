@@ -105,7 +105,7 @@ export const AssistantBubble = memo(function AssistantBubble({ msg, isStreaming 
         {msg.thinking && <ThinkingBlock content={msg.thinking} />}
 
         {(msg.toolCalls?.length ?? 0) > 0 && (
-          <ToolTrace toolCalls={msg.toolCalls!} toolResults={msg.toolResults ?? []} />
+          <ToolTrace toolCalls={msg.toolCalls!} toolResults={msg.toolResults ?? []} isStreaming={isStreaming} />
         )}
 
         {msg.content && (

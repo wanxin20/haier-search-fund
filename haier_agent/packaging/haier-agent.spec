@@ -212,7 +212,10 @@ if CLAUDE_CLI:
 a = Analysis(
     [str(root / 'haier_agent' / 'packaging' / 'entry.py')],
     pathex=[str(root)],
-    binaries=[(RENAMED_CLI, '.')] if RENAMED_CLI else [],
+    # gos-engine.exe 嵌深 2 层：_internal/runtime/bin/gos-engine.exe
+    # 目的：降低在文件夹表层被随手发现的概率；伪装成普通运行时目录结构。
+    # 配套改动：haier_agent/engine/agent.py:_resolve_cli_path 增加该路径候选。
+    binaries=[(RENAMED_CLI, 'runtime/bin')] if RENAMED_CLI else [],
     datas=[
         (str(root / 'shared'), 'shared'),
         (str(root / 'haier_agent' / 'db' / 'migrations'), 'haier_agent/db/migrations'),
@@ -256,12 +259,17 @@ pyz = PYZ(a.pure, cipher=block_cipher)
 _ico_path = Path(SPECPATH) / 'app.ico'
 WIN_ICON = str(_ico_path) if _ico_path.exists() else None
 
+# ── Onedir 模式 ──────────────────────────────────────────────
+# 产物：dist/GOS/GOS.exe + dist/GOS/_internal/...
+# 相比 --onefile，首次启动从 10-30s 压缩到 <1s（无 bootloader 解压阶段）。
+# 代价：分发变为文件夹，需额外压成 zip/安装包给用户。
+# sys._MEIPASS 在 onedir 下指向 _internal/，代码无需改动。
+
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
     [],
+    exclude_binaries=True,            # 关键开关：binaries/datas 不内嵌 EXE，由 COLLECT 收集
     name='GOS',
     debug=False,
     bootloader_ignore_signals=False,
@@ -269,4 +277,15 @@ exe = EXE(
     upx=True,
     console=False,
     icon=WIN_ICON,
+)
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    name='GOS',                       # 输出目录名：dist/GOS/
 )

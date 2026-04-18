@@ -116,11 +116,12 @@ def create_sessions_router() -> APIRouter:
         返回精简格式: [{role, content, thinking?}]，前端可直接渲染。
         当 user_id 非空时校验会话归属权。
 
-        处理逻辑：
+        处理逻辑（核心不变量：一个 user turn 只产出一条 assistant 记录）：
         - 跳过无 message 属性的消息（ResultMessage、StreamEvent 等）
         - 跳过只包含 tool_result 的 UserMessage（工具结果回传，非用户输入）
-        - 合并连续的 AssistantMessage：工具调用中间步骤的 thinking 累积到
-          最终有文本输出的 AssistantMessage 上，无文本的中间步骤被折叠
+        - 同一 user turn 内多个 AssistantMessage 的 text/thinking 全部累积，
+          直到下一条真实用户输入或历史末尾才 flush —— 与直播流下 agentReducer
+          的 ensureAssistant 行为一致（一轮对话一个气泡），避免重载后被拆散。
         """
         mapper = _mapper()
         if err := _check_ownership(mapper, session_id, user_id):
@@ -132,8 +133,22 @@ def create_sessions_router() -> APIRouter:
                 mapper.get_session_history, session_id, 200,
             )
             results: list[dict[str, Any]] = []
-            # 累积连续 assistant 消息的 thinking（多步工具调用场景）
+            # 当前 user turn 的 assistant 合并缓冲
+            pending_text: list[str] = []
             pending_thinking: list[str] = []
+
+            def flush_assistant() -> None:
+                """把累积的 text/thinking 合成一条 assistant 记录；两者皆空则跳过。"""
+                if not pending_text and not pending_thinking:
+                    return
+                # 段间用 \n\n 分隔，markdown 渲染器保证段落视觉分隔
+                content = "\n\n".join(pending_text).strip()
+                entry: dict[str, Any] = {"role": "assistant", "content": content}
+                if pending_thinking:
+                    entry["thinking"] = "\n\n".join(pending_thinking)
+                results.append(entry)
+                pending_text.clear()
+                pending_thinking.clear()
 
             for msg in raw:
                 api_msg = getattr(msg, "message", None)
@@ -169,51 +184,32 @@ def create_sessions_router() -> APIRouter:
                     else:
                         content = raw_content if isinstance(raw_content, str) else ""
                     if content:
+                        # 遇到新一轮真实用户输入：先把前一轮累积的 assistant 落库
+                        flush_assistant()
                         results.append({"role": "user", "content": content})
                     continue
 
-                # ── AssistantMessage 处理 ──
+                # ── AssistantMessage 处理（仅累积，不落库）──
                 if role == "assistant":
-                    text_parts: list[str] = []
-                    thinking_parts: list[str] = []
-
                     if isinstance(raw_content, list):
                         for block in raw_content:
                             if not isinstance(block, dict):
                                 continue
                             block_type = block.get("type", "")
                             if block_type == "text":
-                                text_parts.append(block.get("text", ""))
+                                t = block.get("text", "")
+                                if t:
+                                    pending_text.append(t)
                             elif block_type == "thinking":
                                 t = block.get("thinking", "")
                                 if t:
-                                    thinking_parts.append(t)
+                                    pending_thinking.append(t)
                     elif isinstance(raw_content, str) and raw_content:
-                        text_parts.append(raw_content)
+                        pending_text.append(raw_content)
+                    continue
 
-                    content = "\n".join(text_parts).strip()
-
-                    if not content:
-                        # 无文本输出的中间步骤（纯工具调用）：
-                        # 暂存 thinking，等待后续有文本的 AssistantMessage
-                        pending_thinking.extend(thinking_parts)
-                        continue
-
-                    # 有文本输出：合并之前累积的 thinking
-                    pending_thinking.extend(thinking_parts)
-                    entry: dict[str, Any] = {"role": "assistant", "content": content}
-                    if pending_thinking:
-                        entry["thinking"] = "\n\n".join(pending_thinking)
-                    pending_thinking.clear()
-                    results.append(entry)
-
-            # 会话末尾可能有未消费的 thinking（agent 被中断、纯工具调用未完成）
-            if pending_thinking:
-                results.append({
-                    "role": "assistant",
-                    "content": "",
-                    "thinking": "\n\n".join(pending_thinking),
-                })
+            # 末尾残留：最后一轮 assistant，或 agent 被中断时纯工具调用留下的 thinking
+            flush_assistant()
 
             return results
         except Exception as e:

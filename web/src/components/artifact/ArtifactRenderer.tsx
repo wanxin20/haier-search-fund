@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import type { ArtifactEvent } from '../../hooks/useAgent';
 import { EchartsView } from './EchartsView';
 import { MermaidView } from './MermaidView';
-import { MindmapView } from './MindmapView';
 import { TableView } from './TableView';
 import { FileView } from './FileView';
 import { Badge } from '../ui/badge';
@@ -35,12 +34,6 @@ export function ArtifactRenderer({ artifact }: ArtifactRendererProps) {
     case 'mermaid':
       if (typeof data.code === 'string') {
         return <MermaidView code={data.code} />;
-      }
-      break;
-
-    case 'mindmap':
-      if (typeof data.markdown === 'string') {
-        return <MindmapView markdown={data.markdown} />;
       }
       break;
 
