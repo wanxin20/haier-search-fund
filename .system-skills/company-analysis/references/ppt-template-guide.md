@@ -1,11 +1,48 @@
-# PPT 模板 61854 解读指南
+# 投资决策汇报 PPT 模板解读指南
 
-本指南详细解读 `架构文档/skills-prompt/公司分析模板_61854.pptx` 的章节结构、字段要求和渲染规范。
+本指南详细解读投资决策汇报 PPT 模板的章节结构、字段要求和渲染规范。
+
+---
+
+## 零、PPT 模板路径统一管理（单一入口）
+
+> ⚠️ **SKILL.md 与 `assets/ppt-template-mapping.md` 不再直接引用 PPT 模板物理文件路径**。所有脚本与 `pptx` skill 调用均通过环境变量 `{PPT_TEMPLATE_PATH}` 访问，该变量由本 §零统一定义。
+
+### 变量定义
+
+| 变量 | 默认值 | 说明 |
+|------|-------|------|
+| `{PPT_TEMPLATE_PATH}` | `架构文档/skills-prompt/公司分析模板_61854.pptx` | 项目内置的投资决策汇报 PPT 模板（相对于仓库根目录）|
+
+### 路径来源
+
+- 模板由海尔搜索基金投研团队提供，存放于项目仓库 `架构文档/skills-prompt/` 目录
+- 文件命名带编号 `_61854`（版本号），未来可被新版本替换
+- **若模板升级**：只需在本 §零更新 `{PPT_TEMPLATE_PATH}` 默认值，SKILL.md 与脚本无需修改
+
+### 使用方式（两处引用）
+
+1. **`pptx` skill 的 unpack 调用**：`python .system-skills/pptx/scripts/office/unpack.py {PPT_TEMPLATE_PATH} unpacked/`
+2. **模板内容提取（激活技能时一次性）**：`python -m markitdown {PPT_TEMPLATE_PATH}`
+
+> 注：本技能 `scripts/ppt_generator.py` 不直接操作 PPT 模板文件（只产出 `ppt_text_map.json` 和 `equity_*.png` 素材），PPT 渲染交给 `pptx` skill 完成。
+
+### 校验命令
+
+```bash
+# 检查模板文件是否存在
+test -f "架构文档/skills-prompt/公司分析模板_61854.pptx" && echo "✅ 模板存在" || echo "❌ 模板缺失"
+
+# 提取模板结构（QA 用）
+python -m markitdown "架构文档/skills-prompt/公司分析模板_61854.pptx" | head -200
+```
+
+---
 
 ## 一、模板总览
 
-**模板文件**：`架构文档/skills-prompt/公司分析模板_61854.pptx`
-**用途**：投资决策汇报专用模板
+**模板用途**：投资决策汇报专用模板
+**模板路径**：`{PPT_TEMPLATE_PATH}`（见 §零）
 **总页数**：10 页（封面 + 目录 + 6 章正文 + 2 附录）
 **章节结构**：6 章 + 2 附录
 

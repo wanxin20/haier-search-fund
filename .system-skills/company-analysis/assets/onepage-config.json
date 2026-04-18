@@ -191,8 +191,9 @@
     ]
   },
   "report_config": {
-    "comment": "投资决策汇报报告配置 — 严格按 PPT 模板 61854 结构（6 章 + 2 附录）",
-    "template_file": "架构文档/skills-prompt/公司分析模板_61854.pptx",
+    "comment": "投资决策汇报报告配置 — 严格按投资决策汇报模板结构（6 章 + 2 附录）",
+    "template_file": "{PPT_TEMPLATE_PATH}",
+    "template_path_note": "PPT 模板路径由 references/ppt-template-guide.md §零 统一管理",
     "max_pages": 10,
     "chapters": [
       {"key": "why_buy", "label": "一、为什么买", "slide": 3},

@@ -209,6 +209,14 @@ export function approveVersion(
   return api.post(`/skills/${skillId}/versions/${versionId}/approve`, { comment });
 }
 
+/** 回退到历史版本（管理员） */
+export function restoreVersion(
+  skillId: string,
+  versionId: string
+): Promise<AxiosResponse<SkillDetailRecord>> {
+  return api.post(`/skills/${skillId}/versions/${versionId}/restore`);
+}
+
 /** 驳回新版本 */
 export function rejectVersion(
   skillId: string,

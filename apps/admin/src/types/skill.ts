@@ -143,6 +143,7 @@ export interface SkillVersionRecord {
   version: string;
   description: string | null;
   status: string;
+  is_current: boolean;
   file_count: number;
   reviewer_id: string | null;
   review_comment: string | null;
