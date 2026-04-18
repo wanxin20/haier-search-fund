@@ -22,7 +22,8 @@ export function cloudToken(): string {
   return localStorage.getItem(CLOUD_STORAGE_KEY) ?? '';
 }
 
-const DEFAULT_CLOUD_URL = 'http://139.217.226.70:5100';
+// [云端已禁用] 原默认值 'http://139.217.226.70:5100'；留空以避免再硬编码云端地址
+const DEFAULT_CLOUD_URL = '';
 
 export function cloudBaseUrl(): string {
   return localStorage.getItem(CLOUD_URL_KEY) || DEFAULT_CLOUD_URL;
@@ -40,59 +41,67 @@ export function cloudHeaders(): Record<string, string> {
 let _cloudRefreshing: Promise<string | null> | null = null;
 
 async function _tryCloudRefresh(): Promise<string | null> {
-  if (_cloudRefreshing) return _cloudRefreshing;
-  _cloudRefreshing = (async () => {
-    const base = cloudBaseUrl();
-    const refreshToken = localStorage.getItem(CLOUD_REFRESH_KEY);
-    if (!refreshToken || !base) return null;
-    try {
-      const res = await fetch(`${base}/api/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data.access_token) {
-        localStorage.setItem(CLOUD_STORAGE_KEY, data.access_token);
-        if (data.refresh_token) localStorage.setItem(CLOUD_REFRESH_KEY, data.refresh_token);
-        return data.access_token as string;
-      }
-      return null;
-    } catch {
-      return null;
-    } finally {
-      _cloudRefreshing = null;
-    }
-  })();
-  return _cloudRefreshing;
+  // [云端已禁用] 不再调用云端 /api/auth/refresh
+  return null;
+
+  // ── 以下为原实现，已整体注释（不可达） ────────────────────────
+  // if (_cloudRefreshing) return _cloudRefreshing;
+  // _cloudRefreshing = (async () => {
+  //   const base = cloudBaseUrl();
+  //   const refreshToken = localStorage.getItem(CLOUD_REFRESH_KEY);
+  //   if (!refreshToken || !base) return null;
+  //   try {
+  //     const res = await fetch(`${base}/api/auth/refresh`, {
+  //       method: 'POST',
+  //       headers: { 'Content-Type': 'application/json' },
+  //       body: JSON.stringify({ refresh_token: refreshToken }),
+  //       signal: AbortSignal.timeout(10_000),
+  //     });
+  //     if (!res.ok) return null;
+  //     const data = await res.json();
+  //     if (data.access_token) {
+  //       localStorage.setItem(CLOUD_STORAGE_KEY, data.access_token);
+  //       if (data.refresh_token) localStorage.setItem(CLOUD_REFRESH_KEY, data.refresh_token);
+  //       return data.access_token as string;
+  //     }
+  //     return null;
+  //   } catch {
+  //     return null;
+  //   } finally {
+  //     _cloudRefreshing = null;
+  //   }
+  // })();
+  // return _cloudRefreshing;
 }
 
-export async function cloudFetch(path: string, init?: RequestInit): Promise<Response> {
-  const base = cloudBaseUrl();
-  if (!base) throw new Error('未连接到云端服务器，请重新登录');
-  const url = `${base}${path}`;
+export async function cloudFetch(_path: string, _init?: RequestInit): Promise<Response> {
+  // [云端已禁用] 所有云端 HTTP 请求（jsonGet/Post/Put/Patch/Delete 全部走这里）统一短路
+  throw new Error('云端服务已禁用');
 
-  // 组合超时信号和调用者信号
-  const timeout = AbortSignal.timeout(30_000);
-  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
-
-  const res = await fetch(url, { ...init, signal });
-
-  // 401 时尝试刷新 token（去重）
-  if (res.status === 401) {
-    const newToken = await _tryCloudRefresh();
-    if (newToken) {
-      const retryHeaders = new Headers(init?.headers);
-      retryHeaders.set('Authorization', `Bearer ${newToken}`);
-      const retryTimeout = AbortSignal.timeout(30_000);
-      const retrySignal = init?.signal ? AbortSignal.any([init.signal, retryTimeout]) : retryTimeout;
-      return fetch(url, { ...init, headers: retryHeaders, signal: retrySignal });
-    }
-  }
-
-  return res;
+  // ── 以下为原实现，已整体注释（不可达） ────────────────────────
+  // const base = cloudBaseUrl();
+  // if (!base) throw new Error('未连接到云端服务器，请重新登录');
+  // const url = `${base}${path}`;
+  //
+  // // 组合超时信号和调用者信号
+  // const timeout = AbortSignal.timeout(30_000);
+  // const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  //
+  // const res = await fetch(url, { ...init, signal });
+  //
+  // // 401 时尝试刷新 token（去重）
+  // if (res.status === 401) {
+  //   const newToken = await _tryCloudRefresh();
+  //   if (newToken) {
+  //     const retryHeaders = new Headers(init?.headers);
+  //     retryHeaders.set('Authorization', `Bearer ${newToken}`);
+  //     const retryTimeout = AbortSignal.timeout(30_000);
+  //     const retrySignal = init?.signal ? AbortSignal.any([init.signal, retryTimeout]) : retryTimeout;
+  //     return fetch(url, { ...init, headers: retryHeaders, signal: retrySignal });
+  //   }
+  // }
+  //
+  // return res;
 }
 
 /** 云端 API 错误 —— 携带后端返回的 code/message/detail，调用方可用 e.message 显示原文 */
@@ -165,21 +174,27 @@ export async function jsonDelete<T>(path: string): Promise<T> {
   return res.json();
 }
 
-/** 把云端 token 同步给 haier_agent（存入 keyring，供 memory sync 等后台任务使用） */
-export async function syncTokenToAgent(cloudToken: string, refreshToken: string | null) {
-  try {
-    const { authHeaders } = await import('./api');
-    await fetch('/agent/auth/sync-token', {
-      method: 'POST',
-      headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        cloud_token: cloudToken,
-        cloud_refresh_token: refreshToken,
-      }),
-    });
-  } catch {
-    // haier_agent 不可达时静默失败，不影响前端登录
-  }
+/** 把云端 token 同步给 haier_agent（存入 keyring，供 memory sync 等后台任务使用）。
+ *
+ * [云端已禁用] 云端登录不再发生，token 同步也无意义；直接 no-op。
+ */
+export async function syncTokenToAgent(_cloudToken: string, _refreshToken: string | null) {
+  return;
+
+  // ── 以下为原实现，已整体注释（不可达） ────────────────────────
+  // try {
+  //   const { authHeaders } = await import('./api');
+  //   await fetch('/agent/auth/sync-token', {
+  //     method: 'POST',
+  //     headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+  //     body: JSON.stringify({
+  //       cloud_token: cloudToken,
+  //       cloud_refresh_token: refreshToken,
+  //     }),
+  //   });
+  // } catch {
+  //   // haier_agent 不可达时静默失败，不影响前端登录
+  // }
 }
 
 // ── Re-export all service modules so existing imports don't break ──

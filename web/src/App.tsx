@@ -18,7 +18,8 @@ import { GlobalToastProvider } from './components/GlobalToast';
 import { AuthProvider, useAuthContext } from './contexts/AuthContext';
 import { ProjectProvider } from './contexts/ProjectContext';
 import { useClientConfig } from './hooks/useClientConfig';
-import Login from './modules/Login/Login';
+// [云端已禁用] 不再需要登录页
+// import Login from './modules/Login/Login';
 import { useTheme } from './hooks/useTheme';
 import { useModuleRoute, type ModuleType } from './hooks/useModuleRoute';
 import { initCloudUrl } from './lib/cloud-api';
@@ -36,24 +37,28 @@ const modules: [ModuleType, ComponentType][] = [
 ];
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { loading, authenticated, ssoLogin, startSSORedirect, error } = useAuthContext();
-
-  if (loading) {
-    return (
-      <div
-        className="flex min-h-screen items-center justify-center text-white"
-        style={{ background: 'var(--page-bg)' }}
-      >
-        <p className="text-white/70">正在检查登录状态...</p>
-      </div>
-    );
-  }
-
-  if (!authenticated) {
-    return <Login onSSOLogin={ssoLogin} onSSORedirect={startSSORedirect} loading={loading} error={error} />;
-  }
-
+  // [云端已禁用] 登录流失效，跳过所有认证检查直接渲染主界面
   return <>{children}</>;
+
+  // ── 以下为原实现，已整体注释（不可达） ────────────────────────
+  // const { loading, authenticated, ssoLogin, startSSORedirect, error } = useAuthContext();
+  //
+  // if (loading) {
+  //   return (
+  //     <div
+  //       className="flex min-h-screen items-center justify-center text-white"
+  //       style={{ background: 'var(--page-bg)' }}
+  //     >
+  //       <p className="text-white/70">正在检查登录状态...</p>
+  //     </div>
+  //   );
+  // }
+  //
+  // if (!authenticated) {
+  //   return <Login onSSOLogin={ssoLogin} onSSORedirect={startSSORedirect} loading={loading} error={error} />;
+  // }
+  //
+  // return <>{children}</>;
 }
 
 function AnnouncementBar() {

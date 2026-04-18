@@ -22,6 +22,18 @@ logger = get_logger(__name__)
 _schema_ensured: set[str] = set()
 
 
+def sdk_session_file_path(session_id: str, cwd: str) -> Path:
+    """返回 SDK 存储该 session 的 jsonl 文件预期路径。
+
+    路径规则: <CLAUDE_CONFIG_DIR>/projects/<sanitize(realpath(cwd))>/<session_id>.jsonl
+    与 SessionMapper._cleanup_sdk_session_file 使用同一 sanitize 算法，
+    供 AgentEngine.run() 在 resume 前预检查文件是否存在、做降级决策。
+    """
+    resolved = unicodedata.normalize("NFC", os.path.realpath(cwd))
+    sanitized = re.sub(r"[^a-zA-Z0-9]", "-", resolved)
+    return get_engine_dir() / "projects" / sanitized / f"{session_id}.jsonl"
+
+
 class SessionMapper:
     """Thin SQLite layer mapping sdk_session_id ↔ (project_id, user_id)."""
 
@@ -186,19 +198,12 @@ class SessionMapper:
     def _cleanup_sdk_session_file(
         self, session_id: str, *, cwd_override: str | None = None,
     ) -> None:
-        """尝试删除 SDK 存储的会话文件。
-
-        路径规则: <CLAUDE_CONFIG_DIR>/projects/<sanitize(realpath(cwd))>/<session_id>.jsonl
-        CLAUDE_CONFIG_DIR 由 config.py 统一设置为 ~/.gos-agent/engine/。
-        """
+        """尝试删除 SDK 存储的会话文件。路径计算复用 sdk_session_file_path。"""
         try:
             cwd = cwd_override or self.sdk_cwd
             if not cwd:
                 return
-            config_dir = str(get_engine_dir())
-            resolved = unicodedata.normalize("NFC", os.path.realpath(cwd))
-            sanitized = re.sub(r"[^a-zA-Z0-9]", "-", resolved)
-            session_file = Path(config_dir) / "projects" / sanitized / f"{session_id}.jsonl"
+            session_file = sdk_session_file_path(session_id, cwd)
             session_file.unlink(missing_ok=True)
             logger.info("sdk_session_file_deleted", path=str(session_file))
         except Exception as exc:

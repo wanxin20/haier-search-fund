@@ -1,4 +1,4 @@
-"""Skills listing & extract endpoint — scans ~/.gos-agent/engine/skills/ for SKILL.md skills."""
+"""Skills listing & extract endpoint — scans ~/.newclaw/engine/skills/ for SKILL.md skills."""
 
 from __future__ import annotations
 

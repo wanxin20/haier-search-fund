@@ -1,6 +1,6 @@
 """Local file operation endpoints — 按项目隔离。
 
-文件浏览和读取基于项目工作目录：~/.gos-agent/projects/<project_id>/。
+文件浏览和读取基于项目工作目录：~/.newclaw/projects/<project_id>/。
 上传功能已移除（文件上传走云端 VFS）。
 """
 

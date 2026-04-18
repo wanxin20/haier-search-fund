@@ -1,11 +1,11 @@
 """客户端打包脚本 — 构建前端 + PyInstaller 打包为可执行文件夹（onedir）。
 
 【打包模式：onedir（文件夹）】
-与历史的 --onefile 单 EXE 不同，现采用 onedir 布局，产出 `dist/GOS/` 文件夹：
-    dist/GOS/
-    ├── GOS.exe              ~1 MB 引导器
+与历史的 --onefile 单 EXE 不同，现采用 onedir 布局，产出 `dist/newclaw/` 文件夹：
+    dist/newclaw/
+    ├── newclaw.exe          ~1 MB 引导器
     └── _internal/            Python 运行时 + 依赖 + 内嵌资源
-        ├── gos-engine.exe   Claude CLI
+        ├── newclaw-engine.exe   Claude CLI
         ├── gitbash/         Git for Windows
         └── ...
 
@@ -88,10 +88,10 @@ def bundle_claude_cli() -> None:
     if not cli_path:
         print("  Warning: 未找到 claude CLI，跳过捆绑。用户需自行安装 Claude Code。")
         return
-    dest = ROOT / "dist" / ("gos-engine.exe" if sys.platform == "win32" else "gos-engine")
+    dest = ROOT / "dist" / ("newclaw-engine.exe" if sys.platform == "win32" else "newclaw-engine")
     _shutil.copy2(cli_path, dest)
     size_mb = dest.stat().st_size / 1024 / 1024
-    print(f"  已捆绑 GOS Engine: {dest} ({size_mb:.0f} MB)")
+    print(f"  已捆绑 newclaw engine: {dest} ({size_mb:.0f} MB)")
 
 
 def check_bundled_gitbash() -> None:
@@ -143,7 +143,7 @@ def _dir_size_mb(path: Path) -> float:
 def build_exe() -> Path | None:
     """使用 PyInstaller 打包为 onedir 文件夹。
 
-    返回打包产物根目录（dist/GOS/），失败返回 None。
+    返回打包产物根目录（dist/newclaw/），失败返回 None。
     """
     step("3/3  PyInstaller 打包（onedir 模式）")
 
@@ -153,8 +153,8 @@ def build_exe() -> Path | None:
         print(f"Error: {SPEC_FILE} not found")
         sys.exit(1)
 
-    # 清理旧 dist/GOS/ 避免脏数据（--noconfirm 只处理 PyInstaller 已知产物）
-    gos_dir = ROOT / "dist" / "GOS"
+    # 清理旧 dist/newclaw/ 避免脏数据（--noconfirm 只处理 PyInstaller 已知产物）
+    gos_dir = ROOT / "dist" / "newclaw"
     if gos_dir.exists():
         print(f"  清理旧产物: {gos_dir}")
         shutil.rmtree(gos_dir, ignore_errors=True)
@@ -172,28 +172,28 @@ def build_exe() -> Path | None:
     if result.returncode != 0:
         sys.exit(result.returncode)
 
-    exe_path = gos_dir / "GOS.exe"
+    exe_path = gos_dir / "newclaw.exe"
     if not exe_path.exists():
-        # macOS 走 BUNDLE，不会产出 GOS/GOS.exe；让 mac spec 自己报
+        # macOS 走 BUNDLE，不会产出 newclaw/newclaw.exe；让 mac spec 自己报
         print(f"\n  Warning: 未找到 {exe_path}，可能是非 Windows 平台或 spec 配置异常")
         return None
 
     size_mb = _dir_size_mb(gos_dir)
     print(f"\n  打包完成: {gos_dir}")
     print(f"  引导器: {exe_path} ({exe_path.stat().st_size / 1024 / 1024:.1f} MB)")
-    print(f"  总大小: {size_mb:.1f} MB（整个 GOS/ 文件夹，用于分发）")
+    print(f"  总大小: {size_mb:.1f} MB（整个 newclaw/ 文件夹，用于分发）")
     return gos_dir
 
 
 def package_zip(gos_dir: Path) -> None:
-    """将 dist/GOS/ 打包为 dist/GOS.zip，方便单文件分发。
+    """将 dist/newclaw/ 打包为 dist/newclaw.zip，方便单文件分发。
 
     使用 ZIP_DEFLATED 标准压缩，兼容 Windows 自带解压，用户解压后双击
-    GOS/GOS.exe 即可运行。
+    newclaw/newclaw.exe 即可运行。
     """
     step("4/4  打包 zip（分发包）")
 
-    zip_path = ROOT / "dist" / "GOS.zip"
+    zip_path = ROOT / "dist" / "newclaw.zip"
     if zip_path.exists():
         zip_path.unlink()
 
@@ -202,14 +202,14 @@ def package_zip(gos_dir: Path) -> None:
         for f in gos_dir.rglob("*"):
             if not f.is_file():
                 continue
-            # arcname 以 "GOS/" 为根，用户解压后得到 GOS/ 文件夹
+            # arcname 以 "newclaw/" 为根，用户解压后得到 newclaw/ 文件夹
             arcname = f.relative_to(gos_dir.parent).as_posix()
             zf.write(f, arcname)
             file_count += 1
 
     zip_mb = zip_path.stat().st_size / 1024 / 1024
     print(f"  {zip_path} ({zip_mb:.1f} MB, {file_count} 个文件)")
-    print(f"\n  分发提示：把 {zip_path.name} 发给用户，用户解压后双击 GOS/GOS.exe 即可运行。")
+    print(f"\n  分发提示：把 {zip_path.name} 发给用户，用户解压后双击 newclaw/newclaw.exe 即可运行。")
 
 
 def main() -> None:

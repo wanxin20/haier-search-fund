@@ -276,16 +276,30 @@ function ModelSettings() {
           </SettingsField>
         </SettingsSection>
 
-        {/* 云端连接 */}
+        {/* [云端已禁用] 原"云端连接" section 整体注释 —— 服务器地址字段写空也没人用；
+            本地端口字段移到下面 SDK 设置里。
         <SettingsSection title="云端连接" description="连接到海尔搜索基金云端服务器">
           <SettingsField label="服务器地址" description="云端 API 服务器的完整 URL">
             <Input
               value={val('server_url')}
               onChange={(e) => changed('server_url', e.target.value)}
-              placeholder="https://api.gos-agent.com"
+              placeholder="https://api.example.com"
               className="bg-zinc-900 border-zinc-700"
             />
           </SettingsField>
+          <SettingsField label="本地端口" description="Agent 本地服务端口（修改后需重启）">
+            <Input
+              value={String(settings?.port ?? '')}
+              disabled
+              className="bg-zinc-800 border-zinc-700 w-32 text-zinc-500"
+            />
+            <p className="text-xs text-zinc-600 mt-1">端口修改需要通过环境变量 HAIER_PORT 设置并重启</p>
+          </SettingsField>
+        </SettingsSection>
+        */}
+
+        {/* 本地服务 */}
+        <SettingsSection title="本地服务" description="Agent 本地服务信息">
           <SettingsField label="本地端口" description="Agent 本地服务端口（修改后需重启）">
             <Input
               value={String(settings?.port ?? '')}

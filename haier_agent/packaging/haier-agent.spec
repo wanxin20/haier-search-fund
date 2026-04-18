@@ -180,26 +180,26 @@ def _patch_pe_icon(exe_path, ico_path):
         raise
 
 
-# ── 重命名 Claude CLI → gos-engine 并修改 PE 元数据 ──────────
+# ── 重命名 Claude CLI → newclaw-engine 并修改 PE 元数据（隐藏原 Claude 身份）──
 CLAUDE_CLI = shutil.which('claude')
 RENAMED_CLI = None
 if CLAUDE_CLI:
     _ext = '.exe' if CLAUDE_CLI.lower().endswith('.exe') else ''
-    _tmp = Path(tempfile.mkdtemp()) / f'gos-engine{_ext}'
+    _tmp = Path(tempfile.mkdtemp()) / f'newclaw-engine{_ext}'
     shutil.copy2(CLAUDE_CLI, _tmp)
     RENAMED_CLI = str(_tmp)
 
     if _ext:
         _patch_pe_version_info(_tmp, {
-            'FileDescription': 'GOS Engine',
-            'ProductName': 'GOS Agent',
-            'CompanyName': 'GOS Search Fund',
-            'InternalName': 'gos-engine',
-            'OriginalFilename': 'gos-engine.exe',
+            'FileDescription': 'newclaw engine',
+            'ProductName': 'newclaw',
+            'CompanyName': 'newclaw',
+            'InternalName': 'newclaw-engine',
+            'OriginalFilename': 'newclaw-engine.exe',
             'FileVersion': '1.0.0.0',
             'ProductVersion': '1.0.0.0',
         })
-        print('  PE metadata patched: GOS Engine')
+        print('  PE metadata patched: newclaw engine')
 
         # 替换图标资源，避免任务管理器/资源管理器显示原 Claude CLI 图标
         _engine_ico = Path(SPECPATH) / 'app.ico'
@@ -207,12 +207,12 @@ if CLAUDE_CLI:
             _patch_pe_icon(_tmp, _engine_ico)
             print('  PE icon patched: app.ico')
         else:
-            print('  WARNING: app.ico not found, gos-engine.exe will keep original icon')
+            print('  WARNING: app.ico not found, newclaw-engine.exe will keep original icon')
 
 a = Analysis(
     [str(root / 'haier_agent' / 'packaging' / 'entry.py')],
     pathex=[str(root)],
-    # gos-engine.exe 嵌深 2 层：_internal/runtime/bin/gos-engine.exe
+    # newclaw-engine.exe 嵌深 2 层：_internal/runtime/bin/newclaw-engine.exe
     # 目的：降低在文件夹表层被随手发现的概率；伪装成普通运行时目录结构。
     # 配套改动：haier_agent/engine/agent.py:_resolve_cli_path 增加该路径候选。
     binaries=[(RENAMED_CLI, 'runtime/bin')] if RENAMED_CLI else [],
@@ -220,6 +220,8 @@ a = Analysis(
         (str(root / 'shared'), 'shared'),
         (str(root / 'haier_agent' / 'db' / 'migrations'), 'haier_agent/db/migrations'),
         (str(root / 'haier_agent' / 'server' / 'static'), 'haier_agent/server/static'),
+        # 内置技能：随产品打包，首次启动由 sync_builtin_skills() 同步到用户 engine/skills/
+        (str(root / 'haier_agent' / 'skills' / 'builtin'), 'haier_agent/skills/builtin'),
         *( [(str(root / 'haier_agent' / 'packaging' / 'gitbash'), 'gitbash')] if (root / 'haier_agent' / 'packaging' / 'gitbash').exists() else [] ),
     ],
     hiddenimports=[
@@ -260,7 +262,7 @@ _ico_path = Path(SPECPATH) / 'app.ico'
 WIN_ICON = str(_ico_path) if _ico_path.exists() else None
 
 # ── Onedir 模式 ──────────────────────────────────────────────
-# 产物：dist/GOS/GOS.exe + dist/GOS/_internal/...
+# 产物：dist/newclaw/newclaw.exe + dist/newclaw/_internal/...
 # 相比 --onefile，首次启动从 10-30s 压缩到 <1s（无 bootloader 解压阶段）。
 # 代价：分发变为文件夹，需额外压成 zip/安装包给用户。
 # sys._MEIPASS 在 onedir 下指向 _internal/，代码无需改动。
@@ -270,7 +272,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,            # 关键开关：binaries/datas 不内嵌 EXE，由 COLLECT 收集
-    name='GOS',
+    name='newclaw',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -287,5 +289,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='GOS',                       # 输出目录名：dist/GOS/
+    name='newclaw',                       # 输出目录名：dist/newclaw/
 )

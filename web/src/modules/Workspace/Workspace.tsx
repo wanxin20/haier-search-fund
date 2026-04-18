@@ -84,7 +84,7 @@ export function Workspace() {
         >
           <PanelLeftOpen className="w-4 h-4" />
         </button>
-        <span className="text-xs text-zinc-500 flex-1 text-center">GOS</span>
+        <span className="text-xs text-zinc-500 flex-1 text-center">newclaw</span>
         <button
           onClick={toggleRight}
           className="p-2 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors"

@@ -1,7 +1,8 @@
 """应用配置 — 统一目录管理。
 
-所有产物统一存储在 ~/.gos-agent/ 下（可通过 GOS_DATA_DIR 或兼容的 HAIER_DATA_DIR 覆盖）：
-  .gos-agent/
+所有产物统一存储在 ~/.newclaw/ 下（可通过 NEWCLAW_DATA_DIR 或兼容的
+GOS_DATA_DIR / HAIER_DATA_DIR 环境变量覆盖）：
+  .newclaw/
   ├── .env                          # 用户持久化配置
   ├── local.db                      # SQLite（会话映射 + usage）
   ├── engine/                       # SDK 内部文件（CLAUDE_CONFIG_DIR 指向此处）
@@ -12,16 +13,13 @@
       └── 新能源汽车/
           └── ...                   # Agent 产物（cwd 指向此处）
 
-兼容性：老版本使用 ~/.haier-agent/，首次启动时自动迁移到 ~/.gos-agent/。
-  迁移优先 rename（原子快速），Windows 下若文件被占用会降级为 copytree（慢但
-  能绕开读锁）；copy 成功后老目录保留不删，用户可在确认新目录正常后手动清理。
+目录不存在时按需新建，不从任何老目录（.gos-agent / .haier-agent）自动迁移或改名。
 """
 
 import json
 import logging
 import os
 import re
-import shutil
 from pathlib import Path
 from functools import lru_cache
 
@@ -36,74 +34,29 @@ _log = logging.getLogger("haier_agent.config")
 _base_dir_cache: Path | None = None
 
 
-def _migrate_legacy_dir(old_dir: Path, new_dir: Path) -> Path:
-    """迁移老目录到新目录，返回实际应使用的目录。
-
-    策略：
-    1. 优先 `rename`（原子、瞬时）——适用于没有进程占用的正常场景
-    2. rename 失败（典型：Windows WinError 5，文件被其他进程读锁）时降级到
-       `shutil.copytree`——能绕开共享读锁，代价是慢且非原子
-    3. copy 成功后老目录**保留不删**，留给用户确认新目录正常后手动清理
-    4. copy 失败时清理部分拷贝的新目录并回退到老目录，保证程序仍能启动
-    """
-    # 快速路径：原子 rename
-    try:
-        old_dir.rename(new_dir)
-        _log.info("migrated legacy data dir (rename): %s -> %s", old_dir, new_dir)
-        return new_dir
-    except OSError as rename_exc:
-        _log.warning(
-            "rename failed, falling back to copy: %s -> %s (%s)",
-            old_dir, new_dir, rename_exc,
-        )
-
-    # 降级路径：整目录 copy
-    try:
-        shutil.copytree(old_dir, new_dir)
-        _log.info(
-            "migrated legacy data dir (copy): %s -> %s; 旧目录保留，确认无误后可手动删除",
-            old_dir, new_dir,
-        )
-        return new_dir
-    except Exception as copy_exc:
-        _log.warning(
-            "copy also failed, continuing on legacy dir: %s (%s)",
-            old_dir, copy_exc,
-        )
-        # 清理部分拷贝，避免下次启动误判为"新目录已存在"导致跳过迁移
-        if new_dir.exists():
-            shutil.rmtree(new_dir, ignore_errors=True)
-        return old_dir
-
-
 def get_base_dir() -> Path:
-    """获取数据根目录：~/.gos-agent（可通过 GOS_DATA_DIR 或旧版 HAIER_DATA_DIR 覆盖）。
+    """获取数据根目录：~/.newclaw（可通过 NEWCLAW_DATA_DIR / GOS_DATA_DIR / HAIER_DATA_DIR 覆盖）。
 
-    自动迁移：若环境变量未设置，且 ~/.gos-agent 不存在但 ~/.haier-agent 存在，
-    则先尝试 rename，失败降级到 copytree（见 `_migrate_legacy_dir`）。
-    运行期间不变，结果缓存。
+    目录不存在时由调用方（通常是 AppSettings.model_post_init）用
+    mkdir(parents=True, exist_ok=True) 新建；不从任何老目录迁移或改名。
+    结果缓存，运行期间不变。
     """
     global _base_dir_cache
     if _base_dir_cache is None:
-        # 新旧环境变量兼容：GOS_DATA_DIR 优先，HAIER_DATA_DIR 作为 fallback
-        override = os.environ.get("GOS_DATA_DIR") or os.environ.get("HAIER_DATA_DIR")
-        if override:
-            _base_dir_cache = Path(override)
-        else:
-            new_dir = Path.home() / ".gos-agent"
-            old_dir = Path.home() / ".haier-agent"
-            if not new_dir.exists() and old_dir.exists():
-                _base_dir_cache = _migrate_legacy_dir(old_dir, new_dir)
-            else:
-                _base_dir_cache = new_dir
+        override = (
+            os.environ.get("NEWCLAW_DATA_DIR")
+            or os.environ.get("GOS_DATA_DIR")
+            or os.environ.get("HAIER_DATA_DIR")
+        )
+        _base_dir_cache = Path(override) if override else Path.home() / ".newclaw"
     return _base_dir_cache
 
 
 def get_engine_dir() -> Path:
-    """获取 SDK 内部文件目录：~/.gos-agent/engine/。
+    """获取 SDK 内部文件目录：~/.newclaw/engine/。
 
     CLAUDE_CONFIG_DIR 环境变量指向此处，确保 SDK 子进程的
-    session 文件、skills 等全部在 .gos-agent 内部，
+    session 文件、skills 等全部在 .newclaw 内部，
     用户磁盘上不会出现独立的 ~/.claude/ 目录。
     """
     return get_base_dir() / "engine"
@@ -229,13 +182,13 @@ def get_project_data_dir(project_id: str, *, create: bool = False) -> Path:
 
 
 def _get_env_file() -> str:
-    """获取用户级持久化配置文件路径：~/.gos-agent/.env。"""
+    """获取用户级持久化配置文件路径：~/.newclaw/.env。"""
     return str(get_base_dir() / ".env")
 
 
 # ── 首次启动时写入的默认配置模板 ─────────────────────────────────
 _DEFAULT_ENV_TEMPLATE = """\
-# GOS Agent 配置文件 — 首次启动自动生成
+# newclaw 配置文件 — 首次启动自动生成
 # 修改后重启生效，也可通过 Web 界面的"设置"页面修改（即时生效）
 # 取消注释并修改值即可覆盖内置默认值
 
@@ -248,8 +201,8 @@ HAIER_ANTHROPIC_API_KEY=
 # 默认模型（默认: claude-sonnet-4-20250514）
 # HAIER_DEFAULT_MODEL=claude-sonnet-4-20250514
 
-# 后端服务地址（默认: http://139.217.226.70:5100）
-# HAIER_SERVER_URL=http://139.217.226.70:5100
+# 后端服务地址（云端已禁用；留空以跳过所有云端调用）
+# HAIER_SERVER_URL=
 
 # 本地服务端口（默认: 8765）
 # HAIER_PORT=8765
@@ -281,7 +234,8 @@ class AppSettings(BaseSettings):
 
     db_path: str = ""
     port: int = Field(default=8765, ge=1024, le=65535)
-    server_url: str = "http://139.217.226.70:5100"
+    # [云端已禁用] 原默认值 "http://139.217.226.70:5100"；留空以跳过所有云端调用
+    server_url: str = ""
     default_model: str = "claude-sonnet-4-20250514"
     anthropic_api_key: str = ""
     anthropic_base_url: str = ""

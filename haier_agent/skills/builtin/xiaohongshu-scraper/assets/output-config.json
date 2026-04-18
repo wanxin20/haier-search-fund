@@ -1,0 +1,29 @@
+{
+  "comment": "小红书笔记采集工具配置",
+  "search_defaults": {
+    "keyword": "留学",
+    "keyword_comment": "默认搜索关键词，使用时按需修改",
+    "max_notes": 10,
+    "max_notes_comment": "最大采集数量"
+  },
+  "browser": {
+    "headless": false,
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "locale": "zh-CN",
+    "viewport_width": 1440,
+    "viewport_height": 900
+  },
+  "timing": {
+    "search_page_wait_ms": 6000,
+    "detail_page_wait_ms": 3000,
+    "between_details_ms": 1500,
+    "scroll_distance_px": 2000,
+    "scroll_wait_ms": 3000
+  },
+  "output": {
+    "file": "search_results.json",
+    "encoding": "utf-8",
+    "ensure_ascii": false,
+    "indent": 2
+  }
+}

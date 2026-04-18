@@ -259,25 +259,8 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
         </div>
       </div>
 
-      {/* 没有选中项目时显示引导页 */}
-      {!activeProject ? (
-        <div className="flex-1 flex items-center justify-center">
-          <div className="max-w-md text-center space-y-6 px-6">
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center">
-              <FolderOpen className="w-8 h-8 text-indigo-400" />
-            </div>
-            <div className="space-y-2">
-              <h2 className="text-xl font-semibold text-zinc-100">请先选择或创建项目</h2>
-              <p className="text-sm text-zinc-400 leading-relaxed">
-                {projects.length === 0
-                    ? '当前没有项目，请在左侧面板创建项目。'
-                    : '对话基于项目上下文展开，请在左侧面板选择一个项目开始。'}
-              </p>
-            </div>
-            <span className="text-xs text-zinc-600">← 点击左侧项目选择器</span>
-          </div>
-        </div>
-      ) : (
+      {/* [已放开] 无项目也允许对话，Workspace 层会用 projectId='default' 兜底 */}
+      {(
         <>
           {/* Chat Area */}
           <ScrollArea className="flex-1" ref={scrollContainerRef}>
@@ -291,7 +274,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
               {messages.length === 0 && (
                 <div className="text-center text-zinc-500 mt-20">
                   <Bot className="w-12 h-12 mx-auto mb-4 text-zinc-700" />
-                  <p className="text-lg">{activeProject.name}</p>
+                  <p className="text-lg">{activeProject?.name ?? 'newclaw'}</p>
                   <p className="text-sm mt-1">{agent.sessionId ? '已加载项目上下文，发送消息继续对话' : '发送消息开始对话'}</p>
                 </div>
               )}
@@ -568,7 +551,7 @@ export function MiddlePane({ agent, injectedFiles, onInjectFile, onRemoveFile, o
                 </div>
               </div>
               <div className="text-center mt-2">
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-widest">GOS</span>
+                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-widest">newclaw</span>
               </div>
             </div>
           </div>

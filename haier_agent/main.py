@@ -1,10 +1,10 @@
-"""GOS Agent — startup entry point.
+"""newclaw — startup entry point.
 
 Usage::
 
     python -m haier_agent.main
     # or
-    gos-agent  (if installed as console_script)
+    newclaw  (if installed as console_script)
 """
 
 from __future__ import annotations
@@ -20,12 +20,15 @@ from pathlib import Path
 from typing import AsyncIterator
 
 from dotenv import load_dotenv
-# 优先加载用户持久化配置（打包后也能读到 ~/.gos-agent/.env；兼容旧 ~/.haier-agent/.env）
+# 优先加载用户持久化配置（打包后也能读到 ~/.newclaw/.env）
+# 不存在则由后续 AppSettings 新建，不从任何老目录迁移
 import os as _os
-_override = _os.environ.get("GOS_DATA_DIR") or _os.environ.get("HAIER_DATA_DIR")
-_user_data_dir = Path(_override) if _override else (Path.home() / ".gos-agent")
-if not _user_data_dir.exists() and (Path.home() / ".haier-agent").exists():
-    _user_data_dir = Path.home() / ".haier-agent"
+_override = (
+    _os.environ.get("NEWCLAW_DATA_DIR")
+    or _os.environ.get("GOS_DATA_DIR")
+    or _os.environ.get("HAIER_DATA_DIR")
+)
+_user_data_dir = Path(_override) if _override else Path.home() / ".newclaw"
 _user_env = _user_data_dir / ".env"
 load_dotenv(_user_env, override=False)
 # 开发模式下兼容项目根目录的 .env
@@ -39,6 +42,7 @@ from .db.sqlite import run_migrations
 from .engine.client_pool import pool
 from .server.app import create_app
 from .server.security import get_local_token
+from .skills.sync_builtin import sync_builtin_skills
 from .utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -51,6 +55,18 @@ def _run_startup() -> None:
     # Run database migrations
     run_migrations(settings.db_path)
     logger.info("startup_migrations_complete", db=settings.db_path)
+
+    # 首次启动把内置技能（haier_agent/skills/builtin/）同步到 ~/.newclaw/engine/skills/
+    # 同步失败只警告不中断启动：技能缺失不应阻塞 Agent 自身运行
+    try:
+        copied, skipped = sync_builtin_skills()
+        if copied or skipped:
+            logger.info(
+                "startup_builtin_skills_synced",
+                copied=copied, skipped=skipped,
+            )
+    except Exception as exc:
+        logger.warning("startup_builtin_skills_sync_failed", error=str(exc))
 
 
 @asynccontextmanager
@@ -65,7 +81,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         port=settings.port,
         model=settings.default_model,
     )
-    print(f"\n  GOS is running at  http://localhost:{settings.port}")
+    print(f"\n  newclaw is running at  http://localhost:{settings.port}")
     print(f"  Local token: {token}\n")
     yield
     await pool.shutdown()  # 优雅关闭所有池中 CLI 进程
@@ -80,7 +96,7 @@ def create_application() -> FastAPI:
 
 
 def _is_already_running(port: int) -> bool:
-    """检测目标端口是否已有 gos-agent 实例在跑。
+    """检测目标端口是否已有 newclaw 实例在跑。
 
     探测 /health 端点：连接失败 / 超时 / 非 2xx 一律视为"没在跑"。
     用 /health 而非仅端口探测，可以区分同端口的其他服务（拒绝接管）。
@@ -117,7 +133,7 @@ def start() -> None:
     # 单实例检测：已有实例在跑，直接把浏览器切过去并退出
     # 打包场景下，entry.py 的 mutex 已拦截重复启动；这里兜底处理开发模式或
     # mutex 获取异常降级的场景。
-    skip_browser = _os.environ.get("GOS_SKIP_BROWSER_OPEN") == "1"
+    skip_browser = _os.environ.get("NEWCLAW_SKIP_BROWSER_OPEN") == "1"
 
     if _is_already_running(settings.port):
         logger.info("already_running_reuse_instance", port=settings.port)

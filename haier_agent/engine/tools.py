@@ -1,7 +1,7 @@
 """MCP 服务配置 — 读取本地 JSON 文件，传给 Claude Agent SDK。
 
 模仿 Claude Code 的本地文件驱动方式：
-  ~/.gos-agent/mcp_servers.json
+  ~/.newclaw/mcp_servers.json
 
 文件格式与 Claude Code settings.json 一致：
   {"mcpServers": {"slug": {"type": "sse", "url": "...", ...}}}
@@ -27,7 +27,7 @@ MCP_CONFIG_FILE = "mcp_servers.json"
 
 
 def get_mcp_config_path() -> Path:
-    """MCP 配置文件完整路径：~/.gos-agent/mcp_servers.json"""
+    """MCP 配置文件完整路径：~/.newclaw/mcp_servers.json"""
     return get_base_dir() / MCP_CONFIG_FILE
 
 

@@ -1,0 +1,37 @@
+{
+  "comment": "抖音搜索采集工具配置",
+  "search_defaults": {
+    "sort_type": 0,
+    "sort_type_comment": "0=综合排序 1=最多点赞 2=最新发布",
+    "publish_time": 0,
+    "publish_time_comment": "0=不限 1=一天内 7=一周内 180=半年内",
+    "duration": 0,
+    "duration_comment": "0=不限 1=<1分钟 2=1-5分钟 3=>5分钟",
+    "max_count": 20
+  },
+  "browser": {
+    "headless": false,
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "locale": "zh-CN",
+    "viewport_width": 1440,
+    "viewport_height": 900
+  },
+  "timing": {
+    "page_load_wait_ms": 5000,
+    "scroll_wait_min_ms": 2000,
+    "scroll_wait_variation_ms": 500,
+    "captcha_timeout_ms": 60000,
+    "no_cookie_wait_ms": 30000
+  },
+  "output": {
+    "file": "search_results.json",
+    "encoding": "utf-8",
+    "ensure_ascii": false,
+    "indent": 2
+  },
+  "feishu": {
+    "app_token": "BahEwCcuoi8FWtk7NgvcZoXLn3f",
+    "table_id": "tbll8CvazwZDvW1J",
+    "primary_field_name": "视频描述"
+  }
+}

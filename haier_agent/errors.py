@@ -1,4 +1,4 @@
-"""Unified exception hierarchy for the GOS Agent."""
+"""Unified exception hierarchy for newclaw."""
 
 
 class AgentError(Exception):

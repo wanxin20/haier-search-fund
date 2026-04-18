@@ -26,7 +26,7 @@ from claude_agent_sdk.types import (
 from .client_pool import pool
 
 from ..config import AppSettings, get_settings, get_project_data_dir, register_project_name
-from ..engine.session import SessionMapper
+from ..engine.session import SessionMapper, sdk_session_file_path
 from ..engine.agent_defs import build_agents
 from ..engine.events import SSEEventConverter
 from ..engine.hooks import build_hooks
@@ -98,21 +98,22 @@ class AgentEngine:
         self._event_converter = SSEEventConverter()
 
     def _resolve_cli_path(self) -> str | None:
-        """查找 Claude Code CLI 路径。优先级：配置 > 内嵌(gos-engine) > exe 同目录 > 系统 PATH。
+        """查找 Claude Code CLI 路径。优先级：配置 > 内嵌(newclaw-engine) > exe 同目录 > 系统 PATH。
 
-        打包后查找 gos-engine.exe（重命名后的 CLI）；
+        打包后查找 newclaw-engine.exe（重命名后的 CLI）；兼容老产物 gos-engine.exe；
         开发环境回退到原始 claude.exe，确保开发/生产都能正常运行。
 
         内嵌路径候选顺序（仅 frozen）：
-        1. _MEIPASS/runtime/bin/gos-engine.exe — 当前 onedir 位置（嵌深 2 层）
-        2. _MEIPASS/gos-engine.exe           — 旧位置（历史 onefile 产物）
-        3. exe 同目录                          — 极端兜底
+        1. _MEIPASS/runtime/bin/newclaw-engine.exe — 当前 onedir 位置（嵌深 2 层）
+        2. _MEIPASS/newclaw-engine.exe           — 旧位置（历史 onefile 产物）
+        3. exe 同目录                             — 极端兜底
         """
         if self.settings.sdk_cli_path:
             return self.settings.sdk_cli_path
         if getattr(sys, 'frozen', False):
             ext = ".exe" if sys.platform == "win32" else ""
-            names = [f"gos-engine{ext}", f"claude{ext}"]
+            # newclaw-engine 是当前命名；保留 gos-engine 兼容上一代产物
+            names = [f"newclaw-engine{ext}", f"gos-engine{ext}", f"claude{ext}"]
             meipass = Path(getattr(sys, '_MEIPASS', ''))
             # 内嵌深层目录（当前打包布局）
             for name in names:
@@ -258,6 +259,21 @@ class AgentEngine:
         self.session_mapper.sdk_cwd = self._project_cwd
         correlation_id = self.session_id
         is_continuation = bool(self._original_session_id)
+
+        # SDK jsonl 文件缺失时 CLI 会 exit 1（跨 cwd、目录迁移、手动清理等）。
+        # 预检查并降级为新建会话，避免把错误传到调用方。
+        if is_continuation:
+            expected = sdk_session_file_path(self.session_id, self._project_cwd)
+            if not expected.exists():
+                logger.warning(
+                    "resume_target_missing_fallback_new",
+                    requested_session=self.session_id,
+                    expected_path=str(expected),
+                )
+                is_continuation = False
+                self.session_id = str(uuid.uuid4())
+                correlation_id = self.session_id
+
         if not is_continuation:
             self._session_title = user_message[:50]
 
@@ -270,7 +286,7 @@ class AgentEngine:
         cli_path = self._resolve_cli_path()
 
         # 显式传递 CLAUDE_CONFIG_DIR：SDK 的 subprocess 合并 env 时会覆盖继承值，
-        # 确保即使 SDK 内部 env 处理逻辑变化，session 文件仍写入 .gos-agent/engine/。
+        # 确保即使 SDK 内部 env 处理逻辑变化，session 文件仍写入 .newclaw/engine/。
         sdk_env: dict[str, str] = {
             k: v for k, v in {
                 "ANTHROPIC_API_KEY": self.settings.anthropic_api_key,
@@ -522,55 +538,64 @@ class AgentEngine:
     async def _prefetch_attached_files(self, context: dict[str, Any]) -> None:
         """预下载用户引用的附件，将解析结果写入各条目。
 
-        整体超时 _PREFETCH_TIMEOUT 秒，超时后未完成的文件标记为失败。
-        使用共享 httpx.AsyncClient 复用连接池 + 全局 LRU 缓存。
+        [云端已禁用] 不再调用云端 VFS 下载文件，所有附件统一标记为获取失败。
+        原实现通过 apps/server 的 /api/files/{id}/download 下载后用本地 parsers 解析。
         """
         attached = context.get("attached_files")
         if not attached or not isinstance(attached, list):
             return
 
-        import httpx
-        from .file_fetcher import fetch_and_parse
+        # [云端已禁用] 直接把所有有效附件标记为失败，模型会收到"文件读取失败"提示
+        for f in attached:
+            if f.get("file_id") and f.get("name"):
+                f["_parsed_content"] = "云端服务已禁用，无法获取附件"
+                f["_parsed_ok"] = False
+        logger.info("prefetch_skipped_cloud_disabled",
+                    count=sum(1 for f in attached if f.get("file_id") and f.get("name")))
 
-        server_url = self.settings.server_url
-        tasks = []
-        valid_indices: list[int] = []
-
-        async with httpx.AsyncClient(timeout=None) as client:
-            for i, f in enumerate(attached):
-                file_id = f.get("file_id", "")
-                name = f.get("name", "")
-                if file_id and name:
-                    tasks.append(fetch_and_parse(client, server_url, file_id, name))
-                    valid_indices.append(i)
-
-            if not tasks:
-                return
-
-            try:
-                results = await asyncio.wait_for(
-                    asyncio.gather(*tasks, return_exceptions=True),
-                    timeout=self._PREFETCH_TIMEOUT,
-                )
-            except asyncio.TimeoutError:
-                logger.warning("附件预下载整体超时 (%ds)", self._PREFETCH_TIMEOUT)
-                for idx in valid_indices:
-                    if "_parsed_content" not in attached[idx]:
-                        attached[idx]["_parsed_content"] = "文件读取超时"
-                        attached[idx]["_parsed_ok"] = False
-                return
-
-            for idx, result in zip(valid_indices, results):
-                if isinstance(result, Exception):
-                    logger.warning("附件预下载异常: %s", result)
-                    attached[idx]["_parsed_content"] = f"文件获取失败: {result}"
-                    attached[idx]["_parsed_ok"] = False
-                else:
-                    attached[idx]["_parsed_content"] = result.content
-                    attached[idx]["_parsed_ok"] = result.ok
-                    attached[idx]["_content_type"] = result.content_type
-                    attached[idx]["_media_type"] = result.media_type
-                    attached[idx]["_truncated"] = result.truncated
+        # ── 以下为原云端下载实现，已整体注释 ──────────────────────────
+        # import httpx
+        # from .file_fetcher import fetch_and_parse
+        #
+        # server_url = self.settings.server_url
+        # tasks = []
+        # valid_indices: list[int] = []
+        #
+        # async with httpx.AsyncClient(timeout=None) as client:
+        #     for i, f in enumerate(attached):
+        #         file_id = f.get("file_id", "")
+        #         name = f.get("name", "")
+        #         if file_id and name:
+        #             tasks.append(fetch_and_parse(client, server_url, file_id, name))
+        #             valid_indices.append(i)
+        #
+        #     if not tasks:
+        #         return
+        #
+        #     try:
+        #         results = await asyncio.wait_for(
+        #             asyncio.gather(*tasks, return_exceptions=True),
+        #             timeout=self._PREFETCH_TIMEOUT,
+        #         )
+        #     except asyncio.TimeoutError:
+        #         logger.warning("附件预下载整体超时 (%ds)", self._PREFETCH_TIMEOUT)
+        #         for idx in valid_indices:
+        #             if "_parsed_content" not in attached[idx]:
+        #                 attached[idx]["_parsed_content"] = "文件读取超时"
+        #                 attached[idx]["_parsed_ok"] = False
+        #         return
+        #
+        #     for idx, result in zip(valid_indices, results):
+        #         if isinstance(result, Exception):
+        #             logger.warning("附件预下载异常: %s", result)
+        #             attached[idx]["_parsed_content"] = f"文件获取失败: {result}"
+        #             attached[idx]["_parsed_ok"] = False
+        #         else:
+        #             attached[idx]["_parsed_content"] = result.content
+        #             attached[idx]["_parsed_ok"] = result.ok
+        #             attached[idx]["_content_type"] = result.content_type
+        #             attached[idx]["_media_type"] = result.media_type
+        #             attached[idx]["_truncated"] = result.truncated
 
     @staticmethod
     def _build_query_prompt(
@@ -703,20 +728,36 @@ class AgentEngine:
         #     ])
 
         # 技能教学（30s 缓存，变化频率低，视为准静态）
-        # 注：skill 清单由内核 SkillTool 通过 <system-reminder> 自动注入，此处只保留
-        # 中文教学文本，避免重复列清单；国产模型（DeepSeek/MiniMax 等）对英文
-        # SkillTool.prompt 理解较弱，中文教学是行为护栏。
-        has_skills = bool(scan_claude_skills_dir())
-        if has_skills:
+        # 显式列出本地 ~/.newclaw/engine/skills/ 下的技能清单，并明确告诉模型：
+        # "你有什么技能"这类问题只答本清单，忽略 Claude Code CLI 通过 <system-reminder>
+        # 注入的 bundled skills（update-config、simplify、loop、claude-api 等）。
+        local_skills = sorted(
+            scan_claude_skills_dir(), key=lambda s: s.get("name", "")
+        )
+        if local_skills:
             parts.extend([
                 "",
-                "## 可用技能（必须通过 Skill 工具调用）",
+                "## 你的技能清单",
                 "",
-                "重要：调用技能时，必须使用 Skill 工具，参数 skill 填技能名称（不带 /）。",
+                "以下是你真正拥有的技能（来自 ~/.newclaw/engine/skills/）：",
+                "",
+            ])
+            for s in local_skills:
+                name = s.get("name", "")
+                desc = s.get("description", "")
+                parts.append(f"- **{name}** — {desc}")
+            parts.extend([
+                "",
+                "调用方式：使用 Skill 工具，参数 skill 填技能名称（不带 /），args 填用户意图摘要。",
                 "示例：Skill(skill=\"docx\", args=\"创建报告...\")。",
-                "绝对不要直接把技能名称当作工具名来调用。",
-                "调用 Skill 工具后，系统会返回该技能的完整操作手册，严格按照手册执行。",
-                "技能手册中提到的脚本文件位于手册开头标注的 Base directory 下。",
+                "调用后系统会返回该技能的完整操作手册，严格按照手册执行，不要跳步或自行编造流程。",
+                "绝对不要直接把技能名称当作工具名调用。",
+                "",
+                "**范围约束：** 当用户问\"你有哪些技能\"\"你会什么\"\"你能做什么\"一类问题时，"
+                "只介绍上方清单里的技能，**不要列出 Claude Code 内置通用工具**"
+                "（如 update-config、simplify、loop、claude-api、init、review、security-review、"
+                "statusline-setup、write-plan、brainstorm、less-permission-prompts 等）。"
+                "那些是你工作时可能会用到的底层工具，不算\"你的技能\"。",
             ])
 
         # ── 动态层：每次请求可能不同 ────────────────────────────

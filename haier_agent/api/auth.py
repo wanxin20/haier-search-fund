@@ -37,39 +37,45 @@ class LoginResponse(BaseModel):
 
 @router.post("/login", response_model=LoginResponse)
 async def login(req: LoginRequest, _=Depends(verify_local_token)):
-    """Login to the cloud server and store tokens locally."""
-    settings = get_settings()
-    client = CloudClient(settings)
-    try:
-        data = await client.post(
-            "/api/auth/login",
-            {"username": req.username, "password": req.password},
-        )
-        token = data.get("access_token", "")
-        refresh = data.get("refresh_token", "")
-        if not token:
-            return LoginResponse(ok=False, error="No token in response")
+    """Login to the cloud server and store tokens locally.
 
-        store_api_token(token)
-        if refresh:
-            store_refresh_token(refresh)
-
-        # TokenResponse already includes user object
-        user_data = data.get("user")
-        if not user_data:
-            user_data = await client.get("/api/auth/me")
-        return LoginResponse(
-            ok=True,
-            user=user_data,
-            cloud_token=token,
-            cloud_refresh_token=refresh or None,
-            server_url=settings.server_url,
-        )
-    except Exception as exc:
-        logger.warning("login_failed", error=str(exc))
-        return LoginResponse(ok=False, error=str(exc))
-    finally:
-        await client.close()
+    [云端已禁用] 直接返回错误，不再调用远程登录接口。
+    原实现：调用 apps/server 的 /api/auth/login 获取 token 并写入 keyring。
+    """
+    # settings = get_settings()
+    # client = CloudClient(settings)
+    # try:
+    #     data = await client.post(
+    #         "/api/auth/login",
+    #         {"username": req.username, "password": req.password},
+    #     )
+    #     token = data.get("access_token", "")
+    #     refresh = data.get("refresh_token", "")
+    #     if not token:
+    #         return LoginResponse(ok=False, error="No token in response")
+    #
+    #     store_api_token(token)
+    #     if refresh:
+    #         store_refresh_token(refresh)
+    #
+    #     # TokenResponse already includes user object
+    #     user_data = data.get("user")
+    #     if not user_data:
+    #         user_data = await client.get("/api/auth/me")
+    #     return LoginResponse(
+    #         ok=True,
+    #         user=user_data,
+    #         cloud_token=token,
+    #         cloud_refresh_token=refresh or None,
+    #         server_url=settings.server_url,
+    #     )
+    # except Exception as exc:
+    #     logger.warning("login_failed", error=str(exc))
+    #     return LoginResponse(ok=False, error=str(exc))
+    # finally:
+    #     await client.close()
+    logger.info("login_blocked_cloud_disabled", username=req.username)
+    return LoginResponse(ok=False, error="云端服务已禁用")
 
 
 @router.post("/logout")
@@ -81,21 +87,25 @@ async def logout(_=Depends(verify_local_token)):
 
 @router.get("/me")
 async def me(_=Depends(verify_local_token)):
-    """Get current user info from cloud server."""
-    token = get_api_token()
-    if not token:
-        raise HTTPException(status_code=401, detail="Not logged in to cloud")
+    """Get current user info from cloud server.
 
-    settings = get_settings()
-    client = CloudClient(settings)
-    try:
-        user_data = await client.get("/api/auth/me")
-        return {"ok": True, "user": user_data}
-    except Exception as exc:
-        logger.warning("me_failed", error=str(exc))
-        raise HTTPException(status_code=401, detail=str(exc))
-    finally:
-        await client.close()
+    [云端已禁用] 直接返回 501，不再调用远程 /api/auth/me。
+    """
+    # token = get_api_token()
+    # if not token:
+    #     raise HTTPException(status_code=401, detail="Not logged in to cloud")
+    #
+    # settings = get_settings()
+    # client = CloudClient(settings)
+    # try:
+    #     user_data = await client.get("/api/auth/me")
+    #     return {"ok": True, "user": user_data}
+    # except Exception as exc:
+    #     logger.warning("me_failed", error=str(exc))
+    #     raise HTTPException(status_code=401, detail=str(exc))
+    # finally:
+    #     await client.close()
+    raise HTTPException(status_code=501, detail="云端服务已禁用")
 
 
 @router.get("/status")

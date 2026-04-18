@@ -136,7 +136,8 @@
   --brand-blue: #005AAA;
   --brand-blue-hover: #004A8F;
   --brand-blue-deep: #004088;
-  --page-bg: linear-gradient(135deg, #005AAA 0%, #004088 100%);
+  /* 背景：淡青色（light cyan）单色，比原深蓝渐变更柔和 */
+  --page-bg: #E0F7FA;
   --card-bg: #ffffff;
   --card-border: rgba(0, 90, 170, 0.08);
   --card-shadow: 0 4px 16px rgba(0, 40, 90, 0.12);

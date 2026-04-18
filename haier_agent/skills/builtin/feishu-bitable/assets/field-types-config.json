@@ -1,0 +1,17 @@
+{
+  "comment": "飞书多维表格字段类型编码与默认 property 配置",
+  "field_types": {
+    "1": {"name": "文本", "name_en": "Text", "default_property": null},
+    "2": {"name": "数字", "name_en": "Number", "default_property": {"formatter": "0"}},
+    "3": {"name": "单选", "name_en": "SingleSelect", "default_property": {"options": []}},
+    "4": {"name": "多选", "name_en": "MultiSelect", "default_property": {"options": []}},
+    "5": {"name": "日期", "name_en": "DateTime", "default_property": {"date_formatter": "yyyy/MM/dd HH:mm"}},
+    "15": {"name": "链接", "name_en": "Url", "default_property": null}
+  },
+  "rate_limits": {
+    "comment": "API 调用间隔，单位毫秒",
+    "field_creation_interval_ms": 200,
+    "batch_record_interval_ms": 500,
+    "batch_size": 100
+  }
+}

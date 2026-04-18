@@ -125,52 +125,63 @@ async def fetch_and_parse(
 ) -> ParseResult:
     """从云端下载文件并提取内容（文本或图片 base64）。
 
-    优先查缓存，命中则跳过下载。
+    [云端已禁用] 直接返回失败结果，不再访问 apps/server 的 VFS。
+    原实现：优先查缓存，未命中则从云端下载并按类型（图片/文档）解析。
     """
-    # 查缓存
-    cached = _global_cache.get(file_id)
-    if cached is not None:
-        logger.info("file_cache_hit", file_id=file_id, name=filename)
-        return cached
+    # [云端已禁用] 直接返回失败，跳过缓存查询和下载
+    return ParseResult(ok=False, content="云端服务已禁用，无法获取附件")
 
-    ext = PurePosixPath(filename).suffix.lower()
-
-    # 下载
-    try:
-        content_bytes = await _download(client, server_url, file_id)
-    except Exception as exc:
-        logger.warning("文件下载失败: file_id=%s, error=%s", file_id, exc)
-        return ParseResult(ok=False, content=f"文件下载失败: {exc}")
-
-    # 根据类型分派：图片 or 文档
-    if ext in _IMAGE_MIME:
-        result = _process_image(content_bytes, ext)
-    else:
-        result = await _process_document(content_bytes, ext)
-
-    # 成功则存缓存
-    if result.ok:
-        _global_cache.put(file_id, result)
-
-    return result
+    # ── 以下为原实现，已整体注释（不可达） ────────────────────────
+    # # 查缓存
+    # cached = _global_cache.get(file_id)
+    # if cached is not None:
+    #     logger.info("file_cache_hit", file_id=file_id, name=filename)
+    #     return cached
+    #
+    # ext = PurePosixPath(filename).suffix.lower()
+    #
+    # # 下载
+    # try:
+    #     content_bytes = await _download(client, server_url, file_id)
+    # except Exception as exc:
+    #     logger.warning("文件下载失败: file_id=%s, error=%s", file_id, exc)
+    #     return ParseResult(ok=False, content=f"文件下载失败: {exc}")
+    #
+    # # 根据类型分派：图片 or 文档
+    # if ext in _IMAGE_MIME:
+    #     result = _process_image(content_bytes, ext)
+    # else:
+    #     result = await _process_document(content_bytes, ext)
+    #
+    # # 成功则存缓存
+    # if result.ok:
+    #     _global_cache.put(file_id, result)
+    #
+    # return result
 
 
 # ── 下载 ──────────────────────────────────────────────────────────
 
 
 async def _download(client: httpx.AsyncClient, server_url: str, file_id: str) -> bytes:
-    """流式下载文件，带大小限制。"""
-    url = f"{server_url.rstrip('/')}/api/files/{file_id}/download"
-    async with client.stream("GET", url) as resp:
-        resp.raise_for_status()
-        chunks: list[bytes] = []
-        total = 0
-        async for chunk in resp.aiter_bytes():
-            total += len(chunk)
-            if total > _MAX_DOWNLOAD_BYTES:
-                raise ValueError(f"文件大小超过限制 ({_MAX_DOWNLOAD_BYTES // 1024 // 1024}MB)")
-            chunks.append(chunk)
-    return b"".join(chunks)
+    """流式下载文件，带大小限制。
+
+    [云端已禁用] 直接抛 RuntimeError。
+    """
+    raise RuntimeError("云端服务已禁用，无法下载文件")
+
+    # ── 原实现 ────────────────────────────────────────────────────
+    # url = f"{server_url.rstrip('/')}/api/files/{file_id}/download"
+    # async with client.stream("GET", url) as resp:
+    #     resp.raise_for_status()
+    #     chunks: list[bytes] = []
+    #     total = 0
+    #     async for chunk in resp.aiter_bytes():
+    #         total += len(chunk)
+    #         if total > _MAX_DOWNLOAD_BYTES:
+    #             raise ValueError(f"文件大小超过限制 ({_MAX_DOWNLOAD_BYTES // 1024 // 1024}MB)")
+    #         chunks.append(chunk)
+    # return b"".join(chunks)
 
 
 # ── 文档解析 ──────────────────────────────────────────────────────

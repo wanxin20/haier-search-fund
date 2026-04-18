@@ -17,63 +17,65 @@ type LoginResult = { ok: boolean; user?: CloudUser; error?: string };
 let _ssoCallbackInflight: Promise<LoginResult> | null = null;
 
 export function useAuth() {
+  // [云端已禁用] 初始态直接为"已就绪、未登录"，不再触发任何云端认证请求
   const [state, setState] = useState<AuthState>({
-    loading: true,
+    loading: false,
     authenticated: false,
     user: null,
     error: null,
   });
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const params = new URLSearchParams(window.location.search);
-      const ssoCode = params.get('code');
-      const ssoState = params.get('state');
-      const savedState = sessionStorage.getItem('sso_state');
-
-      if (ssoCode && savedState && ssoState === savedState) {
-        try {
-          // 复用同一个 promise 避免授权码被重复消费
-          if (!_ssoCallbackInflight) {
-            _ssoCallbackInflight = cloudSSOCallbackLogin(ssoCode, ssoState);
-          }
-          const result = await _ssoCallbackInflight;
-          _ssoCallbackInflight = null;
-          // 回调成功后再清除，确保 StrictMode 第二次 mount 仍能检测到参数
-          sessionStorage.removeItem('sso_state');
-          window.history.replaceState({}, '', window.location.pathname);
-          if (cancelled) return;
-          if (result.ok && result.user) {
-            setState({ loading: false, authenticated: true, user: result.user, error: null });
-          } else {
-            setState({ loading: false, authenticated: false, user: null, error: result.error ?? 'SSO 登录失败' });
-          }
-        } catch {
-          _ssoCallbackInflight = null;
-          sessionStorage.removeItem('sso_state');
-          window.history.replaceState({}, '', window.location.pathname);
-          if (!cancelled) setState({ loading: false, authenticated: false, user: null, error: 'SSO 登录失败' });
-        }
-        return;
-      }
-
-      try {
-        const result = await cloudAuthStatus();
-        if (cancelled) return;
-        if (result.authenticated && result.user) {
-          setState({ loading: false, authenticated: true, user: result.user, error: null });
-        } else {
-          setState({ loading: false, authenticated: false, user: null, error: null });
-        }
-      } catch {
-        if (!cancelled) {
-          setState({ loading: false, authenticated: false, user: null, error: null });
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
+  // [云端已禁用] 原启动时的 SSO 回调检查 + cloudAuthStatus() 探活整段注释
+  // useEffect(() => {
+  //   let cancelled = false;
+  //   (async () => {
+  //     const params = new URLSearchParams(window.location.search);
+  //     const ssoCode = params.get('code');
+  //     const ssoState = params.get('state');
+  //     const savedState = sessionStorage.getItem('sso_state');
+  //
+  //     if (ssoCode && savedState && ssoState === savedState) {
+  //       try {
+  //         // 复用同一个 promise 避免授权码被重复消费
+  //         if (!_ssoCallbackInflight) {
+  //           _ssoCallbackInflight = cloudSSOCallbackLogin(ssoCode, ssoState);
+  //         }
+  //         const result = await _ssoCallbackInflight;
+  //         _ssoCallbackInflight = null;
+  //         // 回调成功后再清除，确保 StrictMode 第二次 mount 仍能检测到参数
+  //         sessionStorage.removeItem('sso_state');
+  //         window.history.replaceState({}, '', window.location.pathname);
+  //         if (cancelled) return;
+  //         if (result.ok && result.user) {
+  //           setState({ loading: false, authenticated: true, user: result.user, error: null });
+  //         } else {
+  //           setState({ loading: false, authenticated: false, user: null, error: result.error ?? 'SSO 登录失败' });
+  //         }
+  //       } catch {
+  //         _ssoCallbackInflight = null;
+  //         sessionStorage.removeItem('sso_state');
+  //         window.history.replaceState({}, '', window.location.pathname);
+  //         if (!cancelled) setState({ loading: false, authenticated: false, user: null, error: 'SSO 登录失败' });
+  //       }
+  //       return;
+  //     }
+  //
+  //     try {
+  //       const result = await cloudAuthStatus();
+  //       if (cancelled) return;
+  //       if (result.authenticated && result.user) {
+  //         setState({ loading: false, authenticated: true, user: result.user, error: null });
+  //       } else {
+  //         setState({ loading: false, authenticated: false, user: null, error: null });
+  //       }
+  //     } catch {
+  //       if (!cancelled) {
+  //         setState({ loading: false, authenticated: false, user: null, error: null });
+  //       }
+  //     }
+  //   })();
+  //   return () => { cancelled = true; };
+  // }, []);
 
   const ssoLogin = useCallback(async (username: string, password: string) => {
     setState(s => ({ ...s, loading: true, error: null }));

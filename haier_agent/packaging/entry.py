@@ -2,7 +2,7 @@
 
 在任何 haier_agent 模块 import 之前完成：
 1. sys.stdout / sys.stderr 安全重定向（console=False 时为 None，logging 会崩）
-2. 统一 SDK 配置目录（CLAUDE_CONFIG_DIR → .gos-agent/engine/）
+2. 统一 SDK 配置目录（CLAUDE_CONFIG_DIR → .newclaw/engine/）
 3. 单实例锁 + 启动中浏览器 Loading 页（防止用户重复点击产生多进程）
 4. 桌面快捷方式创建（首次运行）
 5. 全局异常兜底（失败时弹 MessageBox）
@@ -37,7 +37,14 @@ os.environ.setdefault("CLAUDE_CODE_DISABLE_TERMINAL_TITLE", "1")
 # logging.StreamHandler(sys.stderr) 尝试 .write() 会抛 AttributeError。
 # 必须在任何 import haier_agent 之前完成重定向。
 
-_base_dir = Path(os.environ.get("HAIER_DATA_DIR", Path.home() / ".gos-agent"))
+# 数据根目录优先级：NEWCLAW_DATA_DIR > GOS_DATA_DIR > HAIER_DATA_DIR > ~/.newclaw
+# 不存在则新建，不从任何老目录迁移/改名
+_override = (
+    os.environ.get("NEWCLAW_DATA_DIR")
+    or os.environ.get("GOS_DATA_DIR")
+    or os.environ.get("HAIER_DATA_DIR")
+)
+_base_dir = Path(_override) if _override else Path.home() / ".newclaw"
 _base_dir.mkdir(parents=True, exist_ok=True)
 
 # ── 2. 统一 SDK 配置目录 ──
@@ -66,7 +73,7 @@ if sys.stderr is None:
 
 # 写入启动分隔符，方便定位每次启动的日志
 _log_fp.write(f"\n{'='*60}\n")
-_log_fp.write(f"  GOS Agent 启动  {datetime.now().isoformat()}\n")
+_log_fp.write(f"  newclaw 启动  {datetime.now().isoformat()}\n")
 _log_fp.write(f"{'='*60}\n")
 _log_fp.flush()
 
@@ -103,7 +110,7 @@ def _read_port_from_env() -> int:
 
 
 _singleton_handle = None
-_GOS_MUTEX_NAME = "Global\\GOSAgent-Singleton-Mutex-v1"
+_GOS_MUTEX_NAME = "Global\\NewClaw-Singleton-Mutex-v1"
 
 
 def _acquire_singleton_lock() -> bool:
@@ -171,7 +178,7 @@ def _write_loading_page(port: int) -> Path:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GOS 正在启动</title>
+<title>正在启动</title>
 <style>
   html,body{{margin:0;padding:0;height:100%;background:#0b0d12;color:#e4e6eb;
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}}
@@ -198,7 +205,7 @@ def _write_loading_page(port: int) -> Path:
 <body>
 <div class="wrap">
   <div class="card">
-    <div class="logo">GOS Agent</div>
+    <div class="logo">newclaw</div>
     <div class="spinner"></div>
     <div class="title">正在启动服务</div>
     <div id="msg">服务就绪后将自动跳转，通常 1-5 秒。请勿重复点击。</div>
@@ -306,7 +313,7 @@ def _create_desktop_shortcut() -> None:
         if not desktop.exists():
             return
 
-        shortcut_path = desktop / "GOS.lnk"
+        shortcut_path = desktop / "newclaw.lnk"
         if shortcut_path.exists():
             # 快捷方式已存在（可能是手动创建的），标记并跳过
             marker.touch()
@@ -319,7 +326,7 @@ def _create_desktop_shortcut() -> None:
             f"$sc = $ws.CreateShortcut('{shortcut_path}'); "
             f"$sc.TargetPath = '{exe_path}'; "
             f"$sc.WorkingDirectory = '{exe_path.parent}'; "
-            "$sc.Description = 'GOS Agent'; "
+            "$sc.Description = 'newclaw'; "
             "$sc.Save()"
         )
 
@@ -350,7 +357,7 @@ def _create_desktop_shortcut() -> None:
             return
 
         # Finder alias 文件名（与 Windows .lnk 快捷方式保持一致）
-        alias_path = desktop / "GOS"
+        alias_path = desktop / "newclaw"
         if alias_path.exists():
             marker.touch()
             return
@@ -416,7 +423,7 @@ if __name__ == "__main__":
         # 首实例：先给用户视觉反馈，再做重型启动
         _open_loading_page(_port)
         # 让 main.py 知道 Loading 页已接管浏览器打开，避免重复开窗
-        os.environ["GOS_SKIP_BROWSER_OPEN"] = "1"
+        os.environ["NEWCLAW_SKIP_BROWSER_OPEN"] = "1"
 
         _create_desktop_shortcut()
 
@@ -433,7 +440,7 @@ if __name__ == "__main__":
             pass
 
         _show_error(
-            "GOS — 启动失败",
+            "newclaw — 启动失败",
             f"程序启动时发生错误：\n\n{exc}\n\n详细日志：{_log_file}",
         )
         sys.exit(1)
